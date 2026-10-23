@@ -159,7 +159,7 @@ kimera_pgmo::traits::VertexProperties pgmoGetVertexProperties(
 
 kimera_pgmo::traits::Pos pgmoGetVertex(const EntryList& entries,
                                        size_t i,
-                                       kimera_pgmo::traits::VertexTraits* traits) {
+                                       kimera_pgmo::traits::VertexData* traits) {
   const auto& entry = entries.entries[i];
   if (traits) {
     traits->stamp = entry->timestamp;

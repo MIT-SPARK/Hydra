@@ -38,6 +38,8 @@
 #include <kimera_pgmo/utils/vertex_update.h>
 
 #include <functional>
+#include <optional>
+#include <stdexcept>
 #include <vector>
 
 #include "hydra/frontend/mesh_compressor.h"
@@ -48,7 +50,7 @@ namespace hydra {
 class MeshCompression : public MeshCompressor {
  public:
   using Vertex = kimera_pgmo::traits::Vertex;
-  using Traits = kimera_pgmo::traits::VertexTraits;
+  using Traits = kimera_pgmo::traits::VertexData;
   using Pos = kimera_pgmo::traits::Pos;
   using Face = kimera_pgmo::traits::Face;
   using ArchivePredicate = std::function<bool(const Vertex&)>;
@@ -79,7 +81,7 @@ class MeshCompression : public MeshCompressor {
 
   struct Entry {
     kimera_pgmo::traits::Pos pos;
-    kimera_pgmo::traits::VertexTraits traits;
+    kimera_pgmo::traits::VertexData traits;
     bool frozen = false;
   };
 
@@ -120,6 +122,8 @@ class MeshCompression : public MeshCompressor {
                                         uint64_t timestamp_ns,
                                         const ArchivePredicate& archive);
 
+  std::optional<kimera_pgmo::traits::VertexProperties> input_properties_;
+  kimera_pgmo::traits::VertexProperties output_properties_;
   std::vector<Entry> vertices_;
   std::vector<FaceEntry> faces_;
   kimera_pgmo::MeshDelta::TrackingInfo tracking_;
@@ -134,13 +138,36 @@ kimera_pgmo::MeshDelta::Ptr MeshCompression::update(const VolumetricMap& map,
   // validate mesh has face origin voxel indices and add unfrozen vertices to state
   auto state = prepare(map);
 
+  auto properties = input_properties_;
+  for (const auto& block : map.getMeshLayer()) {
+    const kimera_pgmo::traits::VertexProperties current{block.has_colors,
+                                                        block.has_timestamps,
+                                                        block.has_labels,
+                                                        block.has_first_seen_stamps};
+    if (properties && *properties != current) {
+      throw std::invalid_argument("Compression requires uniform vertex properties");
+    }
+
+    properties = current;
+  }
+
+  if (properties) {
+    const auto output = MergeT::outputProperties(*properties);
+    if (input_properties_ && output != output_properties_) {
+      throw std::invalid_argument("Compression output properties changed");
+    }
+
+    input_properties_ = properties;
+    output_properties_ = output;
+  }
+
   // compress mesh blocks into voxel grid
   for (const auto& block : map.getMeshLayer()) {
     integrate(
         block,
-        [stamp](const auto& pos, const auto& traits, auto& entry) {
+        [stamp, this](const auto& pos, const auto& traits, auto& entry) {
           constexpr static const MergeT merge;
-          merge(stamp, pos, traits, entry.pos, entry.traits);
+          merge(stamp, pos, traits, *input_properties_, entry.pos, entry.traits);
         },
         state);
   }

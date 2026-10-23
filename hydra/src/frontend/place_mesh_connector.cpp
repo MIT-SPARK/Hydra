@@ -129,7 +129,7 @@ size_t PlaceMeshConnector::addConnections(const kimera_pgmo::MeshDelta& delta,
 
       // assign (potentially valid) deformation connection
       attrs.deformation_connections.push_back(mapping.at(*nearest));
-      if (v.traits.properties.has_label) {
+      if (delta.vertex_properties().has_label) {
         attrs.mesh_vertex_labels.push_back(v.traits.label);
         vertex.label = v.traits.label;
       }

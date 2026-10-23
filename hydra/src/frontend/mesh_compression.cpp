@@ -190,13 +190,10 @@ auto MeshCompression::prepare(const VolumetricMap& map) const -> UpdateState {
 void MeshCompression::integrate(const MeshBlock& block,
                                 const UpdateCallback& merge,
                                 UpdateState& state) {
-  const auto properties = spark_dsg::pgmoGetVertexProperties(block);
-
   // assign uncompressed vertices to appropriate voxels and record remapping
   std::vector<size_t> remap(block.numVertices(), INVALID);
   for (size_t i = 0; i < block.numVertices(); ++i) {
-    kimera_pgmo::traits::VertexTraits traits;
-    traits.properties = properties;
+    kimera_pgmo::traits::VertexData traits;
     const auto pos = spark_dsg::pgmoGetVertex(block, i, &traits);
     if (!pos.allFinite()) {
       continue;
@@ -278,7 +275,7 @@ MeshDelta::Ptr MeshCompression::makeDelta(const UpdateState& state,
                                           uint64_t timestamp_ns,
                                           const ArchivePredicate& archive) {
   tracking_.prev_to_curr = std::make_shared<std::map<size_t, size_t>>();
-  auto result = std::make_unique<MeshDelta>(tracking_);
+  auto result = std::make_unique<MeshDelta>(tracking_, output_properties_);
   result->timestamp_ns = timestamp_ns;
 
   // mark candidate archival vertices
