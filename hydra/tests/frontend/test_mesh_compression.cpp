@@ -421,4 +421,39 @@ TEST(MeshCompression, FaceProvenance) {
   EXPECT_EQ(compression.update(map, 2)->getNumFaces(), 0u);
 }
 
+TEST(MeshCompression, RejectMixedPropertiesWithoutChangingStream) {
+  auto mixed = makeMap();
+  triangle(mixed);
+  mixed.getMeshLayer().allocateBlock(BlockIndex(1, 0, 0), true, false);
+  MeshCompression compression(0.005);
+  EXPECT_THROW(compression.update(mixed, 1), std::invalid_argument);
+
+  auto uniform = makeMap();
+  triangle(uniform);
+  const auto first = compression.update(uniform, 2);
+  ASSERT_EQ(first->getNumVertices(), 3u);
+  EXPECT_EQ(first->info.sequence_number, 1u);
+  EXPECT_THROW(compression.update(mixed, 3), std::invalid_argument);
+
+  const auto next = compression.update(uniform, 4);
+  EXPECT_EQ(next->info.sequence_number, 2u);
+  EXPECT_EQ(next->getNumVertices(), 3u);
+  EXPECT_EQ(next->getNumFaces(), 1u);
+}
+
+TEST(MeshCompression, FailedInitialUpdateDoesNotSetProperties) {
+  auto invalid = makeMap();
+  invalid.getMeshLayer().allocateBlock(BlockIndex(0, 0, 0), true, false);
+  triangle(invalid).face_voxels.clear();
+  MeshCompression compression(0.005);
+  EXPECT_THROW(compression.update(invalid, 1), std::invalid_argument);
+
+  auto valid = makeMap();
+  triangle(valid);
+  const auto delta = compression.update(valid, 2);
+  EXPECT_EQ(delta->getNumVertices(), 3u);
+  EXPECT_EQ(delta->getNumFaces(), 1u);
+  EXPECT_FALSE(delta->vertex_properties().has_label);
+}
+
 }  // namespace hydra

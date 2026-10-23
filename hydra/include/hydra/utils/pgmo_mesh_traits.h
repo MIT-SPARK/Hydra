@@ -44,11 +44,14 @@ void pgmoResizeVertices(Mesh& mesh, size_t size);
 kimera_pgmo::traits::VertexProperties pgmoGetVertexProperties(const Mesh& mesh);
 Eigen::Vector3f pgmoGetVertex(const Mesh& mesh,
                               size_t i,
-                              kimera_pgmo::traits::VertexTraits* traits = nullptr);
+                              kimera_pgmo::traits::VertexData* traits = nullptr);
+
 void pgmoSetVertex(Mesh& mesh,
                    size_t i,
                    const Eigen::Vector3f& pos,
-                   const kimera_pgmo::traits::VertexTraits* traits = nullptr);
+                   const kimera_pgmo::traits::VertexData* traits,
+                   const kimera_pgmo::traits::VertexProperties& fields);
+
 uint64_t pgmoGetVertexStamp(const Mesh& mesh, size_t i);
 
 size_t pgmoNumFaces(const Mesh& mesh);
@@ -73,11 +76,12 @@ kimera_pgmo::traits::VertexProperties pgmoGetVertexProperties(
     const StampedMeshVertices&);
 Eigen::Vector3f pgmoGetVertex(const StampedMeshVertices& points,
                               size_t i,
-                              kimera_pgmo::traits::VertexTraits* traits);
+                              kimera_pgmo::traits::VertexData* traits);
 uint64_t pgmoGetVertexStamp(const StampedMeshVertices& points, size_t i);
 void pgmoSetVertex(StampedMeshVertices& points,
                    size_t i,
                    const Eigen::Vector3f& pos,
-                   const kimera_pgmo::traits::VertexTraits* traits);
+                   const kimera_pgmo::traits::VertexData* traits,
+                   const kimera_pgmo::traits::VertexProperties& fields);
 
 }  // namespace hydra

@@ -42,7 +42,8 @@ inline MeshDelta makeMeshDelta(size_t prev_active_vertices,
                                size_t num_vertices,
                                Eigen::Vector3f offset = Eigen::Vector3f::Zero()) {
   // seq, pre
-  MeshDelta delta({0, prev_active_vertices, prev_active_faces});
+  MeshDelta delta({0, prev_active_vertices, prev_active_faces},
+                  {false, true, false, false});
   for (size_t i = 0; i < num_vertices; ++i) {
     Eigen::Vector3f pos;
     if (i % 3 == 0) {
@@ -52,9 +53,9 @@ inline MeshDelta makeMeshDelta(size_t prev_active_vertices,
       pos << static_cast<float>(prev_active_vertices + i),
           static_cast<float>(prev_active_vertices + i), 1.0;
     }
+
     pos += offset;
-    kimera_pgmo::traits::VertexTraits traits;
-    traits.properties.has_stamp = true;
+    kimera_pgmo::traits::VertexData traits;
     traits.stamp = i + prev_active_vertices;
     delta.addVertex(pos, traits);
   }
