@@ -19,9 +19,6 @@ frontend:
   surface_places:
     type: place_2d
     pure_final_place_size: 1
-    cluster_tolerance: .3
-    min_cluster_size: 50
-    max_cluster_size: 100000
     min_final_place_points: 10
     place_max_neighbor_z_diff: .5
     place_overlap_threshold: 0.0

@@ -133,6 +133,9 @@ struct UpdateFunctor {
   //! Combine multiple node attributes into a single node attribute for a set of merges
   virtual AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const;
 
+  //! Check the complete group before applying or retaining a merge.
+  virtual bool canMerge(const Graph& /* unmerged */, const MergeIds& /* nodes */) const;
+
   //! Perform any remaining processing after everything else has been updated
   virtual void cleanup(const InfoPtr& info, SharedDsgInfo& merged) const;
 

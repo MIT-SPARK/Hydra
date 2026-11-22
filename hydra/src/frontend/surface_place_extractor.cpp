@@ -35,77 +35,59 @@
 #include "hydra/frontend/surface_place_extractor.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/types/conversions.h>
 #include <config_utilities/validation.h>
-#include <kimera_pgmo/mesh_delta.h>
 
-#include <memory>
+#include <array>
+#include <cmath>
+#include <numeric>
+#include <optional>
 
-#include "hydra/places/2d_places/index_remapping.h"
-#include "hydra/places/2d_places/place_splitting.h"
-#include "hydra/utils/logging.h"
+#include "hydra/places/2d_places/place_geometry.h"
+#include "hydra/utils/mesh_utilities.h"
 
 namespace hydra {
-
-using spark_dsg::EdgeAttributes;
-using spark_dsg::NodeId;
-using spark_dsg::Place2dNodeAttributes;
-using spark_dsg::SceneGraph;
-
-using AttrMap = std::map<NodeId, Place2dNodeAttributes>;
-
 namespace {
 
-static const auto registration_ =
-    config::RegistrationWithConfig<SurfacePlaceExtractor,
-                                   SurfacePlaceExtractor,
-                                   SurfacePlaceExtractor::Config,
-                                   std::set<uint32_t>,
-                                   RobotConfig>("place_2d");
+const auto registration = config::RegistrationWithConfig<SurfacePlaceExtractor,
+                                                         SurfacePlaceExtractor,
+                                                         SurfacePlaceExtractor::Config,
+                                                         std::set<uint32_t>,
+                                                         RobotConfig>("place_2d");
 
-inline bool placeIsEmpty(const Place2dNodeAttributes& attrs) {
-  return attrs.mesh_connections.size() == 0 || attrs.boundary.size() < 3;
-}
+using TileKey = std::array<int64_t, 2>;
+using CellKey = std::array<int64_t, 2>;  // row, column
+using Points = std::vector<Eigen::Vector3f>;
+using spark_dsg::NodeId;
+using spark_dsg::Place2dNodeAttributes;
 
-std::unordered_set<size_t> getFrozenSet(const VerbosityConfig& config,
-                                        uint64_t timestamp_ns,
-                                        const kimera_pgmo::MeshOffsetInfo& offsets,
-                                        AttrMap& active_places,
-                                        std::list<NodeId>& to_remove) {
-  std::unordered_set<size_t> frozen_indices;
+struct Patch {
+  uint32_t label;
+  std::set<CellKey> cells;
+  Points points;
+  Place2dNodeAttributes attrs;
+};
 
-  auto iter = active_places.begin();
-  while (iter != active_places.end()) {
-    auto& [node_id, attrs] = *iter;
-    remap2dPlaceIndices(attrs, offsets);
+struct Sample {
+  Eigen::Vector3f point;
+  uint32_t label;
+};
 
-    // if remapping results in vertices disappearing, we drop the place
-    if (placeIsEmpty(attrs)) {
-      to_remove.push_back(node_id);
-      iter = active_places.erase(iter);
-      continue;
-    }
+using Samples = std::vector<Sample>;
+using RowCells = std::map<int64_t, std::map<int64_t, Points>>;
+using SurfaceRows = std::map<std::pair<uint32_t, int64_t>, RowCells>;
 
-    // we delete any previous place with only active mesh vertices
-    if (attrs.min_mesh_index >= offsets.archived_vertices) {
-      to_remove.push_back(node_id);
-      iter = active_places.erase(iter);
-      continue;
-    }
+struct Tile {
+  spatial_hash::IndexHashMap<Samples> active;
+  Samples archived;
+  std::map<NodeId, Patch> patches;
+};
 
-    attrs.last_update_time_ns = timestamp_ns;
-    attrs.has_active_mesh_indices = attrs.max_mesh_index >= offsets.archived_vertices;
-    for (auto idx : attrs.mesh_connections) {
-      if (idx >= offsets.archived_vertices) {
-        frozen_indices.insert(offsets.toLocalVertex(idx));
-      }
-    }
-
-    ++iter;
-  }
-
-  MLOG(2, "n frozen indices: {}", frozen_indices.size());
-  return frozen_indices;
+bool fitPatch(Patch& patch, double ellipse_scale) {
+  auto& attrs = patch.attrs;
+  attrs.semantic_label = patch.label;
+  return fitSurfacePlace(patch.points, ellipse_scale, attrs);
 }
 
 }  // namespace
@@ -116,138 +98,402 @@ void declare_config(SurfacePlaceExtractor::Config& config) {
   base<VerbosityConfig>(config);
   field(config.layer, "layer");
   field<CharConversion>(config.prefix, "prefix");
-  field(config.clustering, "clustering", false);
-  field(config.pure_final_place_size, "pure_final_place_size");
+  field(config.pure_final_place_size, "pure_final_place_size", "m");
   field(config.min_final_place_points, "min_final_place_points");
   field(config.place_overlap_threshold, "place_overlap_threshold");
-  field(config.place_max_neighbor_z_diff, "place_max_neighbor_z_diff");
+  field(config.place_max_neighbor_z_diff, "place_max_neighbor_z_diff", "m");
   field(config.connection_ellipse_scale_factor, "connection_ellipse_scale_factor");
   field(config.sinks, "sinks");
+  check(config.pure_final_place_size, GT, 0.0, "pure_final_place_size");
+  check(config.place_max_neighbor_z_diff, GT, 0.0, "place_max_neighbor_z_diff");
+  check(config.connection_ellipse_scale_factor,
+        GT,
+        0.0,
+        "connection_ellipse_scale_factor");
+  check(config.min_final_place_points, GE, 3, "min_final_place_points");
+  checkCondition(std::isfinite(config.pure_final_place_size), "finite place size");
+  checkCondition(std::isfinite(config.place_max_neighbor_z_diff),
+                 "finite height threshold");
+  checkCondition(std::isfinite(config.connection_ellipse_scale_factor),
+                 "finite ellipse scale");
 }
 
-SurfacePlaceExtractor::Config::Config() : VerbosityConfig("places_2d") {}
+SurfacePlaceExtractor::Config::Config() : VerbosityConfig("surface_places") {}
+
+struct SurfacePlaceExtractor::Impl {
+  Impl(const Config& config, const std::set<uint32_t>& labels, const RobotConfig& robot)
+      : config(config),
+        labels(labels),
+        next_id(config.prefix, 0),
+        sinks(Sink::instantiate(config.sinks, robot)),
+        tile_size(config.pure_final_place_size / (std::sqrt(2.0) * 1.000001)) {}
+
+  const Config& config;
+  std::set<uint32_t> labels;
+  spark_dsg::NodeSymbol next_id;
+  Sink::List sinks;
+  double tile_size;
+  size_t tiles_rebuilt = 0;
+  std::map<TileKey, Tile> tiles;
+  spatial_hash::IndexHashMap<std::set<TileKey>> block_tiles;
+  std::map<TileKey, std::set<NodeId>> tile_nodes;
+  std::set<TileKey> dirty;
+
+  void remove(const BlockIndex& index, bool archive) {
+    const auto found = block_tiles.find(index);
+    if (found == block_tiles.end()) {
+      return;
+    }
+
+    for (const auto& key : found->second) {
+      auto& tile = tiles.at(key);
+      const auto iter = tile.active.find(index);
+      if (archive) {
+        tile.archived.insert(
+            tile.archived.end(), iter->second.begin(), iter->second.end());
+      }
+
+      tile.active.erase(iter);
+      dirty.insert(key);
+    }
+
+    block_tiles.erase(found);
+  }
+
+  void replace(const MeshBlock& block, double resolution) {
+    remove(block.index, false);
+    MeshVertexSet seen;
+    seen.reserve(block.numVertices());
+    for (const auto& [label, indices] : selectMeshVertices(block, labels, seen)) {
+      for (const auto index : indices) {
+        const auto point = block.pos(index);
+        const Eigen::Vector2d cell_min =
+            (point.head<2>().cast<double>() / resolution).array().floor() * resolution;
+        const Eigen::Vector2d cell_max =
+            cell_min + Eigen::Vector2d::Constant(resolution);
+        const TileKey first{static_cast<int64_t>(std::floor(cell_min.x() / tile_size)),
+                            static_cast<int64_t>(std::floor(cell_min.y() / tile_size))};
+        const TileKey last{static_cast<int64_t>(std::floor(cell_max.x() / tile_size)),
+                           static_cast<int64_t>(std::floor(cell_max.y() / tile_size))};
+        // Share a cell's support across a seam, then clip its fitted geometry.
+        for (int64_t x = first[0]; x <= last[0]; ++x) {
+          for (int64_t y = first[1]; y <= last[1]; ++y) {
+            const TileKey key{x, y};
+            tiles[key].active[block.index].push_back({point, label});
+            block_tiles[block.index].insert(key);
+            dirty.insert(key);
+          }
+        }
+      }
+    }
+  }
+
+  SurfaceRows groupSamples(const Tile& tile, double resolution) const {
+    SurfaceRows rows;
+    std::map<uint32_t, Points> labeled;
+    auto sample_count = tile.archived.size();
+    for (const auto& [index, samples] : tile.active) {
+      sample_count += samples.size();
+    }
+
+    MeshVertexSet seen;
+    seen.reserve(sample_count);
+    const auto add = [&](const Samples& samples) {
+      for (const auto& sample : samples) {
+        const auto& point = sample.point;
+        if (seen.insert({point.x(), point.y(), point.z(), sample.label}).second) {
+          labeled[sample.label].push_back(point);
+        }
+      }
+    };
+    add(tile.archived);
+    for (const auto& [index, samples] : tile.active) {
+      add(samples);
+    }
+
+    for (auto& [label, points] : labeled) {
+      std::sort(points.begin(), points.end(), [](const auto& lhs, const auto& rhs) {
+        return lhs.z() < rhs.z();
+      });
+      std::optional<double> min_height;
+      int64_t band = 0;
+      for (const auto& point : points) {
+        if (!min_height || point.z() - *min_height > config.place_max_neighbor_z_diff) {
+          min_height = point.z();
+          ++band;
+        }
+
+        const auto row = static_cast<int64_t>(std::floor(point.y() / resolution));
+        const auto column = static_cast<int64_t>(std::floor(point.x() / resolution));
+        rows[{label, band}][row][column].push_back(point);
+      }
+    }
+
+    return rows;
+  }
+
+  // Equal runs in successive rows form convex patches without filling gaps.
+  std::vector<Patch> patches(const Tile& tile, double resolution) const {
+    const auto rows = groupSamples(tile, resolution);
+    std::vector<Patch> result;
+    for (const auto& [group, row_cells] : rows) {
+      std::map<std::pair<int64_t, int64_t>, size_t> previous;
+      std::optional<int64_t> previous_row;
+      for (const auto& [row, columns] : row_cells) {
+        if (!previous_row || row != *previous_row + 1) {
+          previous.clear();
+        }
+
+        std::map<std::pair<int64_t, int64_t>, size_t> current;
+        auto iter = columns.begin();
+        while (iter != columns.end()) {
+          const auto begin = iter;
+          auto end_column = iter->first;
+          ++iter;
+          while (iter != columns.end() && iter->first == end_column + 1) {
+            end_column = iter->first;
+            ++iter;
+          }
+
+          const auto extent = std::make_pair(begin->first, end_column);
+          const auto old = previous.find(extent);
+          const auto patch_index = old == previous.end() ? result.size() : old->second;
+          if (old == previous.end()) {
+            auto& patch = result.emplace_back();
+            patch.label = group.first;
+          }
+
+          current.emplace(extent, patch_index);
+          auto& patch = result[patch_index];
+          for (auto cell = begin; cell != iter; ++cell) {
+            patch.cells.insert({row, cell->first});
+            patch.points.insert(
+                patch.points.end(), cell->second.begin(), cell->second.end());
+          }
+        }
+
+        previous = std::move(current);
+        previous_row = row;
+      }
+    }
+
+    return result;
+  }
+
+  void reconcile(const TileKey& key,
+                 const std::set<NodeId>& changed,
+                 spark_dsg::SceneGraph& graph) {
+    const int radius =
+        1 + std::ceil(std::sqrt(2.0) * config.connection_ellipse_scale_factor);
+    for (const auto id : changed) {
+      const auto& node = graph.getNode(id);
+      const auto siblings = node.siblings();
+      for (const auto other : siblings) {
+        graph.removeEdge(id, other);
+      }
+
+      const auto& attrs = node.attributes<Place2dNodeAttributes>();
+      for (int x = -radius; x <= radius; ++x) {
+        for (int y = -radius; y <= radius; ++y) {
+          const TileKey neighbor{key[0] + x, key[1] + y};
+          const auto found = tile_nodes.find(neighbor);
+          if (found == tile_nodes.end()) {
+            continue;
+          }
+
+          for (const auto other : found->second) {
+            if (other == id || !graph.hasNode(other)) {
+              continue;
+            }
+
+            const auto& target =
+                graph.getNode(other).attributes<Place2dNodeAttributes>();
+            spark_dsg::EdgeAttributes edge;
+            if (shouldAddPlaceConnection(attrs,
+                                         target,
+                                         config.place_overlap_threshold,
+                                         config.place_max_neighbor_z_diff,
+                                         edge)) {
+              graph.insertEdge(id, other, edge.clone());
+            }
+          }
+        }
+      }
+    }
+  }
+
+  std::vector<Patch> fitCandidates(const TileKey& key,
+                                   const Tile& tile,
+                                   double resolution) const {
+    auto candidates = patches(tile, resolution);
+    for (auto& candidate : candidates) {
+      if (candidate.points.size() < config.min_final_place_points) {
+        continue;
+      }
+
+      const Eigen::Vector2d tile_min(key[0] * tile_size, key[1] * tile_size);
+      const Eigen::Vector2d tile_max = tile_min + Eigen::Vector2d::Constant(tile_size);
+      if (!fitPatch(candidate, config.connection_ellipse_scale_factor) ||
+          !clipSurfacePlace(tile_min,
+                            tile_max,
+                            config.connection_ellipse_scale_factor,
+                            candidate.attrs) ||
+          surfacePlaceSize(candidate.attrs.boundary) > config.pure_final_place_size) {
+        candidate.attrs.boundary.clear();
+        continue;
+      }
+    }
+
+    return candidates;
+  }
+
+  std::map<size_t, NodeId> associate(const std::vector<Patch>& candidates,
+                                     const Tile& tile) const {
+    std::vector<std::tuple<size_t, size_t, NodeId>> matches;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      const auto& candidate = candidates[i];
+      if (candidate.attrs.boundary.size() < 3) {
+        continue;
+      }
+
+      for (const auto& [id, old] : tile.patches) {
+        if (old.label != candidate.label ||
+            std::abs(old.attrs.position.z() - candidate.attrs.position.z()) >
+                config.place_max_neighbor_z_diff) {
+          continue;
+        }
+
+        size_t overlap = 0;
+        for (const auto& cell : candidate.cells) {
+          overlap += old.cells.count(cell);
+        }
+
+        if (overlap) {
+          matches.emplace_back(overlap, i, id);
+        }
+      }
+    }
+
+    std::sort(matches.rbegin(), matches.rend());
+    std::map<size_t, NodeId> associations;
+    std::set<NodeId> assigned;
+    for (const auto& [overlap, i, id] : matches) {
+      if (!associations.count(i) && assigned.insert(id).second) {
+        associations.emplace(i, id);
+      }
+    }
+
+    return associations;
+  }
+
+  std::set<NodeId> publish(const TileKey& key,
+                           Tile& tile,
+                           std::vector<Patch>& candidates,
+                           const std::map<size_t, NodeId>& associations,
+                           uint64_t stamp,
+                           spark_dsg::SceneGraph& graph) {
+    std::set<NodeId> assigned;
+    for (const auto& [index, id] : associations) {
+      assigned.insert(id);
+    }
+
+    std::set<NodeId> changed;
+    for (const auto& [id, old] : tile.patches) {
+      if (!assigned.count(id)) {
+        graph.removeNode(id);
+        tile_nodes[key].erase(id);
+      }
+    }
+
+    tile.patches.clear();
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      auto& candidate = candidates[i];
+      if (candidate.attrs.boundary.size() < 3) {
+        continue;
+      }
+
+      const auto association = associations.find(i);
+      const NodeId id = association == associations.end() ? static_cast<NodeId>(next_id)
+                                                          : association->second;
+      if (association == associations.end()) {
+        ++next_id;
+      }
+
+      candidate.attrs.num_support_points = candidate.points.size();
+      candidate.attrs.max_extent = config.pure_final_place_size;
+      candidate.attrs.last_update_time_ns = stamp;
+      candidate.attrs.is_active = !tile.active.empty();
+      graph.addOrUpdateNode(config.layer, id, candidate.attrs.clone());
+      tile_nodes[key].insert(id);
+      changed.insert(id);
+      candidate.points.clear();
+      candidate.points.shrink_to_fit();
+      tile.patches.emplace(id, std::move(candidate));
+    }
+
+    return changed;
+  }
+
+  void rebuild(uint64_t stamp, double resolution, spark_dsg::SceneGraph& graph) {
+    std::map<TileKey, std::set<NodeId>> changed;
+    for (const auto& key : dirty) {
+      ++tiles_rebuilt;
+      auto& tile = tiles.at(key);
+      auto candidates = fitCandidates(key, tile, resolution);
+      const auto associations = associate(candidates, tile);
+      changed.emplace(key, publish(key, tile, candidates, associations, stamp, graph));
+      if (tile.active.empty()) {
+        tiles.erase(key);
+      }
+    }
+
+    dirty.clear();
+    for (const auto& [key, ids] : changed) {
+      reconcile(key, ids, graph);
+    }
+  }
+};
 
 SurfacePlaceExtractor::SurfacePlaceExtractor(const Config& config,
                                              const std::set<uint32_t>& labels,
                                              const RobotConfig& robot)
     : config(config::checkValid(config)),
-      sinks_(Sink::instantiate(config.sinks, robot)),
-      labels_(labels),
-      next_node_id_(config.prefix, 0) {
-  MLOG(1, "using labels: {}", clustering::printLabels(labels_));
+      impl_(std::make_unique<Impl>(this->config, labels, robot)) {}
+
+SurfacePlaceExtractor::~SurfacePlaceExtractor() = default;
+
+void SurfacePlaceExtractor::call(const ActiveWindowOutput& msg,
+                                 SharedDsgInfo& dsg,
+                                 FrontendOutput&,
+                                 const VolumetricWindow*) {
+  std::lock_guard<std::mutex> lock(dsg.mutex);
+  impl_->tiles_rebuilt = 0;
+  for (const auto& block : msg.map().getMeshLayer()) {
+    impl_->replace(block, msg.map().config.voxel_size);
+  }
+
+  impl_->rebuild(msg.timestamp_ns, msg.map().config.voxel_size, *dsg.graph);
+  for (const auto& index : msg.archived) {
+    impl_->remove(index, true);
+  }
+
+  impl_->rebuild(msg.timestamp_ns, msg.map().config.voxel_size, *dsg.graph);
+
+  Sink::callAll(impl_->sinks, msg.timestamp_ns, *dsg.graph);
 }
 
-void SurfacePlaceExtractor::detect(const ActiveWindowOutput& msg,
-                                   const kimera_pgmo::MeshDelta& delta,
-                                   const kimera_pgmo::MeshOffsetInfo& offsets) {
-  MLOG(2, "detect called");
-  MLOG(2, "n original active indices: {}", delta.getNumActiveVertices());
-  const auto frozen =
-      getFrozenSet(config, msg.timestamp_ns, offsets, active_places_, to_remove_);
-  const auto label_indices = clustering::getLabelIndices(labels_, delta, &frozen);
-  if (label_indices.empty()) {
-    MLOG(2, "no vertices found matching desired labels");
-    return;
-  }
+size_t SurfacePlaceExtractor::tilesRebuilt() const { return impl_->tiles_rebuilt; }
 
-  for (const auto& [label, indices] : label_indices) {
-    if (indices.size() < config.clustering.min_cluster_size) {
-      continue;
-    }
-
-    auto clusters = clustering::findClusters(config.clustering, delta, indices);
-    MLOG(2, "got {} initial places", clusters.size());
-    std::vector<Place2d> places;
-    for (auto& cluster_indices : clusters) {
-      Place2d place;
-      for (const auto& idx : cluster_indices) {
-        place.indices.push_back(offsets.toGlobalVertex(idx));
-      }
-
-      // Set up initial bounds from delta
-      addRectInfo(delta, offsets, config.connection_ellipse_scale_factor, place);
-
-      // Recursively decompose initial place into smaller places
-      decomposePlace(delta,
-                     offsets,
-                     place,
-                     config.pure_final_place_size,
-                     config.min_final_place_points,
-                     config.connection_ellipse_scale_factor,
-                     places);
-    }
-
-    MLOG(2, "{} final places of label {}", places.size(), label);
-    for (const auto& place : places) {
-      if (place.indices.empty()) {
-        HYDRA_LOG(ERROR,
-                  "[2D Places] Encountered empty place with label{} @ {}[ns]",
-                  label,
-                  msg.timestamp_ns);
-        continue;
-      }
-
-      auto& attrs = active_places_[next_node_id_];
-      ++next_node_id_;
-
-      // add attributes to active place
-      place.fillAttributes(attrs);
-      attrs.last_update_time_ns = msg.timestamp_ns;
-      attrs.semantic_label = label;
-      attrs.is_active = true;
-      attrs.has_active_mesh_indices = true;
-      attrs.need_finish_merge = false;
+size_t SurfacePlaceExtractor::retainedVertices() const {
+  size_t result = 0;
+  for (const auto& [key, tile] : impl_->tiles) {
+    result += tile.archived.size();
+    for (const auto& [index, samples] : tile.active) {
+      result += samples.size();
     }
   }
 
-  Sink::callAll(sinks_, msg.timestamp_ns, delta, offsets);
-}
-
-void SurfacePlaceExtractor::updateGraph(const ActiveWindowOutput&,
-                                        const kimera_pgmo::MeshOffsetInfo& offsets,
-                                        SceneGraph& graph) {
-  // Remove old empty nodes and previous active nodes
-  for (const auto& nid : to_remove_) {
-    graph.removeNode(nid);
-  }
-
-  to_remove_.clear();
-
-  MLOG(2, "updateGraph");
-  for (const auto& [nid, attrs] : active_places_) {
-    // overrides all previous nodes
-    graph.addOrUpdateNode(config.layer, nid, attrs.clone());
-  }
-
-  auto iter = active_places_.begin();
-  while (iter != active_places_.end()) {
-    bool fixed_neighbors = true;
-    const auto ns1 = iter->first;
-    auto& attrs1 = graph.getNode(ns1).attributes<Place2dNodeAttributes>();
-    for (const auto& [ns2, attrs2] : active_places_) {
-      if (ns1 == ns2) {
-        continue;
-      }
-
-      auto ea = std::make_unique<EdgeAttributes>();
-      const bool has_edge = shouldAddPlaceConnection(attrs1,
-                                                     attrs2,
-                                                     config.place_overlap_threshold,
-                                                     config.place_max_neighbor_z_diff,
-                                                     *ea);
-      if (has_edge) {
-        graph.insertEdge(ns1, ns2, std::move(ea));
-        fixed_neighbors &= attrs2.min_mesh_index < offsets.archived_vertices;
-      }
-    }
-
-    if (!attrs1.has_active_mesh_indices && fixed_neighbors) {
-      attrs1.is_active = false;
-      iter = active_places_.erase(iter);
-    } else {
-      ++iter;
-    }
-  }
+  return result;
 }
 
 }  // namespace hydra

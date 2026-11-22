@@ -80,7 +80,8 @@ bool hasParent(const SceneGraph& unmerged, const SceneGraph& merged, NodeId pare
 size_t MergeTracker::applyMerges(const SceneGraph& unmerged,
                                  const MergeList& proposals,
                                  SharedDsgInfo& dsg,
-                                 const MergeFunc& merge_attrs) {
+                                 const MergeFunc& merge_attrs,
+                                 const CanMergeFunc& can_merge) {
   auto& prior_merges = dsg.merges;
 
   size_t num_applied = 0;
@@ -92,6 +93,27 @@ size_t MergeTracker::applyMerges(const SceneGraph& unmerged,
       HYDRA_VLOG(4, "Found present merge: {} (remapped: {})", orig_merge, merge);
       to_update.insert(merge.to);
       continue;
+    }
+
+    if (can_merge && graph.hasNode(merge.from) && graph.hasNode(merge.to)) {
+      std::set<NodeId> sources{merge.from, merge.to};
+      for (const auto parent : {merge.from, merge.to}) {
+        const auto found = merge_sets_.find(parent);
+        if (found != merge_sets_.end()) {
+          sources.insert(found->second.begin(), found->second.end());
+        }
+      }
+
+      std::vector<NodeId> nodes{merge.to};
+      for (const auto source : sources) {
+        if (source != merge.to && unmerged.hasNode(source)) {
+          nodes.push_back(source);
+        }
+      }
+
+      if (!unmerged.hasNode(merge.to) || !can_merge(unmerged, nodes)) {
+        continue;
+      }
     }
 
     if (!graph.mergeNodes(merge.from, merge.to)) {
@@ -144,6 +166,67 @@ size_t MergeTracker::applyMerges(const SceneGraph& unmerged,
   }
 
   return num_applied;
+}
+
+void MergeTracker::validateMerges(const SceneGraph& unmerged,
+                                  SharedDsgInfo& dsg,
+                                  const CanMergeFunc& can_merge) {
+  if (!can_merge) {
+    return;
+  }
+
+  auto& graph = *dsg.graph;
+  auto iter = merge_sets_.begin();
+  while (iter != merge_sets_.end()) {
+    const auto parent = iter->first;
+    std::vector<NodeId> sources;
+    for (const auto id : iter->second) {
+      if (unmerged.hasNode(id)) {
+        sources.push_back(id);
+      }
+    }
+
+    if (!unmerged.hasNode(parent)) {
+      ++iter;
+      continue;
+    }
+
+    sources.insert(sources.begin(), parent);
+    if (can_merge(unmerged, sources)) {
+      ++iter;
+      continue;
+    }
+
+    for (const auto child : iter->second) {
+      dsg.merges.erase(child);
+    }
+
+    for (const auto id : sources) {
+      const auto existing = graph.findNode(id);
+      if (existing) {
+        const auto connections = existing->connections();
+        for (const auto other : connections) {
+          graph.removeEdge(id, other);
+        }
+      }
+
+      const auto& source = unmerged.getNode(id);
+      graph.addOrUpdateNode(
+          source.layer.layer, id, source.attributes().clone(), source.layer.partition);
+    }
+
+    for (const auto id : sources) {
+      const auto& source = unmerged.getNode(id);
+      for (const auto other : source.connections()) {
+        const auto mapped = Merge{id, other}.remap(dsg.merges).to;
+        if (mapped != id && graph.hasNode(mapped)) {
+          graph.addOrUpdateEdge(id, mapped, unmerged.getEdge(id, other).info->clone());
+        }
+      }
+    }
+
+    iter = merge_sets_.erase(iter);
+  }
 }
 
 void MergeTracker::updateAllMergeAttributes(const SceneGraph& unmerged,

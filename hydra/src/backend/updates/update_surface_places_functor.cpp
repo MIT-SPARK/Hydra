@@ -35,20 +35,13 @@
 #include "hydra/backend/updates/update_surface_places_functor.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
-#include <spark_dsg/node_attributes.h>
-#include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
-#include "hydra/places/2d_places/ellipsoid_math.h"
-#include "hydra/places/2d_places/index_remapping.h"
-#include "hydra/places/2d_places/place_reallocation.h"
-#include "hydra/places/2d_places/place_splitting.h"
-#include "hydra/utils/logging.h"
-#include "hydra/utils/timing_utilities.h"
+#include <limits>
 
-using namespace spark_dsg;
+#include "hydra/places/2d_places/ellipsoid_math.h"
+#include "hydra/places/2d_places/place_geometry.h"
 
 namespace hydra {
 namespace {
@@ -59,99 +52,57 @@ const auto corrector_registration =
                                    Update2dPlacesCorrector::Config>(
         "Update2dPlacesCorrector");
 
-static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
-                                                       Update2dPlacesFunctor,
-                                                       Update2dPlacesFunctor::Config>(
+const auto registration = config::RegistrationWithConfig<UpdateFunctor,
+                                                         Update2dPlacesFunctor,
+                                                         Update2dPlacesFunctor::Config>(
     "Update2dPlacesFunctor");
 
-std::string mergeListToStr(const MergeList& merges) {
-  std::stringstream ss;
-  ss << "[";
-  auto iter = merges.begin();
-  while (iter != merges.end()) {
-    ss << *iter;
-    ++iter;
-    if (iter != merges.end()) {
-      ss << ", ";
-    }
+using spark_dsg::NodeId;
+using spark_dsg::Place2dNodeAttributes;
+using spark_dsg::SceneGraph;
+
+std::vector<Eigen::Vector3f> pointsFromBoundary(const Place2dNodeAttributes& attrs) {
+  std::vector<Eigen::Vector3f> points;
+  points.reserve(attrs.boundary.size());
+  for (const auto& point : attrs.boundary) {
+    points.push_back(point.cast<float>());
   }
 
-  ss << "]";
-  return ss.str();
+  return points;
 }
 
-inline void updateNode(const spark_dsg::Mesh& mesh,
-                       NodeId node,
-                       Place2dNodeAttributes& attrs) {
-  const auto& connections = attrs.mesh_connections;
-  if (connections.empty()) {
-    HYDRA_LOG(ERROR, "Found empty place2d node {}", NodeSymbol(node).str());
-    return;
-  }
-
+void updateMeshPlace(const spark_dsg::Mesh& mesh,
+                     Place2dNodeAttributes& attrs,
+                     double ellipse_scale) {
+  std::vector<Eigen::Vector3f> points;
+  points.reserve(attrs.mesh_connections.size());
   attrs.position.setZero();
-  for (const auto idx : connections) {
-    attrs.position += mesh.pos(idx).cast<double>();
+  for (const auto index : attrs.mesh_connections) {
+    points.push_back(mesh.pos(index));
+    attrs.position += mesh.pos(index).cast<double>();
   }
 
-  attrs.position /= connections.size();
+  attrs.position /= points.size();
   for (size_t i = 0; i < attrs.boundary.size(); ++i) {
     attrs.boundary[i] = mesh.pos(attrs.boundary_connections.at(i)).cast<double>();
   }
-}
 
-NodeAttributes::Ptr merge2dPlaceAttributes(const SceneGraph& graph,
-                                           const std::vector<NodeId>& nodes) {
-  if (nodes.empty()) {
-    return nullptr;
+  Place2dNodeAttributes footprint;
+  footprint.position = attrs.position;
+  if (fitSurfacePlace(points, ellipse_scale, footprint, false)) {
+    attrs.ellipse_centroid = footprint.ellipse_centroid;
+    attrs.ellipse_matrix_compress = footprint.ellipse_matrix_compress;
+    attrs.ellipse_matrix_expand = footprint.ellipse_matrix_expand;
   }
-
-  // set attributes to the attributes of the first node
-  auto iter = nodes.begin();
-  const spark_dsg::SceneGraphNode* node = graph.findNode(*iter);
-  HYDRA_CHECK(node, "Invalid node during merge!");
-  auto cloned = node->attributes().clone();
-  auto attrs = dynamic_cast<Place2dNodeAttributes*>(cloned.get());
-  HYDRA_CHECK(attrs, "Invalid attributes during merge!");
-  ++iter;
-
-  while (iter != nodes.end()) {
-    const auto node_id = *iter;
-    ++iter;
-    node = graph.findNode(node_id);
-    if (!node) {
-      HYDRA_LOG(FATAL, "Invalid node during merge: '{}'", NodeSymbol(node_id).str());
-    }
-
-    auto from_attrs = node->tryAttributes<Place2dNodeAttributes>();
-    if (!from_attrs) {
-      HYDRA_LOG(FATAL,
-                "Invalid node attributes during merge: '{}'",
-                NodeSymbol(node_id).str());
-    }
-
-    attrs->position += from_attrs->position;
-    attrs->mesh_connections.insert(attrs->mesh_connections.end(),
-                                   from_attrs->mesh_connections.begin(),
-                                   from_attrs->mesh_connections.end());
-    attrs->min_mesh_index = std::min(attrs->min_mesh_index, from_attrs->min_mesh_index);
-    attrs->max_mesh_index = std::min(attrs->max_mesh_index, from_attrs->max_mesh_index);
-    attrs->has_active_mesh_indices |= from_attrs->has_active_mesh_indices;
-  }
-
-  attrs->position /= nodes.size();
-  return cloned;
 }
 
 }  // namespace
-
-using kimera_pgmo::MeshOffsetInfo;
-using timing::ScopedTimer;
 
 void declare_config(Update2dPlacesCorrector::Config& config) {
   config::base<VerbosityConfig>(config);
   config::field(config.connection_ellipse_scale_factor,
                 "connection_ellipse_scale_factor");
+  config::field(config.deformation_interpolator, "deformation_interpolator");
   config::check(config.connection_ellipse_scale_factor,
                 config::GT,
                 0.0,
@@ -159,7 +110,51 @@ void declare_config(Update2dPlacesCorrector::Config& config) {
 }
 
 Update2dPlacesCorrector::Update2dPlacesCorrector(const Config& config)
-    : config(config::checkValid(config)) {}
+    : config(config::checkValid(config)),
+      deformation_interpolator(config.deformation_interpolator) {}
+
+NodeUpdates Update2dPlacesCorrector::call(const SceneGraph& odometric,
+                                          SceneGraph& optimized,
+                                          spark_dsg::LayerKey layer,
+                                          const UpdateInfo::ConstPtr& info) const {
+  const auto nodes = optimized.findLayer(layer.layer, layer.partition);
+  if (!nodes) {
+    return {};
+  }
+
+  active_tracker.clear();
+  const auto view = active_tracker.view(*nodes, false, info->full_update);
+  NodeUpdates updated;
+  std::set<NodeId> geometry_nodes;
+  for (const auto& node : view) {
+    auto attrs = node.tryAttributes<Place2dNodeAttributes>();
+    if (!attrs) {
+      continue;
+    }
+
+    if (attrs->mesh_connections.empty()) {
+      geometry_nodes.insert(node.id);
+      continue;
+    }
+
+    updateMeshPlace(*optimized.mesh(), *attrs, config.connection_ellipse_scale_factor);
+    updated.push_back(node.id);
+  }
+
+  const spark_dsg::LayerView geometry_view(
+      *nodes, [&](const auto& node) { return geometry_nodes.count(node.id); });
+  deformation_interpolator.interpolate(odometric, optimized, info, geometry_view);
+  for (const auto id : geometry_nodes) {
+    auto& attrs = optimized.getNode(id).attributes<Place2dNodeAttributes>();
+    fitSurfacePlace(pointsFromBoundary(attrs),
+                    config.connection_ellipse_scale_factor,
+                    attrs,
+                    false);
+    updated.push_back(id);
+  }
+
+  return updated;
+}
 
 void declare_config(Update2dPlacesFunctor::Config& config) {
   using namespace config;
@@ -170,54 +165,17 @@ void declare_config(Update2dPlacesFunctor::Config& config) {
   field(config.connection_overlap_threshold, "connection_overlap_threshold");
   field(config.connection_max_delta_z, "connection_max_delta_z");
   field(config.connection_ellipse_scale_factor, "connection_ellipse_scale_factor");
+  field(config.pure_final_place_size, "pure_final_place_size", "m");
   field(config.merge_proposer, "merge_proposer");
+  check(config.pure_final_place_size, GT, 0.0, "pure_final_place_size");
+  check(config.connection_ellipse_scale_factor,
+        GT,
+        0.0,
+        "connection_ellipse_scale_factor");
 }
 
 Update2dPlacesFunctor::Update2dPlacesFunctor(const Config& config)
-    : config(config), merge_proposer(config.merge_proposer) {}
-
-NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
-                                          SceneGraph& optimized,
-                                          spark_dsg::LayerKey layer,
-                                          const UpdateInfo::ConstPtr& info) const {
-  ScopedTimer spin_timer("backend/update_2d_places", info->timestamp_ns);
-  const auto nodes = optimized.findLayer(layer.layer, layer.partition);
-  if (!nodes) {
-    return {};
-  }
-
-  active_tracker.clear();  // reset from previous pass
-  const auto view = active_tracker.view(*nodes, false, info->full_update);
-
-  NodeUpdates updated;
-  size_t num_changed = 0;
-  const auto mesh = optimized.mesh();
-  for (const auto& node : view) {
-    auto attrs = node.tryAttributes<Place2dNodeAttributes>();
-    if (!attrs || attrs->mesh_connections.empty()) {
-      MLOG(2, "skipping node {} without surface geometry", NodeSymbol(node.id).str());
-      continue;
-    }
-
-    // note that updateNode recomputes the centroid from the frontend mesh indices,
-    // not the set of merged indices (which would break the cleanup logic).
-    ++num_changed;
-    updateNode(*mesh, node.id, *attrs);
-    addRectInfo(*mesh, config.connection_ellipse_scale_factor, *attrs);
-    attrs->ellipse_centroid.z() = attrs->position.z();
-    updated.push_back(node.id);
-  }
-
-  MLOG(1, "updated {} node(s)", num_changed);
-
-  return updated;
-}
-
-auto Update2dPlacesFunctor::mergeAttributes(const Graph& unmerged,
-                                            const MergeIds& nodes) const -> AttrPtr {
-  cleanup_nodes.insert(nodes.begin(), nodes.end());
-  return merge2dPlaceAttributes(unmerged, nodes);
-}
+    : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
 void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
                                  SharedDsgInfo&,
@@ -228,11 +186,46 @@ void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
   }
 
   active_tracker.update(*layer, info->new_nodes);
-  for (const auto& node : active_tracker.view(*layer, true, info->full_update)) {
-    if (!info->full_update && !node.attributes().is_active) {
-      cleanup_nodes.insert(node.id);
-    }
+}
+
+void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const {
+  std::lock_guard<std::mutex> lock(merged.mutex);
+  auto& graph = *merged.graph;
+  const auto layer = graph.findLayer(config.layer);
+  if (!layer) {
+    return;
   }
+
+  std::vector<std::pair<NodeId, NodeId>> removed;
+  for (const auto& edge : layer->edges()) {
+    const auto from = graph.getNode(edge.source).tryAttributes<Place2dNodeAttributes>();
+    const auto to = graph.getNode(edge.target).tryAttributes<Place2dNodeAttributes>();
+    if (!from || !to) {
+      continue;
+    }
+
+    spark_dsg::EdgeAttributes attrs;
+    if (!shouldAddPlaceConnection(*from,
+                                  *to,
+                                  config.connection_overlap_threshold,
+                                  config.connection_max_delta_z,
+                                  attrs)) {
+      removed.emplace_back(edge.source, edge.target);
+      continue;
+    }
+
+    edge.info->weighted = true;
+    edge.info->weight = attrs.weight;
+  }
+
+  for (const auto& [source, target] : removed) {
+    graph.removeEdge(source, target);
+  }
+}
+
+bool Update2dPlacesFunctor::canMerge(const Graph& unmerged,
+                                     const MergeIds& nodes) const {
+  return mergeAttributes(unmerged, nodes) != nullptr;
 }
 
 MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
@@ -242,136 +235,84 @@ MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
     return {};
   }
 
-  // freeze layer view to avoid messing with tracker
-  const auto view =
-      info->full_update ? LayerView(*layer) : active_tracker.view(*layer, true);
-
-  MergeList nodes_to_merge;
+  const auto view = info->full_update ? spark_dsg::LayerView(*layer)
+                                      : active_tracker.view(*layer, true);
+  MergeList result;
   merge_proposer.findMerges(
       *layer,
       view,
-      [this](const SceneGraphNode& lhs, const SceneGraphNode& rhs) {
-        auto lhs_attrs = lhs.tryAttributes<Place2dNodeAttributes>();
-        auto rhs_attrs = rhs.tryAttributes<Place2dNodeAttributes>();
-        if (!lhs_attrs || !rhs_attrs) {
-          MLOG(2,
-               "invalid 2D place nodes: {}, {}",
-               NodeSymbol(lhs.id).str(),
-               NodeSymbol(rhs.id).str());
-          return false;
-        }
-
-        return shouldMerge(*lhs_attrs, *rhs_attrs);
+      [this](const auto& lhs, const auto& rhs) {
+        const auto from = lhs.template tryAttributes<Place2dNodeAttributes>();
+        const auto to = rhs.template tryAttributes<Place2dNodeAttributes>();
+        return from && to && shouldMerge(*from, *to);
       },
-      nodes_to_merge);
-
-  MLOG(1, "Found merges: {}", mergeListToStr(nodes_to_merge));
-  return nodes_to_merge;
+      result);
+  return result;
 }
 
-bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from_attrs,
-                                        const Place2dNodeAttributes& to_attrs) const {
-  if (to_attrs.is_active) {
+bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from,
+                                        const Place2dNodeAttributes& to) const {
+  if (to.is_active || from.semantic_label != to.semantic_label ||
+      std::abs(from.position.z() - to.position.z()) > config.merge_max_delta_z) {
     return false;
   }
 
-  const auto z_diff = std::abs(from_attrs.position(2) - to_attrs.position(2));
-  if (z_diff > config.merge_max_delta_z) {
+  const auto overlap =
+      ellipse::getEllipsoidTransverseOverlapDistance(from.ellipse_matrix_compress,
+                                                     from.ellipse_centroid.head(2),
+                                                     to.ellipse_matrix_compress,
+                                                     to.ellipse_centroid.head(2));
+  if (overlap <= 0) {
     return false;
   }
 
-  const auto overlap_distance = ellipse::getEllipsoidTransverseOverlapDistance(
-      from_attrs.ellipse_matrix_compress,
-      from_attrs.ellipse_centroid.head(2),
-      to_attrs.ellipse_matrix_compress,
-      to_attrs.ellipse_centroid.head(2));
-  return overlap_distance > 0.0;
+  auto boundary = from.boundary;
+  boundary.insert(boundary.end(), to.boundary.begin(), to.boundary.end());
+  const auto limit = std::min(from.max_extent.value_or(config.pure_final_place_size),
+                              to.max_extent.value_or(config.pure_final_place_size));
+  return surfacePlaceSize(boundary) <= limit;
 }
 
-void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const {
-  auto& graph = *merged.graph;
-  auto mesh = graph.mesh();
-
-  std::lock_guard<std::mutex> lock(merged.mutex);
-  const auto places_layer = graph.findLayer(DsgLayers::MESH_PLACES);
-  if (!places_layer || !mesh) {
-    return;
+spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
+    const SceneGraph& graph, const std::vector<NodeId>& nodes) const {
+  if (nodes.empty()) {
+    return nullptr;
   }
 
-  std::set<NodeId> checked_nodes;
-  utils::propagateReallocation(*mesh, *places_layer, cleanup_nodes, checked_nodes);
-  cleanup_nodes.clear();
-  for (auto& node_id : checked_nodes) {
-    auto& attrs = graph.getNode(node_id).attributes<Place2dNodeAttributes>();
-    if (attrs.mesh_connections.size() == 0) {
-      MLOG(1, "place {} too small", NodeSymbol(node_id).str());
-      continue;
+  // Preserve the target activity state when merging active sources.
+  auto result = graph.getNode(nodes.front()).attributes().clone();
+  auto& attrs = dynamic_cast<Place2dNodeAttributes&>(*result);
+  std::vector<Eigen::Vector3f> points;
+  Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+  size_t count = 0;
+  double limit = config.pure_final_place_size;
+  for (const auto id : nodes) {
+    const auto& source = graph.getNode(id).attributes<Place2dNodeAttributes>();
+    if (source.semantic_label != attrs.semantic_label) {
+      return nullptr;
     }
 
-    addRectInfo(*mesh, config.connection_ellipse_scale_factor, attrs);
-    addBoundaryInfo(*mesh, attrs, false);
-  }
-
-  // drop existing edges for all updated nodes that no longer make sense
-  for (const auto node_id : checked_nodes) {
-    const auto& node = graph.getNode(node_id);
-    const auto& attrs = node.attributes<Place2dNodeAttributes>();
-    const auto siblings = node.siblings();
-    for (const auto other_id : siblings) {
-      const auto other = graph.getNode(other_id).tryAttributes<Place2dNodeAttributes>();
-      if (!other) {
-        continue;
-      }
-
-      EdgeAttributes ea;
-      if (!shouldAddPlaceConnection(attrs,
-                                    *other,
-                                    config.connection_overlap_threshold,
-                                    config.connection_max_delta_z,
-                                    ea)) {
-        // this is safe because we clone the siblings before iterating
-        graph.removeEdge(node_id, other_id);
-      }
-    }
-  }
-
-  // pairwise search for new edges
-  for (const auto node_id : checked_nodes) {
-    const auto& attrs = graph.getNode(node_id).attributes<Place2dNodeAttributes>();
-    for (const auto other_id : checked_nodes) {
-      if (node_id == other_id) {
-        continue;
-      }
-
-      const auto& other = graph.getNode(other_id).attributes<Place2dNodeAttributes>();
-      EdgeAttributes ea;
-      if (shouldAddPlaceConnection(attrs,
-                                   other,
-                                   config.connection_overlap_threshold,
-                                   config.connection_max_delta_z,
-                                   ea)) {
-        graph.insertEdge(node_id, other_id, ea.clone());
-      }
-    }
-  }
-}
-
-void Update2dPlacesFunctor::handleMeshUpdate(const SceneGraph& graph,
-                                             const MeshOffsetInfo& offsets) const {
-  const auto surface_places = graph.findLayer(config.layer);
-  if (!surface_places) {
-    return;
-  }
-
-  const auto& layer = *surface_places;
-  for (const auto& node : layer.nodes()) {
-    auto attrs = node.tryAttributes<spark_dsg::Place2dNodeAttributes>();
-    if (!attrs || !attrs->has_active_mesh_indices) {
-      continue;
+    const auto weight = source.num_support_points.value_or(1);
+    if (!weight || weight > std::numeric_limits<size_t>::max() - count) {
+      return nullptr;
     }
 
-    remap2dPlaceIndices(*attrs, offsets);
+    sum += static_cast<double>(weight) * source.position;
+    count += weight;
+    limit = std::min(limit, source.max_extent.value_or(limit));
+    const auto boundary = pointsFromBoundary(source);
+    points.insert(points.end(), boundary.begin(), boundary.end());
   }
+
+  attrs.position = sum / count;
+  if (!fitSurfacePlace(points, config.connection_ellipse_scale_factor, attrs, false) ||
+      surfacePlaceSize(attrs.boundary) > limit) {
+    return nullptr;
+  }
+
+  attrs.num_support_points = count;
+  attrs.max_extent = limit;
+  return result;
 }
 
 }  // namespace hydra

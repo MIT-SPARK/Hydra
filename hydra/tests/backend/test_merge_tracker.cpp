@@ -109,4 +109,35 @@ TEST(MergeTracker, NullAttributesCorrect) {
   EXPECT_TRUE(merged.getNode(NodeSymbol('O', 0)).tryAttributes());
 }
 
+TEST(MergeTracker, RestoresRejectedGroupAndEdges) {
+  auto dsg = test::makeSharedDsg();
+  addObject(*dsg->graph, 0);
+  addObject(*dsg->graph, 1);
+  addObject(*dsg->graph, 2);
+  const NodeSymbol parent('O', 0);
+  const NodeSymbol child('O', 1);
+  const NodeSymbol neighbor('O', 2);
+  auto edge = std::make_unique<EdgeAttributes>();
+  edge->weighted = true;
+  edge->weight = 4;
+  dsg->graph->insertEdge(child, neighbor, std::move(edge));
+  const auto source = dsg->graph->clone();
+  const auto valid = [](const SceneGraph& graph, const std::vector<NodeId>& nodes) {
+    const auto distance =
+        (graph.getPosition(nodes.front()) - graph.getPosition(nodes.back())).norm();
+    return distance <= 1;
+  };
+  MergeTracker tracker;
+  ASSERT_EQ(tracker.applyMerges(*source, {{child, parent}}, *dsg, {}, valid), 1u);
+  ASSERT_FALSE(dsg->graph->hasNode(child));
+  source->getNode(child).attributes().position.x() = 5;
+  tracker.validateMerges(*source, *dsg, valid);
+  EXPECT_TRUE(dsg->merges.empty());
+  ASSERT_TRUE(dsg->graph->hasNode(child));
+  EXPECT_EQ(dsg->graph->getPosition(child).x(), 5);
+  EXPECT_FALSE(dsg->graph->hasEdge(parent, neighbor));
+  ASSERT_TRUE(dsg->graph->hasEdge(child, neighbor));
+  EXPECT_EQ(dsg->graph->getEdge(child, neighbor).info->weight, 4);
+}
+
 }  // namespace hydra

@@ -34,37 +34,24 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 #include <spark_dsg/node_symbol.h>
-#include <spark_dsg/scene_graph.h>
 
-#include "hydra/active_window/active_window_output.h"
 #include "hydra/common/output_sink.h"
 #include "hydra/common/robot_config.h"
-#include "hydra/frontend/mesh_delta_clustering.h"
-#include "hydra/utils/verbosity_config.h"
-
-namespace kimera_pgmo {
-class MeshDelta;
-struct MeshOffsetInfo;
-}  // namespace kimera_pgmo
+#include "hydra/frontend/graph_builder_functor.h"
+#include "hydra/utils/logging.h"
 
 namespace hydra {
 
-using clustering::LabelIndices;
-
-class SurfacePlaceExtractor {
+class SurfacePlaceExtractor : public GraphBuilderFunctor {
  public:
-  using Sink = OutputSink<uint64_t,
-                          const kimera_pgmo::MeshDelta&,
-                          const kimera_pgmo::MeshOffsetInfo&>;
+  using Sink = OutputSink<uint64_t, const spark_dsg::SceneGraph&>;
 
   struct Config : VerbosityConfig {
     Config();
-
     std::string layer = spark_dsg::DsgLayers::MESH_PLACES;
     char prefix = 'Q';
-    clustering::ClusteringConfig clustering{1.0, 600, 100000};
     double pure_final_place_size = 3;
-    size_t min_final_place_points = 1000;
+    size_t min_final_place_points = 10;
     double place_overlap_threshold = 0.1;
     double place_max_neighbor_z_diff = 0.5;
     double connection_ellipse_scale_factor = 1;
@@ -73,22 +60,20 @@ class SurfacePlaceExtractor {
 
   SurfacePlaceExtractor(const Config& config,
                         const std::set<uint32_t>& labels,
-                        const RobotConfig& robot);
+                        const RobotConfig& robot = {});
+  ~SurfacePlaceExtractor() override;
 
-  void detect(const ActiveWindowOutput& msg,
-              const kimera_pgmo::MeshDelta& mesh_delta,
-              const kimera_pgmo::MeshOffsetInfo& offsets);
+  void call(const ActiveWindowOutput& msg,
+            SharedDsgInfo& dsg,
+            FrontendOutput& /* output */,
+            const VolumetricWindow* /* window */) override;
 
-  void updateGraph(const ActiveWindowOutput& msg,
-                   const kimera_pgmo::MeshOffsetInfo& offsets,
-                   spark_dsg::SceneGraph& graph);
+  size_t tilesRebuilt() const;
+  size_t retainedVertices() const;
 
  private:
-  Sink::List sinks_;
-  std::set<uint32_t> labels_;
-  spark_dsg::NodeSymbol next_node_id_;
-  std::list<spark_dsg::NodeId> to_remove_;
-  std::map<spark_dsg::NodeId, spark_dsg::Place2dNodeAttributes> active_places_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 void declare_config(SurfacePlaceExtractor::Config& config);

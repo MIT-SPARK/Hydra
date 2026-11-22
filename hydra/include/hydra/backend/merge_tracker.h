@@ -43,11 +43,18 @@ namespace hydra {
 struct MergeTracker {
   using MergeFunc = std::function<UpdateFunctor::AttrPtr(
       const spark_dsg::SceneGraph&, const std::vector<spark_dsg::NodeId>&)>;
+  using CanMergeFunc = std::function<bool(const spark_dsg::SceneGraph&,
+                                          const std::vector<spark_dsg::NodeId>&)>;
 
   size_t applyMerges(const spark_dsg::SceneGraph& unmerged,
                      const MergeList& proposals,
                      SharedDsgInfo& dsg,
-                     const MergeFunc& merge_attrs = MergeFunc());
+                     const MergeFunc& merge_attrs = MergeFunc(),
+                     const CanMergeFunc& can_merge = CanMergeFunc());
+
+  void validateMerges(const spark_dsg::SceneGraph& unmerged,
+                      SharedDsgInfo& dsg,
+                      const CanMergeFunc& can_merge);
 
   void updateAllMergeAttributes(const spark_dsg::SceneGraph& unmerged,
                                 spark_dsg::SceneGraph& merged,

@@ -148,8 +148,6 @@ class GraphBuilder : public Module {
  protected:
   void updateMesh(const ActiveWindowOutput& msg);
 
-  void updatePlaces2d(const ActiveWindowOutput& msg);
-
  protected:
   InputQueue::Ptr queue_;
   uint64_t sequence_number_;
@@ -169,7 +167,6 @@ class GraphBuilder : public Module {
   GraphConnector graph_connector_;
 
   std::unique_ptr<VolumetricWindow> map_window_;
-  std::unique_ptr<SurfacePlaceExtractor> surface_places_;
   std::map<std::string, std::unique_ptr<GraphBuilderFunctor>> functors_;
 
   OutputQueue::Ptr lcd_input_queue_;

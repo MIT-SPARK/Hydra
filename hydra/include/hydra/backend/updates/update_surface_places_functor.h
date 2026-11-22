@@ -37,6 +37,7 @@
 #include <config_utilities/virtual_config.h>
 
 #include "hydra/backend/association_strategies.h"
+#include "hydra/backend/deformation_interpolator.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
@@ -46,6 +47,7 @@ namespace hydra {
 struct Update2dPlacesCorrector : public CorrectionFunctor {
   struct Config : VerbosityConfig {
     double connection_ellipse_scale_factor = 1.0;
+    DeformationInterpolator::Config deformation_interpolator;
   } const config;
 
   explicit Update2dPlacesCorrector(const Config& config);
@@ -56,6 +58,7 @@ struct Update2dPlacesCorrector : public CorrectionFunctor {
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
+  const DeformationInterpolator deformation_interpolator;
 };
 
 void declare_config(Update2dPlacesCorrector::Config& config);
@@ -77,6 +80,8 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
     double connection_max_delta_z = 0.5;
     //! How much to inflate place ellipsoid relative to bounding box
     double connection_ellipse_scale_factor = 1.0;
+    //! Longest side allowed for the complete merged footprint in metres.
+    double pure_final_place_size = 3.0;
     //! Association strategy for finding matches to active nodes
     MergeProposer::Config merge_proposer = {AssociationConfig{SemanticAssociation{}}};
   } const config;
@@ -98,12 +103,9 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
 
   void cleanup(const InfoPtr& info, SharedDsgInfo& dsg) const override;
 
-  void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
-                        const kimera_pgmo::MeshOffsetInfo& offsets) const override;
-
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;
-  mutable std::set<spark_dsg::NodeId> cleanup_nodes;
+  bool canMerge(const Graph& unmerged, const MergeIds& nodes) const override;
 };
 
 void declare_config(Update2dPlacesFunctor::Config& conf);

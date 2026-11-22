@@ -47,6 +47,8 @@ auto UpdateFunctor::mergeAttributes(const Graph&, const std::vector<NodeId>&) co
   return nullptr;
 }
 
+bool UpdateFunctor::canMerge(const Graph&, const MergeIds&) const { return true; }
+
 void UpdateFunctor::cleanup(const InfoPtr&, SharedDsgInfo&) const {}
 
 void UpdateFunctor::handleMeshUpdate(const Graph&,

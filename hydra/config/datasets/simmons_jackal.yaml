@@ -16,9 +16,6 @@ frontend:
     min_cluster_size: 25
     cluster_tolerance: 0.18
   surface_places:
-    cluster_tolerance: 1
-    min_cluster_size: 100
-    max_cluster_size: 100000
     min_final_place_points: 10
     type: place_2d
     pure_final_place_size: 2
