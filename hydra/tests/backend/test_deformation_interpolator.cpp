@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include <spark_dsg/node_attributes.h>
 
+#include <nlohmann/json.hpp>
+
 #include "hydra/backend/deformation_interpolator.h"
 
 namespace hydra {
@@ -95,6 +97,23 @@ TEST(DeformationInterpolator, ArchivingUpdateRefreshesPosition) {
   attrs.position << 2.0, 2.0, 2.0;
   entry = cache.add(2, attrs);
   EXPECT_TRUE(entry->init_pos.isApprox(Eigen::Vector3f(1.0f, 1.0f, 1.0f)));
+}
+
+TEST(DeformationInterpolator, RevisionPreservesOriginalGeometry) {
+  SemanticNodeAttributes attrs;
+  attrs.last_update_time_ns = 0;
+  attrs.metadata.add(nlohmann::json{{"hydra_geometry_revision", 1}});
+  attrs.position = Eigen::Vector3d(1, 2, 3);
+  NodeCache cache;
+  auto entry = cache.add(0, attrs);
+  ASSERT_NE(entry, nullptr);
+  attrs.position = Eigen::Vector3d(4, 5, 6);
+  cache.add(0, attrs);
+  EXPECT_TRUE(entry->init_pos.isApprox(Eigen::Vector3f(1, 2, 3)));
+
+  attrs.metadata.add(nlohmann::json{{"hydra_geometry_revision", 2}});
+  cache.add(0, attrs);
+  EXPECT_TRUE(entry->init_pos.isApprox(Eigen::Vector3f(4, 5, 6)));
 }
 
 }  // namespace hydra

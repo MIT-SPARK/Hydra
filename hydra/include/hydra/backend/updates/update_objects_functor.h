@@ -36,6 +36,7 @@
 #include <config_utilities/virtual_config.h>
 
 #include "hydra/backend/association_strategies.h"
+#include "hydra/backend/deformation_interpolator.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
@@ -53,6 +54,7 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
     std::string layer = spark_dsg::DsgLayers::OBJECTS;
     //! Allow mesh vertices for each object to be merged
     bool allow_connection_merging = true;
+    DeformationInterpolator::Config deformation_interpolator;
     //! Association strategy for finding matches to active nodes
     MergeProposer::Config merge_proposer = {AssociationConfig{SemanticAssociation{}}};
   } const config;
@@ -78,6 +80,7 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
   mutable std::set<spark_dsg::NodeId> merged_nodes_;
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;
+  const DeformationInterpolator deformation_interpolator;
 };
 
 void declare_config(UpdateObjectsFunctor::Config& config);

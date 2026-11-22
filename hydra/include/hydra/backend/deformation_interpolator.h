@@ -53,6 +53,8 @@ struct NodeCache {
     spark_dsg::BoundingBox init_bbox;
     //! Whether the node was active the last time it was added
     bool was_active = false;
+    //! Frontend observation identity, absent for legacy producers.
+    std::optional<uint64_t> geometry_revision;
 
     void update(spark_dsg::NodeAttributes& attrs,
                 const Eigen::Isometry3d& transform) const;

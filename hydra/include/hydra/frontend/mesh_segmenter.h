@@ -33,88 +33,78 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <spark_dsg/bounding_box.h>
 #include <spark_dsg/node_symbol.h>
-#include <spark_dsg/scene_graph.h>
 
-#include <Eigen/Dense>
+#include <map>
+#include <optional>
+#include <set>
+#include <unordered_set>
+#include <vector>
 
 #include "hydra/common/output_sink.h"
-#include "hydra/common/robot_config.h"
-#include "hydra/frontend/mesh_delta_clustering.h"
-#include "hydra/utils/verbosity_config.h"
-
-namespace kimera_pgmo {
-class MeshDelta;
-struct MeshOffsetInfo;
-}  // namespace kimera_pgmo
+#include "hydra/frontend/graph_builder_functor.h"
 
 namespace hydra {
 
-using clustering::Clusters;
-using clustering::LabelIndices;
+using LabelIndices = std::map<uint32_t, std::vector<size_t>>;
 
-class MeshSegmenter {
+class MeshSegmenter : public GraphBuilderFunctor {
  public:
   struct Cluster {
-    Eigen::Vector3d centroid;
+    Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
     std::vector<size_t> indices;
   };
 
   using LabelClusters = std::map<uint32_t, std::vector<Cluster>>;
   using Sink = OutputSink<uint64_t,
-                          const kimera_pgmo::MeshDelta&,
+                          const spark_dsg::Mesh&,
                           const LabelIndices&,
                           const LabelClusters&>;
+
+  struct ClusteringConfig {
+    double cluster_tolerance = 0.25;
+    size_t min_cluster_size = 40;
+  };
 
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("mesh_segmenter") {}
 
     std::string layer_id = spark_dsg::DsgLayers::OBJECTS;
-    clustering::ClusteringConfig clustering;
+    ClusteringConfig clustering;
     spark_dsg::BoundingBox::Type bounding_box_type = spark_dsg::BoundingBox::Type::AABB;
+    //! Maximum fitted box volume in m^3; unset disables volume filtering.
+    std::optional<double> max_object_volume;
     std::string timer_namespace = "frontend/objects";
     std::vector<Sink::Factory> sinks;
   } const config;
 
+  struct Stats {
+    size_t blocks_reclustered = 0;
+    size_t connections_visited = 0;
+  };
+
   explicit MeshSegmenter(const Config& config,
                          const std::set<uint32_t>& labels,
-                         const RobotConfig& robot);
+                         const RobotConfig& robot = {});
+  ~MeshSegmenter() override;
 
-  LabelClusters detect(uint64_t timestamp_ns,
-                       const kimera_pgmo::MeshDelta& active,
-                       const kimera_pgmo::MeshOffsetInfo& offsets);
+  void call(const ActiveWindowOutput& msg,
+            SharedDsgInfo& dsg,
+            FrontendOutput& output,
+            const VolumetricWindow* /* window */) override;
 
-  void updateGraph(uint64_t timestamp,
-                   const kimera_pgmo::MeshOffsetInfo& offsets,
-                   const LabelClusters& clusters,
-                   spark_dsg::SceneGraph& graph);
+  //! Attach a sink before processing inputs.
+  void addSink(const Sink::Ptr& sink);
 
   std::unordered_set<spark_dsg::NodeId> getActiveNodes() const;
+  const Stats& stats() const;
 
  private:
-  void updateOldNodes(const kimera_pgmo::MeshOffsetInfo& offsets,
-                      spark_dsg::SceneGraph& graph);
-
-  void addNodeToGraph(spark_dsg::SceneGraph& graph,
-                      const Cluster& cluster,
-                      uint32_t label,
-                      uint64_t timestamp);
-
-  void updateNodeInGraph(spark_dsg::SceneGraph& graph,
-                         const Cluster& cluster,
-                         const spark_dsg::SceneGraphNode& node,
-                         uint64_t timestamp);
-
-  void mergeActiveNodes(spark_dsg::SceneGraph& graph, uint32_t label);
-
- private:
-  spark_dsg::NodeSymbol next_node_id_;
-  std::set<uint32_t> labels_;
-  std::map<uint32_t, std::set<spark_dsg::NodeId>> active_nodes_;
-  Sink::List sinks_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
+void declare_config(MeshSegmenter::ClusteringConfig& config);
 void declare_config(MeshSegmenter::Config& config);
 
 }  // namespace hydra

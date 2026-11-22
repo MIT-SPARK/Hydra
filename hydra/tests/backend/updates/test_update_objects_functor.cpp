@@ -34,10 +34,14 @@
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
 #include <hydra/backend/updates/update_objects_functor.h>
+#include <kimera_pgmo/deformation_graph.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <nlohmann/json.hpp>
+
+#include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
 using namespace spark_dsg;
@@ -195,6 +199,52 @@ TEST(UpdateObjectsFunctor, ObjectUpdateMergeNoLC) {
 
   MergeList expected{{1, 0}};
   EXPECT_EQ(result_merges, expected);
+}
+
+TEST(UpdateObjectsFunctor, DeformsOriginalObjectGeometry) {
+  auto dsg = test::makeSharedDsg();
+  auto attrs = std::make_unique<ObjectNodeAttributes>();
+  attrs->position << 0, 3, 1;
+  attrs->metadata.add(nlohmann::json{{"hydra_geometry_revision", 1}});
+  attrs->bounding_box = BoundingBox(Eigen::Vector3f(1, 2, 3), {0, 3, 1});
+  attrs->last_update_time_ns = 10;
+  attrs->is_active = true;
+  dsg->graph->emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+  const auto original = dsg->graph->clone();
+  auto deformation =
+      kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
+  auto info = std::make_shared<UpdateInfo>();
+  info->deformation_graph = deformation.get();
+  UpdateObjectsFunctor functor(UpdateObjectsFunctor::Config{});
+  for (size_t i = 0; i < 3; ++i) {
+    functor.call(*original, *dsg, info);
+    const auto& result = dsg->graph->getNode(0).attributes<ObjectNodeAttributes>();
+    EXPECT_TRUE(result.position.isApprox(Eigen::Vector3d(1, 2, 3), 1e-6));
+    EXPECT_TRUE(
+        result.bounding_box.world_P_center.isApprox(Eigen::Vector3f(1, 2, 3), 1e-6));
+    EXPECT_TRUE(result.bounding_box.dimensions.isApprox(Eigen::Vector3f(1, 2, 3)));
+    EXPECT_TRUE(result.mesh_connections.empty());
+  }
+}
+
+TEST(UpdateObjectsFunctor, MergesCorrectedObjectGeometry) {
+  auto dsg = test::makeSharedDsg();
+  for (size_t i = 0; i < 2; ++i) {
+    auto attrs = std::make_unique<ObjectNodeAttributes>();
+    attrs->position = Eigen::Vector3d(1 + 2 * i, 2, 3);
+    attrs->bounding_box =
+        BoundingBox(Eigen::Vector3f::Ones(), attrs->position.cast<float>());
+    attrs->metadata.add(nlohmann::json{{"hydra_object_support", i == 0 ? 3 : 1}});
+    dsg->graph->emplaceNode(DsgLayers::OBJECTS, i, std::move(attrs));
+  }
+
+  UpdateObjectsFunctor functor(UpdateObjectsFunctor::Config{});
+  const auto merged = functor.hooks().merge(*dsg->graph, {0, 1});
+  ASSERT_NE(merged, nullptr);
+  const auto& attrs = dynamic_cast<const ObjectNodeAttributes&>(*merged);
+  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(1.5, 2, 3)));
+  EXPECT_TRUE(attrs.bounding_box.dimensions.isApprox(Eigen::Vector3f(3, 1, 1)));
+  EXPECT_TRUE(attrs.mesh_connections.empty());
 }
 
 }  // namespace hydra

@@ -45,6 +45,8 @@
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <nlohmann/json.hpp>
+
 #include "hydra/utils/logging.h"
 #include "hydra/utils/pgmo_mesh_traits.h"  // IWYU pragma: keep
 
@@ -52,6 +54,15 @@ using namespace spark_dsg;
 
 namespace hydra {
 namespace {
+
+std::optional<uint64_t> sourceRevision(const NodeAttributes& attrs) {
+  const auto& metadata = attrs.metadata();
+  if (!metadata.contains("hydra_geometry_revision")) {
+    return std::nullopt;
+  }
+
+  return metadata.at("hydra_geometry_revision").get<uint64_t>();
+}
 
 std::string printTransform(const Eigen::Isometry3d& tf) {
   Eigen::IOFormat fmt(4, Eigen::DontAlignCols, ", ", "; ", "", "", "[", "]");
@@ -94,7 +105,8 @@ void NodeCache::Entry::update(NodeAttributes& attrs,
 
 NodeCache::Entry* NodeCache::add(NodeId node_id, const NodeAttributes& attrs) {
   uint64_t timestamp_ns = attrs.last_update_time_ns;
-  if (timestamp_ns == 0u) {
+  const auto revision = sourceRevision(attrs);
+  if (timestamp_ns == 0u && !revision) {
     const auto derived = dynamic_cast<const KhronosObjectAttributes*>(&attrs);
     if (!derived || derived->last_observed_ns.empty()) {
       HYDRA_LOG(ERROR,
@@ -120,20 +132,22 @@ NodeCache::Entry* NodeCache::add(NodeId node_id, const NodeAttributes& attrs) {
                                timestamp_ns,
                                attrs.position.cast<float>(),
                                bbox,
-                               false})
+                               false,
+                               revision})
                 .first->second;
   }
 
-  // The frontend still overwrites the attributes in the update that archives a node
-  // (e.g., the final object extracted by Khronos), so those are odometric too. A node
-  // only counts as active after a second active update, so that new nodes that the
-  // backend forces active for one update (see DsgUpdater::markNewNodes) are not
-  // refreshed from the deformed values written in that update.
   auto& entry = iter->second;
-  if (attrs.is_active || entry.was_active) {
+  // Tagged geometry is refreshed only by a new frontend observation. Legacy
+  // producers also replace the source on their final active-to-archived update.
+  const bool changed =
+      revision ? revision != entry.geometry_revision || timestamp_ns != entry.timestamp
+               : attrs.is_active || entry.was_active;
+  if (changed) {
     entry.init_pos = attrs.position.cast<float>();
     entry.timestamp = timestamp_ns;
     entry.init_bbox = bbox;
+    entry.geometry_revision = revision;
   }
 
   entry.was_active = attrs.is_active;

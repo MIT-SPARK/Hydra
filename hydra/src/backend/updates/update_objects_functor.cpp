@@ -38,6 +38,9 @@
 #include <config_utilities/validation.h>
 #include <spark_dsg/printing.h>
 
+#include <nlohmann/json.hpp>
+#include <numeric>
+
 #include "hydra/backend/backend_utilities.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/mesh_utilities.h"
@@ -66,6 +69,36 @@ NodeAttributes::Ptr mergeObjectAttributes(const VerbosityConfig& config,
                                           const std::vector<NodeId>& nodes) {
   if (nodes.empty()) {
     return nullptr;
+  }
+
+  const bool without_indices = std::all_of(nodes.begin(), nodes.end(), [&](NodeId id) {
+    return graph.getNode(id)
+        .attributes<ObjectNodeAttributes>()
+        .mesh_connections.empty();
+  });
+  if (without_indices) {
+    auto result = graph.getNode(nodes.front()).attributes().clone();
+    auto& attrs = dynamic_cast<ObjectNodeAttributes&>(*result);
+    spark_dsg::Mesh geometry(false, false, false, false);
+    Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+    double count = 0;
+    for (const auto id : nodes) {
+      const auto& source = graph.getNode(id).attributes<ObjectNodeAttributes>();
+      const auto weight = source.metadata().value("hydra_object_support", 1.0);
+      sum += weight * source.position;
+      count += weight;
+      const auto corners = source.bounding_box.corners();
+      geometry.points.insert(geometry.points.end(), corners.begin(), corners.end());
+      attrs.is_active = attrs.is_active || source.is_active;
+    }
+
+    std::vector<size_t> indices(geometry.numVertices());
+    std::iota(indices.begin(), indices.end(), 0);
+    const auto type = attrs.bounding_box.type;
+    updateObjectGeometry(geometry, attrs, &indices, type);
+    attrs.position = sum / count;
+    attrs.metadata.add(nlohmann::json{{"hydra_object_support", count}});
+    return result;
   }
 
   auto iter = nodes.begin();
@@ -97,11 +130,14 @@ void declare_config(UpdateObjectsFunctor::Config& config) {
   name("UpdateObjectsFunctor::Config");
   base<VerbosityConfig>(config);
   field(config.allow_connection_merging, "allow_connection_merging");
+  field(config.deformation_interpolator, "deformation_interpolator");
   field(config.merge_proposer, "merge_proposer");
 }
 
 UpdateObjectsFunctor::UpdateObjectsFunctor(const Config& config)
-    : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
+    : config(config::checkValid(config)),
+      merge_proposer(config.merge_proposer),
+      deformation_interpolator(config.deformation_interpolator) {}
 
 UpdateFunctor::Hooks UpdateObjectsFunctor::hooks() const {
   auto my_hooks = UpdateFunctor::hooks();
@@ -139,6 +175,8 @@ void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
   active_tracker.clear();  // reset from previous pass
   LayerView view =
       info->full_update ? LayerView(objects) : active_tracker.view(objects);
+
+  deformation_interpolator.interpolate(unmerged, *dsg.graph, info, view);
 
   // apply updates to every attribute that may have changed since the last call
   size_t num_changed = 0;
