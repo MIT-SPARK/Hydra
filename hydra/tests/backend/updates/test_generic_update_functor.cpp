@@ -37,6 +37,7 @@
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
+#include "hydra/backend/association_strategies.h"
 #include "hydra/backend/updates/generic_update_functor.h"
 #include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
@@ -103,6 +104,30 @@ TEST(GenericUpdateFunctor, DisabledMerging) {
   const auto info = std::make_shared<ReconciliationInfo>();
   functor.call(*input->graph, *input, info);
   EXPECT_TRUE(functor.findMerges(*input->graph, info).empty());
+}
+
+TEST(GenericUpdateFunctor, FiltersCandidatePairs) {
+  auto input = test::makeSharedDsg();
+  for (NodeId id = 0; id < 3; ++id) {
+    auto attrs = std::make_unique<NodeAttributes>();
+    attrs->is_active = id == 0;
+    input->graph->emplaceNode(DsgLayers::OBJECTS, id, std::move(attrs));
+  }
+
+  GenericUpdateFunctor::Config config;
+  config.layer = DsgLayers::OBJECTS;
+  config.merge_proposer.strategy = association::Pairwise::Config{};
+  GenericUpdateFunctor unfiltered(config);
+  const auto info = std::make_shared<ReconciliationInfo>();
+  unfiltered.call(*input->graph, *input, info);
+  const MergeList all{{0, 1}, {0, 2}};
+  EXPECT_EQ(unfiltered.findMerges(*input->graph, info), all);
+
+  GenericUpdateFunctor filtered(
+      config, [](const auto&, const auto& rhs) { return rhs.id == 2; });
+  filtered.call(*input->graph, *input, info);
+  const MergeList expected{{0, 2}};
+  EXPECT_EQ(filtered.findMerges(*input->graph, info), expected);
 }
 
 }  // namespace hydra

@@ -19,10 +19,9 @@ backend:
   publish_mesh: false
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    OBJECTS: {type: UpdateObjectsCorrector}
     MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
-    objects: {type: UpdateObjectsFunctor}
+    objects: {type: UpdateMeshObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}
   pgmo:
     optimizer: {type: KimeraRpgoOptimizer, gnc: {inlier_probability: 0.9, mu_step: 1.6, max_iterations: 100}}

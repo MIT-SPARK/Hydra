@@ -14,9 +14,8 @@ frontend:
 backend:
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    OBJECTS: {type: UpdateObjectsCorrector}
   update_functors:
-    objects: {type: UpdateObjectsFunctor}
+    objects: {type: UpdateMeshObjectsFunctor}
     places: {type: UpdatePlacesFunctor}
     rooms:
       type: UpdateRoomsFunctor

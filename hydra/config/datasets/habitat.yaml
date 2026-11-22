@@ -44,10 +44,9 @@ backend:
   enable_node_merging: true
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    OBJECTS: {type: UpdateObjectsCorrector}
   update_functors:
     objects:
-      type: UpdateObjectsFunctor
+      type: UpdateMeshObjectsFunctor
     places:
       type: UpdatePlacesFunctor
       pos_threshold_m: 0.3

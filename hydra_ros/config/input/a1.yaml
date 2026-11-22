@@ -54,10 +54,9 @@ backend:
   optimize_on_lc: true
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    OBJECTS: {type: UpdateObjectsCorrector}
     MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
-    objects: {type: UpdateObjectsFunctor}
+    objects: {type: UpdateMeshObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}
   pgmo:
     run_mode: FULL

@@ -50,6 +50,11 @@ bool MeshOperator::update(const MeshData& source) {
 // faces in source not in data_ to data_
 // Implicit assumption that the original vertices in source is same as data
 bool MeshOperator::rebase(const MeshData& source) {
+  const auto fields = kimera_pgmo::traits::get_vertex_properties(*data_->mesh);
+  if (fields != kimera_pgmo::traits::get_vertex_properties(*source.mesh)) {
+    return false;
+  }
+
   const auto latest_source_stamp = source.getLatestStamp();
 
   Mesh new_mesh(*data_->mesh);
@@ -82,6 +87,11 @@ bool MeshOperator::rebase(const MeshData& source) {
 }
 
 bool MeshOperator::merge(const MeshData& source) {
+  const auto fields = kimera_pgmo::traits::get_vertex_properties(*data_->mesh);
+  if (fields != kimera_pgmo::traits::get_vertex_properties(*source.mesh)) {
+    return false;
+  }
+
   // To merge find the new parts of source and append
   const auto latest_stamp = data_->getLatestStamp();
 

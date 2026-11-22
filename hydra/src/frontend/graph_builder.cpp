@@ -137,9 +137,11 @@ GraphBuilder::GraphBuilder(const Config& config,
           context->labelspace().surface_places_labels, context->config.robot)),
       sinks_(Sink::instantiate(config.sinks, context->config.robot)) {
   if (config.enable_mesh_objects) {
-    segmenter_ = std::make_unique<MeshSegmenter>(config.object_config,
-                                                 context->labelspace().object_labels,
-                                                 context->config.robot);
+    functors_.emplace(
+        "mesh_objects",
+        std::make_unique<MeshSegmenter>(config.object_config,
+                                        context->labelspace().object_labels,
+                                        context->config.robot));
   }
 
   HYDRA_CHECK(dsg_ != nullptr);
@@ -165,8 +167,6 @@ GraphBuilder::GraphBuilder(const Config& config,
     });
   }
 
-  addPostMeshCallback(
-      std::bind(&GraphBuilder::updateObjects, this, std::placeholders::_1));
   addPostMeshCallback(
       std::bind(&GraphBuilder::updatePlaces2d, this, std::placeholders::_1));
 }
@@ -443,24 +443,6 @@ void GraphBuilder::updateMesh(const ActiveWindowOutput& input) {
 
   ScopedTimer timer("frontend/postmesh_callbacks", input.timestamp_ns, true, 1, false);
   launchCallbacks(post_mesh_callbacks_, input);
-}
-
-void GraphBuilder::updateObjects(const ActiveWindowOutput& input) {
-  if (!segmenter_) {
-    return;
-  }
-
-  if (!last_mesh_update_) {
-    HYDRA_LOG(ERROR, "Cannot detect objects without valid mesh");
-    return;
-  }
-
-  const auto stamp = input.timestamp_ns;
-  const auto clusters = segmenter_->detect(stamp, *last_mesh_update_, mesh_offsets_);
-  {  // start dsg critical section
-    std::unique_lock<std::mutex> lock(dsg_->mutex);
-    segmenter_->updateGraph(stamp, mesh_offsets_, clusters, *dsg_->graph);
-  }  // end dsg critical section
 }
 
 void GraphBuilder::updatePlaces2d(const ActiveWindowOutput& input) {

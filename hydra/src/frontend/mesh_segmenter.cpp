@@ -35,299 +35,558 @@
 #include "hydra/frontend/mesh_segmenter.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/types/conversions.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
-#include <kimera_pgmo/mesh_delta.h>
-#include <kimera_pgmo/mesh_traits.h>
 #include <spark_dsg/bounding_box_extraction.h>
-#include <spark_dsg/node_attributes.h>
-#include <spark_dsg/printing.h>
+#include <yaml-cpp/yaml.h>
 
-#include "hydra/utils/logging.h"
+#include <deque>
+#include <numeric>
+
+#include "hydra/frontend/mesh_block_utils.h"
 #include "hydra/utils/mesh_utilities.h"
+#include "hydra/utils/nearest_neighbor_utilities.h"
 #include "hydra/utils/timing_utilities.h"
 
 namespace hydra {
+namespace {
 
-using namespace spark_dsg;
-using Cluster = MeshSegmenter::Cluster;
-using LabelClusters = MeshSegmenter::LabelClusters;
-using timing::ScopedTimer;
+struct OptionalVolumeConversion {
+  static YAML::Node toIntermediate(const std::optional<double>& value, std::string&) {
+    return value ? YAML::Node(*value) : YAML::Node();
+  }
+
+  static void fromIntermediate(const YAML::Node& value,
+                               std::optional<double>& result,
+                               std::string& error) {
+    if (value.IsNull()) {
+      result.reset();
+      return;
+    }
+
+    try {
+      result = value.as<double>();
+    } catch (const YAML::Exception& e) {
+      error = e.what();
+    }
+  }
+};
+
+using spark_dsg::NodeId;
+using spark_dsg::ObjectNodeAttributes;
+using spark_dsg::SceneGraph;
+using PieceId = size_t;
+
+struct Piece {
+  uint32_t label;
+  std::vector<Eigen::Vector3f> points;
+  std::unique_ptr<PointNeighborSearch> search;
+  std::set<PieceId> neighbors;
+  std::optional<NodeId> object;
+};
+
+struct Object {
+  uint32_t label;
+  std::set<PieceId> pieces;
+  std::vector<Eigen::Vector3f> archived;
+  ObjectNodeAttributes attrs;
+  bool published = false;
+};
+
+bool connected(const Piece& lhs, const Piece& rhs, double tolerance) {
+  if (lhs.label != rhs.label) {
+    return false;
+  }
+
+  const auto& smaller = lhs.points.size() < rhs.points.size() ? lhs : rhs;
+  const auto& larger = lhs.points.size() < rhs.points.size() ? rhs : lhs;
+  const auto radius_squared = static_cast<float>(tolerance * tolerance);
+  for (const auto& point : smaller.points) {
+    float distance;
+    size_t index;
+    if (larger.search->search(point, distance, index) && distance <= radius_squared) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+double overlapScore(const spark_dsg::BoundingBox& lhs,
+                    const spark_dsg::BoundingBox& rhs) {
+  const auto bounds = [](const auto& box) {
+    Eigen::Vector3f min =
+        Eigen::Vector3f::Constant(std::numeric_limits<float>::infinity());
+    Eigen::Vector3f max = -min;
+    for (const auto& corner : box.corners()) {
+      min = min.cwiseMin(corner);
+      max = max.cwiseMax(corner);
+    }
+
+    return std::make_pair(min, max);
+  };
+  const auto [lhs_min, lhs_max] = bounds(lhs);
+  const auto [rhs_min, rhs_max] = bounds(rhs);
+  double score = 1;
+  for (int axis = 0; axis < 3; ++axis) {
+    if (lhs_min[axis] > rhs_max[axis] || rhs_min[axis] > lhs_max[axis]) {
+      return 0;
+    }
+
+    const auto overlap = std::max(0.0f,
+                                  std::min(lhs_max[axis], rhs_max[axis]) -
+                                      std::max(lhs_min[axis], rhs_min[axis]));
+    const auto span =
+        std::max(lhs_max[axis], rhs_max[axis]) - std::min(lhs_min[axis], rhs_min[axis]);
+    if (span == 0) {
+      // Coincident zero-width intervals do not reduce the overlap score.
+      continue;
+    }
+
+    score *= static_cast<double>(overlap) / span;
+  }
+
+  return score;
+}
+
+void appendUnique(const std::vector<Eigen::Vector3f>& points,
+                  std::set<std::tuple<float, float, float>>& seen,
+                  spark_dsg::Mesh& mesh) {
+  for (const auto& point : points) {
+    if (seen.emplace(point.x(), point.y(), point.z()).second) {
+      mesh.points.push_back(point);
+    }
+  }
+}
+
+void storeObjectGeometry(spark_dsg::Mesh geometry,
+                         ObjectNodeAttributes& attrs,
+                         spark_dsg::BoundingBox::Type type) {
+  std::vector<size_t> indices(geometry.numVertices());
+  std::iota(indices.begin(), indices.end(), 0);
+  updateObjectGeometry(geometry, attrs, &indices, type);
+  for (auto& point : geometry.points) {
+    point = attrs.bounding_box.pointToBoxFrame(point);
+  }
+
+  attrs.mesh = std::move(geometry);
+}
+
+struct SinkOutput {
+  spark_dsg::Mesh mesh;
+  LabelIndices indices;
+  MeshSegmenter::LabelClusters clusters;
+
+  void add(const Object& object) {
+    auto& cluster = clusters[object.label].emplace_back();
+    cluster.centroid = object.attrs.position;
+    for (const auto& point : object.attrs.mesh.points) {
+      const auto index = mesh.numVertices();
+      mesh.resizeVertices(index + 1);
+      mesh.setPos(index, object.attrs.bounding_box.pointToWorldFrame(point));
+      mesh.setLabel(index, object.label);
+      mesh.setColor(index, spark_dsg::Color(255, 255, 255));
+      indices[object.label].push_back(index);
+      cluster.indices.push_back(index);
+    }
+  }
+};
+
+}  // namespace
 
 void declare_config(MeshSegmenter::Config& config) {
-  config::base<VerbosityConfig>(config);
   using namespace config;
   name("MeshSegmenterConfig");
+  base<VerbosityConfig>(config);
   field(config.layer_id, "layer_id");
-  field(config.clustering, "clustering", false);
+  field(config.cluster_tolerance, "cluster_tolerance", "m");
+  field(config.min_cluster_size, "min_cluster_size");
+  check(config.cluster_tolerance, GT, 0.0, "cluster_tolerance");
+  check(config.min_cluster_size, GT, 0, "min_cluster_size");
+  checkCondition(std::isfinite(config.cluster_tolerance), "finite cluster tolerance");
   enum_field(config.bounding_box_type,
              "bounding_box_type",
              {{spark_dsg::BoundingBox::Type::INVALID, "INVALID"},
               {spark_dsg::BoundingBox::Type::AABB, "AABB"},
               {spark_dsg::BoundingBox::Type::OBB, "OBB"},
               {spark_dsg::BoundingBox::Type::RAABB, "RAABB"}});
+  field<OptionalVolumeConversion>(config.max_object_volume, "max_object_volume", "m^3");
+  checkCondition(
+      !config.max_object_volume ||
+          (std::isfinite(*config.max_object_volume) && *config.max_object_volume > 0),
+      "max_object_volume must be positive and finite when set");
   field(config.timer_namespace, "timer_namespace");
   field(config.sinks, "sinks");
 }
 
-template <typename LList, typename RList>
-void mergeList(LList& lhs, const RList& rhs) {
-  std::unordered_set<size_t> seen(lhs.begin(), lhs.end());
-  for (const auto idx : rhs) {
-    if (seen.count(idx)) {
-      continue;
+struct MeshSegmenter::Impl {
+  explicit Impl(const Config& config,
+                const std::set<uint32_t>& labels,
+                const RobotConfig& robot)
+      : config(config), labels(labels), sinks(Sink::instantiate(config.sinks, robot)) {}
+
+  const Config& config;
+  std::set<uint32_t> labels;
+  Sink::List sinks;
+  Stats stats;
+  PieceId next_piece = 0;
+  spark_dsg::NodeSymbol next_node{'O', 0};
+  spatial_hash::IndexHashMap<std::vector<PieceId>> blocks;
+  std::map<PieceId, Piece> pieces;
+  std::map<NodeId, Object> objects;
+  std::set<NodeId> dirty;
+  std::set<PieceId> seeds;
+
+  void remove(const BlockIndex& index, bool archive) {
+    const auto iter = blocks.find(index);
+    if (iter == blocks.end()) {
+      return;
     }
 
-    lhs.push_back(idx);
-    seen.insert(idx);
+    for (const auto id : iter->second) {
+      auto& piece = pieces.at(id);
+      if (piece.object) {
+        const auto object_id = *piece.object;
+        dirty.insert(object_id);
+        auto& object = objects.at(object_id);
+        object.pieces.erase(id);
+        if (archive) {
+          object.archived.insert(
+              object.archived.end(), piece.points.begin(), piece.points.end());
+        }
+      }
+
+      for (const auto neighbor : piece.neighbors) {
+        seeds.insert(neighbor);
+        pieces.at(neighbor).neighbors.erase(id);
+      }
+
+      seeds.erase(id);
+      pieces.erase(id);
+    }
+
+    blocks.erase(iter);
   }
-}
 
-inline bool nodesMatch(const SceneGraphNode& lhs_node, const SceneGraphNode& rhs_node) {
-  return lhs_node.attributes<SemanticNodeAttributes>().bounding_box.contains(
-      rhs_node.attributes().position);
-}
+  void replace(const MeshBlock& block) {
+    remove(block.index, false);
+    ++stats.blocks_reclustered;
+    MeshVertexSet seen;
+    seen.reserve(block.numVertices());
+    const auto selected = selectMeshVertices(block, labels, seen);
+    auto& ids = blocks[block.index];
+    for (const auto& [label, indices] : selected) {
+      std::vector<Eigen::Vector3f> points;
+      points.reserve(indices.size());
+      for (const auto index : indices) {
+        points.push_back(block.pos(index));
+      }
 
-inline bool nodesMatch(const Cluster& cluster, const SceneGraphNode& node) {
-  return node.attributes<SemanticNodeAttributes>().bounding_box.contains(
-      cluster.centroid);
-}
+      // Include the threshold in nanoflann's strict squared-radius search.
+      const auto radius_squared = std::nextafter(
+          static_cast<float>(config.cluster_tolerance * config.cluster_tolerance),
+          std::numeric_limits<float>::infinity());
+      for (const auto& component : getConnectedComponents(points, radius_squared)) {
+        const auto id = next_piece;
+        ++next_piece;
+        auto& piece = pieces[id];
+        piece.label = label;
+        for (const auto index : component) {
+          piece.points.push_back(points[index]);
+        }
 
-// TODO(nathan) move node ID to not be here
+        piece.search = std::make_unique<PointNeighborSearch>(piece.points);
+        ids.push_back(id);
+        seeds.insert(id);
+      }
+    }
+
+    // Marching-cubes blocks can extend one voxel beyond their owning block.
+    const int radius = 1 + std::ceil(config.cluster_tolerance / block.block_size);
+    for (int x = -radius; x <= radius; ++x) {
+      for (int y = -radius; y <= radius; ++y) {
+        for (int z = -radius; z <= radius; ++z) {
+          const BlockIndex index = block.index + BlockIndex(x, y, z);
+          const auto neighbor = blocks.find(index);
+          if (index == block.index || neighbor == blocks.end()) {
+            continue;
+          }
+
+          for (const auto id : ids) {
+            auto& piece = pieces.at(id);
+            for (const auto other : neighbor->second) {
+              auto& candidate = pieces.at(other);
+              if (connected(piece, candidate, config.cluster_tolerance)) {
+                piece.neighbors.insert(other);
+                candidate.neighbors.insert(id);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  struct Detection {
+    uint32_t label;
+    std::set<PieceId> pieces;
+    std::map<NodeId, size_t> support;
+    spark_dsg::Mesh mesh{false, false, false, false};
+    ObjectNodeAttributes attrs;
+    std::optional<NodeId> match;
+  };
+
+  std::vector<Detection> detections() {
+    for (const auto id : dirty) {
+      const auto& remaining = objects.at(id).pieces;
+      seeds.insert(remaining.begin(), remaining.end());
+    }
+
+    std::set<PieceId> visited;
+    std::vector<Detection> result;
+    for (const auto seed : seeds) {
+      if (!pieces.count(seed) || !visited.insert(seed).second) {
+        continue;
+      }
+
+      auto& detection = result.emplace_back();
+      detection.label = pieces.at(seed).label;
+      std::set<std::tuple<float, float, float>> seen;
+      std::deque<PieceId> queue{seed};
+      while (!queue.empty()) {
+        const auto id = queue.front();
+        queue.pop_front();
+        const auto& piece = pieces.at(id);
+        detection.pieces.insert(id);
+        appendUnique(piece.points, seen, detection.mesh);
+        if (piece.object) {
+          detection.support[*piece.object] += piece.points.size();
+          dirty.insert(*piece.object);
+        }
+
+        for (const auto neighbor : piece.neighbors) {
+          ++stats.connections_visited;
+          if (visited.insert(neighbor).second) {
+            queue.push_back(neighbor);
+          }
+        }
+      }
+
+      std::vector<size_t> indices(detection.mesh.numVertices());
+      std::iota(indices.begin(), indices.end(), 0);
+      updateObjectGeometry(
+          detection.mesh, detection.attrs, &indices, config.bounding_box_type);
+    }
+
+    seeds.clear();
+    return result;
+  }
+
+  std::set<NodeId> associate(std::vector<Detection>& candidates) {
+    // The child with the most unchanged support wins an old ID globally.
+    std::vector<std::tuple<size_t, size_t, NodeId>> matches;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      for (const auto& [id, support] : candidates[i].support) {
+        matches.emplace_back(support, i, id);
+      }
+    }
+
+    std::sort(matches.rbegin(), matches.rend());
+    std::set<NodeId> assigned;
+    for (const auto& [support, i, id] : matches) {
+      if (!candidates[i].match && assigned.insert(id).second) {
+        candidates[i].match = id;
+      }
+    }
+
+    // Associate fully replaced support by same-label spatial overlap, preferring
+    // the strongest match globally instead of whichever old ID is visited first.
+    std::vector<std::tuple<double, size_t, NodeId>> overlaps;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      const auto& candidate = candidates[i];
+      if (candidate.match) {
+        continue;
+      }
+
+      for (const auto id : dirty) {
+        const auto& old = objects.at(id);
+        if (assigned.count(id) || old.label != candidate.label) {
+          continue;
+        }
+
+        const auto score =
+            overlapScore(old.attrs.bounding_box, candidate.attrs.bounding_box);
+        if (score > 0) {
+          overlaps.emplace_back(score, i, id);
+        }
+      }
+    }
+
+    std::sort(overlaps.rbegin(), overlaps.rend());
+    for (const auto& [score, i, id] : overlaps) {
+      if (!candidates[i].match && assigned.insert(id).second) {
+        candidates[i].match = id;
+      }
+    }
+
+    return assigned;
+  }
+
+  Object makeObject(Detection& candidate,
+                    NodeId id,
+                    const std::set<NodeId>& assigned,
+                    uint64_t stamp) {
+    Object object;
+    object.label = candidate.label;
+    object.pieces = std::move(candidate.pieces);
+    if (candidate.match) {
+      object.archived = std::move(objects.at(id).archived);
+    }
+
+    // Preserve the archived contribution of merged active objects once.
+    for (const auto& [old_id, support] : candidate.support) {
+      if (old_id == id || assigned.count(old_id)) {
+        continue;
+      }
+
+      auto& archived = objects.at(old_id).archived;
+      object.archived.insert(object.archived.end(), archived.begin(), archived.end());
+      archived.clear();
+    }
+
+    std::set<std::tuple<float, float, float>> seen;
+    for (const auto& point : candidate.mesh.points) {
+      seen.emplace(point.x(), point.y(), point.z());
+    }
+
+    appendUnique(object.archived, seen, candidate.mesh);
+    storeObjectGeometry(
+        std::move(candidate.mesh), object.attrs, config.bounding_box_type);
+    object.attrs.semantic_label = object.label;
+    object.attrs.last_update_time_ns = stamp;
+    object.attrs.is_active = true;
+    for (const auto piece : object.pieces) {
+      pieces.at(piece).object = id;
+    }
+
+    return object;
+  }
+
+  void finalize(uint64_t stamp,
+                const std::map<NodeId, Object>& updated,
+                SceneGraph& graph) {
+    for (const auto id : dirty) {
+      auto& old = objects.at(id);
+      if (!updated.count(id) && old.pieces.empty() && !old.archived.empty() &&
+          graph.hasNode(id)) {
+        auto& attrs = graph.getNode(id).attributes<ObjectNodeAttributes>();
+        spark_dsg::Mesh archived(false, false, false, false);
+        std::set<std::tuple<float, float, float>> seen;
+        appendUnique(old.archived, seen, archived);
+        storeObjectGeometry(std::move(archived), attrs, config.bounding_box_type);
+        attrs.is_active = false;
+        attrs.last_update_time_ns = stamp;
+      } else if (!updated.count(id)) {
+        graph.removeNode(id);
+      }
+
+      objects.erase(id);
+    }
+  }
+
+  void publishSinks(uint64_t stamp) const {
+    if (sinks.empty()) {
+      return;
+    }
+
+    SinkOutput output;
+    for (const auto& [id, object] : objects) {
+      if (!object.published) {
+        continue;
+      }
+
+      output.add(object);
+    }
+
+    Sink::callAll(sinks, stamp, output.mesh, output.indices, output.clusters);
+  }
+
+  void refresh(uint64_t stamp, SceneGraph& graph) {
+    auto candidates = detections();
+    const auto assigned = associate(candidates);
+    std::map<NodeId, Object> updated;
+    for (auto& candidate : candidates) {
+      const auto id = candidate.match.value_or(next_node);
+      if (!candidate.match) {
+        ++next_node;
+      }
+
+      auto object = makeObject(candidate, id, assigned, stamp);
+      object.published =
+          object.attrs.mesh.numVertices() >= config.min_cluster_size &&
+          (!config.max_object_volume ||
+           object.attrs.bounding_box.volume() <= *config.max_object_volume);
+      if (object.published) {
+        graph.addOrUpdateNode(config.layer_id, id, object.attrs.clone());
+      } else {
+        graph.removeNode(id);
+      }
+
+      updated.emplace(id, std::move(object));
+    }
+
+    finalize(stamp, updated, graph);
+    objects.merge(updated);
+    dirty.clear();
+  }
+};
+
 MeshSegmenter::MeshSegmenter(const Config& config,
                              const std::set<uint32_t>& labels,
                              const RobotConfig& robot)
     : config(config::checkValid(config)),
-      next_node_id_('O', 0),
-      labels_(labels),
-      sinks_(Sink::instantiate(config.sinks, robot)) {
-  MLOG(1, "using labels: {}", clustering::printLabels(labels_));
-  for (const auto& label : labels_) {
-    active_nodes_[label] = std::set<NodeId>();
+      impl_(std::make_unique<Impl>(this->config, labels, robot)) {}
+
+MeshSegmenter::~MeshSegmenter() = default;
+
+void MeshSegmenter::call(const ActiveWindowOutput& msg,
+                         SharedDsgInfo& dsg,
+                         FrontendOutput&,
+                         const VolumetricWindow*) {
+  timing::ScopedTimer timer(config.timer_namespace, msg.timestamp_ns);
+  std::lock_guard<std::mutex> lock(dsg.mutex);
+  impl_->stats = {};
+  for (const auto& block : msg.map().getMeshLayer()) {
+    impl_->replace(block);
+  }
+
+  impl_->refresh(msg.timestamp_ns, *dsg.graph);
+  for (const auto& index : msg.archived) {
+    impl_->remove(index, true);
+  }
+
+  impl_->refresh(msg.timestamp_ns, *dsg.graph);
+
+  impl_->publishSinks(msg.timestamp_ns);
+}
+
+void MeshSegmenter::addSink(const Sink::Ptr& sink) {
+  if (sink) {
+    impl_->sinks.push_back(sink);
   }
 }
 
-LabelClusters MeshSegmenter::detect(uint64_t stamp_ns,
-                                    const kimera_pgmo::MeshDelta& delta,
-                                    const kimera_pgmo::MeshOffsetInfo& offsets) {
-  ScopedTimer timer(config.timer_namespace + "_detection", stamp_ns, true, 1, false);
-
-  LabelClusters label_clusters;
-  if (!delta.getNumActiveVertices()) {
-    MLOG(2, "No active indices in mesh");
-    return label_clusters;
-  }
-
-  const auto label_indices = clustering::getLabelIndices(labels_, delta);
-  if (label_indices.empty()) {
-    MLOG(2, "No vertices found matching desired labels");
-    Sink::callAll(sinks_, stamp_ns, delta, label_indices, {});
-    return label_clusters;
-  }
-
-  for (const auto& [label, indices] : label_indices) {
-    if (indices.size() < config.clustering.min_cluster_size) {
-      continue;
-    }
-
-    const auto result = clustering::findClusters(config.clustering, delta, indices);
-
-    auto iter = label_clusters.insert({label, {}}).first;
-    auto& clusters = iter->second;
-    for (const auto& cluster_indices : result) {
-      auto& cluster = clusters.emplace_back();
-      for (const auto local_idx : cluster_indices) {
-        cluster.indices.push_back(local_idx);
-        cluster.centroid += delta.getVertex(local_idx).pos.cast<double>();
-      }
-
-      if (cluster_indices.size()) {
-        cluster.centroid /= cluster_indices.size();
-      }
-    }
-
-    MLOG(2, "Found {} cluster(s) of label {}", clusters.size(), label);
-  }
-
-  Sink::callAll(sinks_, stamp_ns, delta, label_indices, label_clusters);
-
-  // TODO(nathan) fix this
-  for (auto& [label, clusters] : label_clusters) {
-    for (auto& cluster : clusters) {
-      for (auto& idx : cluster.indices) {
-        idx = offsets.toGlobalVertex(idx);
-      }
+std::unordered_set<spark_dsg::NodeId> MeshSegmenter::getActiveNodes() const {
+  std::unordered_set<spark_dsg::NodeId> result;
+  for (const auto& [id, object] : impl_->objects) {
+    if (object.published) {
+      result.insert(id);
     }
   }
 
-  return label_clusters;
+  return result;
 }
 
-void MeshSegmenter::updateOldNodes(const kimera_pgmo::MeshOffsetInfo& offsets,
-                                   SceneGraph& graph) {
-  for (auto& [label, label_nodes] : active_nodes_) {
-    auto iter = label_nodes.begin();
-    while (iter != label_nodes.end()) {
-      const auto node_id = *iter;
-      auto& attrs = graph.getNode(node_id).attributes<ObjectNodeAttributes>();
-
-      // remap and prune mesh connections
-      MLOG(5,
-           "Updating node {} with connections {}",
-           NodeSymbol(node_id).str(),
-           attrs.mesh_connections);
-      kimera_pgmo::MeshOffsetInfo::RemapStats stats;
-      offsets.remapVertexIndices(attrs.mesh_connections, &stats);
-      MLOG(5,
-           "After update: {} (active: {})",
-           attrs.mesh_connections,
-           !stats.all_archived);
-      if (attrs.mesh_connections.size() < config.clustering.min_cluster_size) {
-        graph.removeNode(node_id);
-        iter = label_nodes.erase(iter);
-        continue;
-      }
-
-      attrs.is_active = !stats.all_archived;
-      if (!attrs.is_active) {
-        iter = label_nodes.erase(iter);
-      } else {
-        ++iter;
-      }
-    }
-  }
-
-  for (const auto& [label, label_nodes] : active_nodes_) {
-    MLOG(5,
-         "Active nodes for label {}: {}",
-         label,
-         displayNodeSymbolContainer(label_nodes));
-  }
-}
-
-void MeshSegmenter::updateGraph(uint64_t timestamp_ns,
-                                const kimera_pgmo::MeshOffsetInfo& offsets,
-                                const LabelClusters& clusters,
-                                SceneGraph& graph) {
-  ScopedTimer timer(config.timer_namespace + "_graph_update", timestamp_ns);
-  updateOldNodes(offsets, graph);
-  if (!graph.hasMesh()) {
-    HYDRA_LOG(ERROR, "Unable to update graph without mesh!");
-    return;
-  }
-
-  for (auto&& [label, clusters_for_label] : clusters) {
-    for (const auto& cluster : clusters_for_label) {
-      bool matches_prev_node = false;
-      std::vector<NodeId> nodes_not_in_graph;
-      for (const auto& prev_node_id : active_nodes_.at(label)) {
-        const auto& prev_node = graph.getNode(prev_node_id);
-        if (nodesMatch(cluster, prev_node)) {
-          updateNodeInGraph(graph, cluster, prev_node, timestamp_ns);
-          matches_prev_node = true;
-          break;
-        }
-      }
-
-      if (!matches_prev_node) {
-        addNodeToGraph(graph, cluster, label, timestamp_ns);
-      }
-
-      mergeActiveNodes(graph, label);
-    }
-  }
-}
-
-void MeshSegmenter::mergeActiveNodes(SceneGraph& graph, uint32_t label) {
-  std::set<NodeId> merged_nodes;
-
-  auto& curr_active = active_nodes_.at(label);
-  for (const auto& node_id : curr_active) {
-    if (merged_nodes.count(node_id)) {
-      continue;
-    }
-    const auto& node = graph.getNode(node_id);
-
-    std::list<NodeId> to_merge;
-    for (const auto& other_id : curr_active) {
-      if (node_id == other_id) {
-        continue;
-      }
-
-      if (merged_nodes.count(other_id)) {
-        continue;
-      }
-
-      const auto& other = graph.getNode(other_id);
-      if (nodesMatch(node, other) || nodesMatch(other, node)) {
-        to_merge.push_back(other_id);
-      }
-    }
-
-    auto& attrs = node.attributes<ObjectNodeAttributes>();
-    for (const auto& other_id : to_merge) {
-      const auto& other = graph.getNode(other_id);
-      auto& other_attrs = other.attributes<ObjectNodeAttributes>();
-      mergeList(attrs.mesh_connections, other_attrs.mesh_connections);
-      graph.removeNode(other_id);
-      merged_nodes.insert(other_id);
-    }
-
-    if (!to_merge.empty()) {
-      updateObjectGeometry(*graph.mesh(), attrs);
-    }
-  }
-
-  for (const auto& node_id : merged_nodes) {
-    curr_active.erase(node_id);
-  }
-}
-
-std::unordered_set<NodeId> MeshSegmenter::getActiveNodes() const {
-  std::unordered_set<NodeId> active_nodes;
-  for (const auto& label_nodes_pair : active_nodes_) {
-    active_nodes.insert(label_nodes_pair.second.begin(), label_nodes_pair.second.end());
-  }
-  return active_nodes;
-}
-
-void MeshSegmenter::updateNodeInGraph(SceneGraph& graph,
-                                      const Cluster& cluster,
-                                      const SceneGraphNode& node,
-                                      uint64_t timestamp) {
-  auto& attrs = node.attributes<ObjectNodeAttributes>();
-  attrs.last_update_time_ns = timestamp;
-  attrs.is_active = true;
-
-  mergeList(attrs.mesh_connections, cluster.indices);
-  updateObjectGeometry(*graph.mesh(), attrs);
-}
-
-void MeshSegmenter::addNodeToGraph(SceneGraph& graph,
-                                   const Cluster& cluster,
-                                   uint32_t label,
-                                   uint64_t timestamp) {
-  if (cluster.indices.empty()) {
-    HYDRA_LOG(ERROR,
-              "Encountered empty cluster with label{} @ {}[ns]",
-              static_cast<int>(label),
-              timestamp);
-    return;
-  }
-
-  auto attrs = std::make_unique<ObjectNodeAttributes>();
-  attrs->last_update_time_ns = timestamp;
-  attrs->is_active = true;
-  attrs->semantic_label = label;
-  attrs->mesh_connections.insert(
-      attrs->mesh_connections.begin(), cluster.indices.begin(), cluster.indices.end());
-
-  updateObjectGeometry(*graph.mesh(), *attrs, nullptr, config.bounding_box_type);
-
-  graph.emplaceNode(config.layer_id, next_node_id_, std::move(attrs));
-  active_nodes_.at(label).insert(next_node_id_);
-  ++next_node_id_;
-}
+const MeshSegmenter::Stats& MeshSegmenter::stats() const { return impl_->stats; }
 
 }  // namespace hydra

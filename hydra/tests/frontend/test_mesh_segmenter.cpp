@@ -33,266 +33,353 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
+#include <hydra/frontend/mesh_block_utils.h>
 #include <hydra/frontend/mesh_segmenter.h>
-#include <hydra/utils/pgmo_mesh_traits.h>
-#include <kimera_pgmo/mesh_delta.h>
-#include <spark_dsg/node_attributes.h>
-
-#include "hydra/utils/logging.h"
-
-using kimera_pgmo::MeshDelta;
-using namespace spark_dsg;
+#include <hydra/utils/mesh_utilities.h>
+#define PCL_NO_PRECOMPILE
+#include <pcl/search/kdtree.h>
+#include <pcl/segmentation/extract_clusters.h>
+#undef PCL_NO_PRECOMPILE
 
 namespace hydra {
 namespace {
 
-struct NodeResult {
-  uint32_t label;
-  std::list<size_t> mesh_connections;
-  BoundingBox bbox;
-  bool is_active = true;
+struct Detector {
+  explicit Detector(MeshSegmenter::Config config = {})
+      : segmenter(config, {1, 2}), dsg(SharedDsgInfo::Config{}) {}
+
+  MeshSegmenter segmenter;
+  SharedDsgInfo dsg;
+  uint64_t timestamp = 0;
+
+  void step(const std::map<int, std::vector<Eigen::Vector3f>>& blocks,
+            const std::vector<int>& archived = {},
+            uint32_t label = 1) {
+    auto data = std::make_shared<InputData>(nullptr);
+    ++timestamp;
+    data->timestamp_ns = timestamp;
+    ActiveWindowOutput msg(data);
+    auto map = std::make_shared<VolumetricMap>(VolumetricMap::Config{});
+    for (const auto& [index, points] : blocks) {
+      auto& block = map->getMeshLayer().allocateBlock(BlockIndex(index, 0, 0), true);
+      block.resizeVertices(points.size());
+      for (size_t i = 0; i < points.size(); ++i) {
+        block.setPos(i, points[i]);
+        block.setLabel(i, label);
+      }
+    }
+
+    msg.setMap(map);
+    for (const auto index : archived) {
+      msg.archived.emplace_back(index, 0, 0);
+    }
+
+    FrontendOutput output(timestamp, timestamp);
+    segmenter.call(msg, dsg, output, nullptr);
+  }
+
+  const spark_dsg::ObjectNodeAttributes& attrs(spark_dsg::NodeId id) const {
+    return dsg.graph->getNode(id).attributes<spark_dsg::ObjectNodeAttributes>();
+  }
 };
 
-void checkBoundingBox(const BoundingBox& expected,
-                      const BoundingBox& result,
-                      double tolerance = 1.0e-6f) {
-  EXPECT_NEAR(expected.dimensions.x(), result.dimensions.x(), tolerance);
-  EXPECT_NEAR(expected.dimensions.y(), result.dimensions.y(), tolerance);
-  EXPECT_NEAR(expected.dimensions.z(), result.dimensions.z(), tolerance);
-  EXPECT_NEAR(expected.world_P_center.x(), result.world_P_center.x(), tolerance);
-  EXPECT_NEAR(expected.world_P_center.y(), result.world_P_center.y(), tolerance);
-  EXPECT_NEAR(expected.world_P_center.z(), result.world_P_center.z(), tolerance);
+MeshSegmenter::Config config(size_t minimum = 1, double tolerance = 0.6) {
+  MeshSegmenter::Config result;
+  result.min_cluster_size = minimum;
+  result.cluster_tolerance = tolerance;
+  return result;
 }
 
-bool checkNode(const SceneGraph& graph, NodeId node_id, const NodeResult& expected) {
-  const auto node = graph.findNode(node_id);
-  if (!node) {
-    return false;
+std::vector<Eigen::Vector3f> cube(float side) {
+  std::vector<Eigen::Vector3f> result;
+  for (int x = 0; x < 2; ++x) {
+    for (int y = 0; y < 2; ++y) {
+      for (int z = 0; z < 2; ++z) {
+        result.emplace_back(x * side, y * side, z * side);
+      }
+    }
   }
 
-  auto& result = node->attributes<ObjectNodeAttributes>();
-  EXPECT_EQ(expected.label, result.semantic_label);
-  EXPECT_EQ(expected.mesh_connections, result.mesh_connections);
-  checkBoundingBox(expected.bbox, result.bounding_box);
-  EXPECT_EQ(expected.is_active, result.is_active);
-  return true;
-}
-
-void stepSegmenter(const MeshDelta& delta,
-                   kimera_pgmo::MeshOffsetInfo& offsets,
-                   MeshSegmenter& segmenter,
-                   SceneGraph& graph) {
-  delta.updateMesh(*graph.mesh(), offsets);
-  const auto clusters = segmenter.detect(0, delta, offsets);
-  segmenter.updateGraph(0, offsets, clusters, graph);
-}
-
-void addPoints(MeshDelta& delta,
-               uint32_t label,
-               const Eigen::Vector3f& offset,
-               const Eigen::Vector3f& scale,
-               bool archive = false) {
-  const auto corners = BoundingBox(scale, offset).corners();
-  for (const auto& corner : corners) {
-    kimera_pgmo::traits::VertexData traits;
-    traits.label = label;
-    delta.addVertex(corner, traits, archive);
-  }
+  return result;
 }
 
 }  // namespace
 
-TEST(MeshSegmenter, TestClustering) {
-  MeshSegmenter::Config config;
-  config.clustering.min_cluster_size = 4;
-  MeshSegmenter segmenter(config, {1, 2}, RobotConfig{});
-
-  MeshDelta delta({0, 0, 0}, {false, false, true, false});
-  addPoints(delta, 1, {1, 2, 3}, Eigen::Vector3f::Constant(0.1));
-  addPoints(delta, 2, {4, 5, 6}, Eigen::Vector3f::Constant(0.1));
-
-  const auto clusters = segmenter.detect(0, delta, {0, 0, 0});
-  ASSERT_EQ(clusters.size(), 2u);
+TEST(MeshSegmenter, JoinsBeforeSizeFiltering) {
+  Detector detector(config(2));
+  detector.step({{0, {{0, 0, 0}}}, {1, {{0.5, 0, 0}}}, {2, {{1, 0, 0}}}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 1u);
+  const auto id = *ids.begin();
+  EXPECT_NEAR(detector.attrs(id).position.x(), 0.5, 1e-6);
+  EXPECT_TRUE(detector.attrs(id).mesh_connections.empty());
+  EXPECT_FALSE(detector.dsg.graph->hasMesh());
+  detector.step({{1, {}}});
+  EXPECT_TRUE(detector.segmenter.getActiveNodes().empty());
+  EXPECT_EQ(detector.dsg.graph->numNodes(), 0u);
 }
 
-TEST(MeshSegmenter, TestIndicesRemapping) {
-  Eigen::Vector3f dims = Eigen::Vector3f::Constant(0.1);
-  const BoundingBox b1(dims, Eigen::Vector3f(1, 2, 3));
-  const BoundingBox b2(dims, Eigen::Vector3f(4, 5, 6));
-
-  MeshSegmenter::Config config;
-  config.clustering.min_cluster_size = 4;
-  MeshSegmenter segmenter(config, {1, 2}, RobotConfig{});
-
-  SceneGraph graph;
-  kimera_pgmo::MeshOffsetInfo offsets;
-  graph.setMesh(std::make_shared<spark_dsg::Mesh>());
-
-  {  // original objects
-    MeshDelta delta({0, 0, 0}, {false, false, true, false});
-    addPoints(delta, 1, {1, 2, 3}, dims);
-    addPoints(delta, 2, {4, 5, 6}, dims);
-    stepSegmenter(delta, offsets, segmenter, graph);
-
-    std::unordered_set<NodeId> active{"O0"_id, "O1"_id};
-    EXPECT_EQ(active, segmenter.getActiveNodes());
-
-    const std::map<NodeId, NodeResult> expected_nodes{
-        {"O0"_id, {1, {0, 1, 2, 3, 4, 5, 6, 7}, b1}},
-        {"O1"_id, {2, {8, 9, 10, 11, 12, 13, 14, 15}, b2}},
-    };
-
-    for (const auto& [node_id, expected] : expected_nodes) {
-      SCOPED_TRACE("Object " + NodeSymbol(node_id).str());
-      EXPECT_TRUE(checkNode(graph, node_id, expected));
-    }
-  }
-
-  {  // swapped objects
-    std::map<size_t, size_t> remap;
-    for (size_t i = 0; i < 8; ++i) {
-      // two corner sets are swapped in order
-      remap[i] = i + 8;
-      remap[i + 8] = i;
-    }
-
-    const auto tracking = MeshDelta::TrackingInfo::with_remap(0, 16, 0, remap);
-    MeshDelta delta(tracking, {false, false, true, false});
-    addPoints(delta, 2, {4, 5, 6}, Eigen::Vector3f::Constant(0.1));
-    addPoints(delta, 1, {1, 2, 3}, Eigen::Vector3f::Constant(0.1));
-    stepSegmenter(delta, offsets, segmenter, graph);
-
-    const std::map<NodeId, NodeResult> expected_nodes{
-        {"O0"_id, {1, {8, 9, 10, 11, 12, 13, 14, 15}, b1}},
-        {"O1"_id, {2, {0, 1, 2, 3, 4, 5, 6, 7}, b2}},
-    };
-
-    for (const auto& [node_id, expected] : expected_nodes) {
-      SCOPED_TRACE("Object " + NodeSymbol(node_id).str());
-      EXPECT_TRUE(checkNode(graph, node_id, expected));
-    }
-  }
+TEST(MeshSegmenter, BridgeSplitRetainsStrongestIdentity) {
+  Detector split(config());
+  split.step({{0, {{0, 0, 0}, {0.1, 0, 0}}}, {1, {{0.5, 0, 0}}}, {2, {{1, 0, 0}}}});
+  ASSERT_EQ(split.segmenter.getActiveNodes().size(), 1u);
+  const auto old = *split.segmenter.getActiveNodes().begin();
+  split.step({{1, {}}});
+  ASSERT_EQ(split.segmenter.getActiveNodes().size(), 2u);
+  EXPECT_NEAR(split.attrs(old).position.x(), 0.05, 1e-6);
 }
 
-TEST(MeshSegmenter, TestDeletedObject) {
-  Eigen::Vector3f dims = Eigen::Vector3f::Constant(0.1);
-  const spark_dsg::BoundingBox b2(dims, Eigen::Vector3f(4, 5, 6));
+TEST(MeshSegmenter, FinalizesArchivedGeometry) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}}}, {1, {{0.5, 0, 0}}}});
+  const auto id = *detector.segmenter.getActiveNodes().begin();
+  detector.step({}, {0});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+  EXPECT_NEAR(detector.attrs(id).position.x(), 0.25, 1e-6);
+  detector.step({}, {1});
+  EXPECT_TRUE(detector.segmenter.getActiveNodes().empty());
+  EXPECT_FALSE(detector.attrs(id).is_active);
+  EXPECT_NEAR(detector.attrs(id).position.x(), 0.25, 1e-6);
+  ASSERT_EQ(detector.attrs(id).mesh.numVertices(), 2u);
+  EXPECT_EQ(detector.attrs(id).mesh.numFaces(), 0u);
+}
 
-  MeshSegmenter::Config config;
-  config.clustering.min_cluster_size = 4;
-  MeshSegmenter segmenter(config, {1, 2}, RobotConfig{});
+TEST(MeshSegmenter, ReplacesAndRelabelsSupport) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}, {0.2, 0, 0}}}});
+  const auto id = *detector.segmenter.getActiveNodes().begin();
+  detector.step({{0, {{0.1, 0, 0}, {0.3, 0, 0}}}});
+  EXPECT_TRUE(detector.segmenter.getActiveNodes().count(id));
+  EXPECT_NEAR(detector.attrs(id).position.x(), 0.2, 1e-6);
+  detector.step({{0, {{0.1, 0, 0}, {0.3, 0, 0}}}}, {}, 2);
+  EXPECT_FALSE(detector.dsg.graph->hasNode(id));
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+  EXPECT_EQ(detector.attrs(*detector.segmenter.getActiveNodes().begin()).semantic_label,
+            2u);
+}
 
-  SceneGraph graph;
-  kimera_pgmo::MeshOffsetInfo offsets;
-  graph.setMesh(std::make_shared<spark_dsg::Mesh>());
+TEST(MeshSegmenter, RejectsSeparatedReplacement) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}}}});
+  const auto id = *detector.segmenter.getActiveNodes().begin();
+  detector.step({{0, {{0.0000005f, 0, 0}}}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+  EXPECT_FALSE(detector.dsg.graph->hasNode(id));
+}
 
-  {  // setup original objects
-    MeshDelta delta({0, 0, 0}, {false, false, true, false});
-    addPoints(delta, 1, {1, 2, 3}, dims);
-    addPoints(delta, 2, {4, 5, 6}, dims);
-    stepSegmenter(delta, offsets, segmenter, graph);
-  }
+TEST(MeshSegmenter, RejectsTouchingReplacement) {
+  Detector detector(config(1, 1.1));
+  detector.step({{0, {{0, 0, 0}, {1, 0, 0}}}});
+  const auto id = *detector.segmenter.getActiveNodes().begin();
+  detector.step({{0, {{1, 0, 0}, {2, 0, 0}}}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+  EXPECT_FALSE(detector.dsg.graph->hasNode(id));
+}
 
-  {  // delete object one
-    std::map<size_t, size_t> remap;
-    for (size_t i = 0; i < 8; ++i) {
-      // previous object gets moved up
-      remap[i + 8] = i;
+TEST(MeshSegmenter, RetainsCoincidentPointIdentity) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}}}});
+  const auto id = *detector.segmenter.getActiveNodes().begin();
+  detector.step({{0, {{0, 0, 0}}}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+  EXPECT_TRUE(detector.segmenter.getActiveNodes().count(id));
+}
+
+TEST(MeshSegmenter, StoresBoxRelativeGeometry) {
+  Detector detector(config());
+  const std::vector<Eigen::Vector3f> points{
+      {10, 20, 30}, {10.5, 20, 30}, {10, 20.5, 30}, {10, 20, 30.5}};
+  detector.step({{0, points}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 1u);
+  const auto& attrs = detector.attrs(*ids.begin());
+  ASSERT_EQ(attrs.mesh.numVertices(), points.size());
+  EXPECT_EQ(attrs.mesh.numFaces(), 0u);
+  EXPECT_TRUE(attrs.mesh_connections.empty());
+  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(10.125, 20.125, 30.125)));
+  for (const auto& expected : points) {
+    bool found = false;
+    for (const auto& local : attrs.mesh.points) {
+      found = found || attrs.bounding_box.pointToWorldFrame(local).isApprox(expected);
     }
 
-    const auto tracking = MeshDelta::TrackingInfo::with_remap(0, 16, 0, remap);
-    MeshDelta delta(tracking, {false, false, true, false});
-    addPoints(delta, 2, {4, 5, 6}, dims);
-    stepSegmenter(delta, offsets, segmenter, graph);
-
-    const std::map<NodeId, NodeResult> expected{
-        {"O1"_id, {2, {0, 1, 2, 3, 4, 5, 6, 7}, b2}}};
-    for (const auto& [node_id, node] : expected) {
-      SCOPED_TRACE("Object " + NodeSymbol(node_id).str());
-      EXPECT_TRUE(checkNode(graph, node_id, node));
-    }
+    EXPECT_TRUE(found);
   }
 }
 
-TEST(MeshSegmenter, TestArchivedObject) {
-  Eigen::Vector3f dims = Eigen::Vector3f::Constant(0.1);
-  const BoundingBox b1(dims, Eigen::Vector3f(1, 2, 3));
-  const BoundingBox b2(dims, Eigen::Vector3f(4, 5, 6));
+TEST(MeshSegmenter, FiltersVolumeUntilSplit) {
+  for (const double limit : {0.99, 1.0, 1.01}) {
+    auto settings = config(1, 2.1);
+    settings.max_object_volume = limit;
+    Detector detector(settings);
+    detector.step({{0, cube(1)}});
+    EXPECT_EQ(detector.segmenter.getActiveNodes().size(), limit < 1 ? 0u : 1u);
+    detector.step({{0, cube(0.5)}});
+    ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+    EXPECT_NEAR(detector.attrs(*detector.segmenter.getActiveNodes().begin())
+                    .bounding_box.volume(),
+                0.125,
+                1e-6);
+    detector.step({{0, cube(2)}});
+    EXPECT_TRUE(detector.segmenter.getActiveNodes().empty());
+    EXPECT_EQ(detector.dsg.graph->numNodes(), 0u);
+  }
+}
 
-  MeshSegmenter::Config config;
-  config.clustering.min_cluster_size = 4;
-  MeshSegmenter segmenter(config, {1, 2}, RobotConfig{});
-
-  SceneGraph graph;
-  kimera_pgmo::MeshOffsetInfo offsets;
-  graph.setMesh(std::make_shared<spark_dsg::Mesh>());
-
-  {  // setup original objects
-    MeshDelta delta({0, 0, 0}, {false, false, true, false});
-    addPoints(delta, 1, {1, 2, 3}, dims);
-    addPoints(delta, 2, {4, 5, 6}, dims);
-    stepSegmenter(delta, offsets, segmenter, graph);
+TEST(MeshSegmenter, AcceptsDenseCompactObjects) {
+  Detector detector(config(40, 0.0011));
+  std::vector<Eigen::Vector3f> points;
+  for (int x = 0; x < 47; ++x) {
+    for (int y = 0; y < 47; ++y) {
+      for (int z = 0; z < 47; ++z) {
+        points.emplace_back(0.001f * x, 0.001f * y, 0.001f * z);
+      }
+    }
   }
 
-  {  // archive object two
-    std::map<size_t, size_t> remap;
-    for (size_t i = 0; i < 8; ++i) {
-      // archived object gets moved down
-      remap[i + 8] = i;
-      // active object gets moved up
-      remap[i] = i + 8;
+  ASSERT_GT(points.size(), 100000u);
+  detector.step({{0, points}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
+  EXPECT_NEAR(detector.attrs(*detector.segmenter.getActiveNodes().begin()).position.x(),
+              0.023,
+              1e-6);
+}
+
+TEST(MeshSegmenter, ReclustersChangedBlocksOnly) {
+  Detector detector(config());
+  for (int index = 0; index < 100; ++index) {
+    detector.step({{index, {{2.0f * index, 0, 0}}}});
+  }
+
+  detector.step({{0, {{0.1, 0, 0}}}});
+  EXPECT_EQ(detector.segmenter.stats().blocks_reclustered, 1u);
+  EXPECT_EQ(detector.segmenter.stats().connections_visited, 0u);
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 100u);
+  detector.step({});
+  EXPECT_EQ(detector.segmenter.stats().blocks_reclustered, 0u);
+}
+
+TEST(MeshSegmenter, MatchesFullEuclideanComponents) {
+  Detector detector(config(1, 0.26));
+  std::map<int, std::vector<Eigen::Vector3f>> active{
+      {0, {{0, 0, 0}, {0.2, 0, 0}, {0, 2, 0}}},
+      {1, {{0.4, 0, 0}, {0.6, 0, 0}}},
+      {2, {{0.8, 0, 0}, {1, 0, 0}}}};
+  for (size_t pass = 0; pass < 2; ++pass) {
+    detector.step(pass == 0 ? active
+                            : std::map<int, std::vector<Eigen::Vector3f>>{{1, {}}});
+    if (pass == 1) {
+      active.erase(1);
     }
 
-    const auto tracking = MeshDelta::TrackingInfo::with_remap(0, 16, 0, remap);
-    MeshDelta delta(tracking, {false, false, true, false});
-    addPoints(delta, 2, {4, 5, 6}, dims, true);
-    addPoints(delta, 1, {1, 2, 3}, dims);
-    addPoints(delta, 2, {4, 5, 6}, dims);
-    stepSegmenter(delta, offsets, segmenter, graph);
+    spark_dsg::Mesh mesh(false, false, false, false);
+    for (const auto& [block, points] : active) {
+      mesh.points.insert(mesh.points.end(), points.begin(), points.end());
+    }
 
-    const std::map<NodeId, NodeResult> expected_nodes{
-        {"O0"_id, {1, {8, 9, 10, 11, 12, 13, 14, 15}, b1}},
-        {"O1"_id, {2, {0, 1, 2, 3, 4, 5, 6, 7}, b2, false}},
-        {"O2"_id, {2, {16, 17, 18, 19, 20, 21, 22, 23}, b2}},
-    };
-    for (const auto& [node_id, expected] : expected_nodes) {
-      SCOPED_TRACE("Object " + NodeSymbol(node_id).str());
-      EXPECT_TRUE(checkNode(graph, node_id, expected));
+    auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
+    for (const auto& point : mesh.points) {
+      cloud->emplace_back(point.x(), point.y(), point.z());
+    }
+
+    pcl::EuclideanClusterExtraction<pcl::PointXYZ> reference;
+    reference.setClusterTolerance(0.26);
+    reference.setMinClusterSize(1);
+    reference.setMaxClusterSize(cloud->size());
+    reference.setInputCloud(cloud);
+    std::vector<pcl::PointIndices> components;
+    reference.extract(components);
+    ASSERT_EQ(components.size(), pass == 0 ? 2u : 3u);
+    ASSERT_EQ(detector.segmenter.getActiveNodes().size(), components.size());
+    for (const auto& component : components) {
+      Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
+      for (const auto index : component.indices) {
+        centroid += mesh.pos(index).cast<double>();
+      }
+
+      centroid /= component.indices.size();
+      bool found = false;
+      for (const auto id : detector.segmenter.getActiveNodes()) {
+        found = found || detector.attrs(id).position.isApprox(centroid, 1e-6);
+      }
+
+      EXPECT_TRUE(found);
     }
   }
 }
 
-TEST(MeshSegmenter, TestDeltaWithOffset) {
-  Eigen::Vector3f dims = Eigen::Vector3f::Constant(0.1);
-  const BoundingBox b1(dims, Eigen::Vector3f(1, 2, 3));
-
-  MeshSegmenter::Config config;
-  config.clustering.min_cluster_size = 4;
-  MeshSegmenter segmenter(config, {1, 2}, RobotConfig{});
-
-  SceneGraph graph;
-  kimera_pgmo::MeshOffsetInfo offsets;
-  graph.setMesh(std::make_shared<spark_dsg::Mesh>());
-
-  {  // add 8 archived vertices to mesh
-    MeshDelta delta({0, 0, 0}, {false, false, true, false});
-    addPoints(delta, 1, {1, 2, 3}, dims, true);
-    delta.updateMesh(*graph.mesh(), offsets);
+TEST(MeshSegmenter, AssociatesByStrongestOverlap) {
+  Detector detector(config(1, 0.15));
+  std::vector<Eigen::Vector3f> outer;
+  for (int i = 0; i < 14; ++i) {
+    const auto x = 0.1f + 0.1f * i;
+    outer.insert(outer.end(),
+                 {{x, 0.1, 0.1}, {x, 1.5, 0.1}, {0.1, x, 0.1}, {1.5, x, 0.1}});
   }
 
-  {  // add actual object
-    MeshDelta delta({0, 0, 0}, {false, false, true, false});
-    addPoints(delta, 1, {1, 2, 3}, dims);
-    stepSegmenter(delta, offsets, segmenter, graph);
-
-    const std::map<NodeId, NodeResult> expected_nodes{
-        {"O0"_id, {1, {8, 9, 10, 11, 12, 13, 14, 15}, b1}},
-    };
-    for (const auto& [node_id, expected] : expected_nodes) {
-      SCOPED_TRACE("Object " + NodeSymbol(node_id).str());
-      EXPECT_TRUE(checkNode(graph, node_id, expected));
-    }
+  std::vector<Eigen::Vector3f> inner;
+  for (int i = 0; i < 5; ++i) {
+    const auto x = 0.6f + 0.1f * i;
+    inner.insert(inner.end(),
+                 {{x, 0.6, 0.1}, {x, 1.0, 0.1}, {0.6, x, 0.1}, {1.0, x, 0.1}});
   }
+
+  auto initial = outer;
+  initial.insert(initial.end(), inner.begin(), inner.end());
+  detector.step({{0, initial}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 2u);
+  std::map<spark_dsg::NodeId, float> widths;
+  for (const auto id : ids) {
+    widths.emplace(id, detector.attrs(id).bounding_box.dimensions.x());
+  }
+
+  auto reordered = inner;
+  reordered.insert(reordered.end(), outer.begin(), outer.end());
+  detector.step({{0, reordered}});
+  EXPECT_EQ(detector.segmenter.getActiveNodes(), ids);
+  for (const auto& [id, width] : widths) {
+    EXPECT_NEAR(detector.attrs(id).bounding_box.dimensions.x(), width, 1e-6);
+  }
+}
+
+TEST(MeshSegmenter, MatchesToleranceAcrossBlocks) {
+  const std::vector<Eigen::Vector3f> points{{1.6, 0, 0}, {1.6, 0.3, 0}};
+  Detector local(config(1, 0.3));
+  local.step({{0, points}});
+  ASSERT_EQ(local.segmenter.getActiveNodes().size(), 1u);
+
+  Detector across(config(1, 0.3));
+  across.step({{0, {points[0]}}, {1, {points[1]}}});
+  ASSERT_EQ(across.segmenter.getActiveNodes().size(), 1u);
+  const auto local_id = *local.segmenter.getActiveNodes().begin();
+  const auto across_id = *across.segmenter.getActiveNodes().begin();
+  EXPECT_TRUE(
+      local.attrs(local_id).position.isApprox(across.attrs(across_id).position));
+}
+
+TEST(MeshSegmenter, PublishesCompleteActiveSnapshot) {
+  Detector detector(config());
+  size_t calls = 0;
+  size_t vertices = 0;
+  size_t clusters = 0;
+  detector.segmenter.addSink(MeshSegmenter::Sink::fromCallback(
+      [&](uint64_t,
+          const spark_dsg::Mesh& mesh,
+          const LabelIndices&,
+          const MeshSegmenter::LabelClusters& output) {
+        ++calls;
+        vertices = mesh.numVertices();
+        clusters = output.count(1) ? output.at(1).size() : 0;
+      }));
+  detector.step({{0, {{0, 0, 0}}}, {1, {{1, 0, 0}}}});
+  ASSERT_EQ(calls, 1u);
+  EXPECT_EQ(vertices, 2u);
+  EXPECT_EQ(clusters, 2u);
+  detector.step({{0, {{0.1, 0, 0}}}});
+  EXPECT_EQ(calls, 2u);
+  EXPECT_EQ(vertices, 2u);
+  EXPECT_EQ(clusters, 2u);
 }
 
 }  // namespace hydra

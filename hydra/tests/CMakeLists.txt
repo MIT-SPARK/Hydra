@@ -11,6 +11,7 @@ add_executable(
   eval/test_evaluation.cpp
   src/resources.cpp
   active_window/test_volumetric_window.cpp
+  frontend/test_mesh_block_utils.cpp
   backend/test_deformation_interpolator.cpp
   backend/test_dsg_updater.cpp
   backend/test_external_loop_closure.cpp
@@ -23,6 +24,7 @@ add_executable(
   backend/updates/test_update_buildings_functor.cpp
   backend/updates/test_update_frontiers_functor.cpp
   backend/updates/test_update_gt_rooms_functor.cpp
+  backend/updates/test_update_mesh_objects_functor.cpp
   backend/updates/test_update_objects_functor.cpp
   backend/updates/test_update_places_functor.cpp
   backend/updates/test_update_surface_places_update_functor.cpp

@@ -148,8 +148,6 @@ class GraphBuilder : public Module {
  protected:
   void updateMesh(const ActiveWindowOutput& msg);
 
-  void updateObjects(const ActiveWindowOutput& msg);
-
   void updatePlaces2d(const ActiveWindowOutput& msg);
 
  protected:
@@ -171,7 +169,6 @@ class GraphBuilder : public Module {
   GraphConnector graph_connector_;
 
   std::unique_ptr<VolumetricWindow> map_window_;
-  std::unique_ptr<MeshSegmenter> segmenter_;
   std::unique_ptr<SurfacePlaceExtractor> surface_places_;
   std::map<std::string, std::unique_ptr<GraphBuilderFunctor>> functors_;
 
