@@ -3,7 +3,9 @@
 #include <config_utilities/config.h>
 #include <config_utilities/factory.h>
 #include <config_utilities/types/path.h>
+#include <glog/logging.h>
 #include <hydra/utils/logging.h>
+#include <hydra/utils/mesh_delta_io.h>
 #include <kimera_pgmo/deformation_graph.h>
 #include <kimera_pgmo/utils/common_functions.h>
 #include <spark_dsg/node_attributes.h>
@@ -135,6 +137,12 @@ void FileDsgInput::init() {
   std::lock_guard<std::mutex> state_lock(state_->mutex);
   // Load DSG and Mesh
   state_->dsg_ = SceneGraph::load(config.dsg_json);
+  const auto deltas =
+      std::filesystem::path(config.dsg_json).parent_path() / "mesh_deltas.bin";
+  if (!state_->dsg_->hasMesh() && std::filesystem::exists(deltas)) {
+    state_->dsg_->setMesh(hydra::loadMeshDeltaLog(deltas));
+  }
+
   state_->mesh_data_->mesh = state_->dsg_->mesh();
   if (state_->dsg_->mesh()) {
     auto mesh = state_->dsg_->mesh();

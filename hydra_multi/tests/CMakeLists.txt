@@ -10,6 +10,7 @@ add_executable(
   test_pose_graph_operator.cpp
   test_mesh_operator.cpp
   test_dsg_operator.cpp
+  test_file_dsg_input.cpp
   test_multi_dsg_info.cpp
 )
 target_link_libraries(test_${PROJECT_NAME} PUBLIC ${PROJECT_NAME} GTest::gtest_main)

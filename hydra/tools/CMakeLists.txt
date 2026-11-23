@@ -15,7 +15,10 @@ target_link_libraries(optimize_graph PRIVATE hydra::hydra CLI11::CLI11)
 add_executable(reconcile_graph reconcile_graph.cpp)
 target_link_libraries(reconcile_graph PRIVATE hydra::hydra CLI11::CLI11)
 
+add_executable(mesh_frontend_benchmark mesh_frontend_benchmark.cpp)
+target_link_libraries(mesh_frontend_benchmark PRIVATE hydra::hydra CLI11::CLI11)
+
 install(
-  TARGETS compute_filtrations optimize_graph reconcile_graph
+  TARGETS compute_filtrations optimize_graph reconcile_graph mesh_frontend_benchmark
   RUNTIME DESTINATION ${HYDRA_TOOL_INSTALL_DIR}
 )

@@ -95,22 +95,25 @@ TEST(SceneGraphSaving, ModulesOwnIndependentGraphMeshAndDiagnosticSettings) {
   for (const auto variant : {0, 1, 2}) {
     GraphBuilder::Config frontend;
     frontend.enable_mesh_objects = false;
+    frontend.save_mesh_deltas = false;
     auto backend = backendConfig();
     if (variant == 1) {
       frontend.save_graph_mode = GraphSaveMode::NONE;
-      frontend.save_mesh_mode = MeshSaveMode::NONE;
+      frontend.save_mesh_deltas = false;
       backend.save_graph_mode = GraphSaveMode::BINARY;
       backend.save_mesh_mode = MeshSaveMode::BINARY;
       backend.save_deformation_graph = false;
     } else if (variant == 2) {
-      frontend.save_graph_mode = GraphSaveMode::JSON_WITH_MESH;
-      frontend.save_mesh_mode = MeshSaveMode::NONE;
+      frontend.save_graph_mode = GraphSaveMode::BINARY;
+      frontend.save_mesh_deltas = false;
       backend.save_graph_mode = GraphSaveMode::NONE;
     }
 
     const auto graph = makeGraph();
     const auto state = std::make_shared<SharedModuleState>();
-    GraphBuilder builder(frontend, context, graph, state, nullptr);
+    const auto frontend_graph = graph->clone();
+    frontend_graph->graph->setMesh(nullptr);
+    GraphBuilder builder(frontend, context, frontend_graph, state, nullptr);
     BackendModule optimizer(backend, context, graph, state);
     const DataDirectory output(temp / std::to_string(variant));
     builder.save(&output);
@@ -118,8 +121,9 @@ TEST(SceneGraphSaving, ModulesOwnIndependentGraphMeshAndDiagnosticSettings) {
     const auto front = output.path("frontend");
     const auto back = output.path("backend");
     EXPECT_EQ(std::filesystem::exists(front / "dsg.json"), variant == 0);
-    EXPECT_EQ(std::filesystem::exists(front / "dsg_with_mesh.json"), variant != 1);
-    EXPECT_EQ(std::filesystem::exists(front / "mesh.ply"), variant == 0);
+    EXPECT_FALSE(std::filesystem::exists(front / "dsg_with_mesh.json"));
+    EXPECT_EQ(std::filesystem::exists(front / "dsg.sparkdsg"), variant == 2);
+    EXPECT_FALSE(std::filesystem::exists(front / "mesh.ply"));
     EXPECT_EQ(std::filesystem::exists(back / "dsg.json"), variant == 0);
     EXPECT_EQ(std::filesystem::exists(back / "dsg_with_mesh.json"), variant == 0);
     EXPECT_EQ(std::filesystem::exists(back / "dsg.sparkdsg"), variant == 1);
@@ -153,8 +157,9 @@ TEST(SceneGraphSaving, PipelineTimingPolicyChangesWhenReusingContextBeforeInput)
   for (const auto variant : {0, 1, 2}) {
     GraphBuilder::Config frontend;
     frontend.enable_mesh_objects = false;
+    frontend.save_mesh_deltas = false;
     frontend.save_graph_mode = GraphSaveMode::NONE;
-    frontend.save_mesh_mode = MeshSaveMode::NONE;
+    frontend.save_mesh_deltas = false;
     HydraPipeline::Config config;
     config.frontend = frontend;
     config.backend = backendConfig();

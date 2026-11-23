@@ -38,6 +38,7 @@
 #include <config_utilities/printing.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
+#include <kimera_pgmo/mesh_delta.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/printing.h>
 
@@ -48,7 +49,7 @@
 #include "hydra/frontend/mesh_object_detector.h"
 #include "hydra/odometry/pose_graph_from_odom.h"
 #include "hydra/utils/logging.h"
-#include "hydra/utils/pgmo_mesh_traits.h"  // IWYU pragma: keep
+#include "hydra/utils/mesh_delta_io.h"
 #include "hydra/utils/timing_utilities.h"
 
 using namespace spark_dsg;
@@ -101,11 +102,8 @@ void declare_config(GraphBuilder::Config& config) {
   field(config.frontier_places, "frontier_places");
 
   field(config.sinks, "sinks");
-  enum_field(
-      config.save_graph_mode,
-      "save_graph_mode",
-      {"NONE", "JSON", "BINARY", "JSON_WITH_MESH", "BINARY_WITH_MESH", "JSON_BOTH"});
-  enum_field(config.save_mesh_mode, "save_mesh_mode", {"NONE", "ASCII", "BINARY"});
+  enum_field(config.save_graph_mode, "save_graph_mode", {"NONE", "JSON", "BINARY"});
+  field(config.save_mesh_deltas, "save_mesh_deltas");
 }
 
 GraphBuilder::Config::Config()
@@ -144,7 +142,12 @@ GraphBuilder::GraphBuilder(const Config& config,
 
   HYDRA_CHECK(dsg_ != nullptr);
   HYDRA_CHECK(dsg_->graph != nullptr);
+  HYDRA_CHECK(!dsg_->graph->hasMesh(), "Frontend graph must not own a background mesh");
   if (mesh_compression_) {
+    if (config.save_mesh_deltas && context->logs) {
+      mesh_delta_log_ = std::make_unique<MeshDeltaLog>(context->logs.path("frontend"));
+    }
+
     addInputCallback(std::bind(&GraphBuilder::updateMesh, this, std::placeholders::_1));
   }
 
@@ -211,7 +214,10 @@ void GraphBuilder::save(const DataDirectory* output) {
   {  // the graph and the bindings are only consistent under the frontend lock
     std::lock_guard<std::mutex> lock(mutex_);
     saveSceneGraph(
-        *dsg_->graph, output_path, config.save_graph_mode, config.save_mesh_mode);
+        *dsg_->graph, output_path, config.save_graph_mode, MeshSaveMode::NONE);
+    if (mesh_delta_log_) {
+      mesh_delta_log_->save(output_path / "mesh_deltas.bin");
+    }
 
     try {
       graph_updater_.saveBindings(output_path / "track_bindings.json");
@@ -327,10 +333,6 @@ void GraphBuilder::addInputCallback(InputCallback callback) {
   });
 }
 
-void GraphBuilder::addPostMeshCallback(InputCallback callback) {
-  post_mesh_callbacks_.push_back(callback);
-}
-
 void GraphBuilder::dispatchSpin(ActiveWindowOutput::Ptr msg) {
   spinOnce(msg);
   spin_finished_ = true;
@@ -343,7 +345,6 @@ void GraphBuilder::spinOnce(const ActiveWindowOutput::Ptr& msg) {
 
   curr_output_ = std::make_shared<FrontendOutput>(msg->timestamp_ns, sequence_number_);
   updateImpl(msg);
-  curr_output_->mesh_update = std::move(last_mesh_update_);
 
   // TODO(nathan) ideally make the copy lighter-weight
   // we need to copy over the latest updates to the backend and to LCD
@@ -420,28 +421,14 @@ void GraphBuilder::updateMesh(const ActiveWindowOutput& input) {
     return;
   }
 
-  {
-    ScopedTimer timer("frontend/mesh_compression", input.timestamp_ns, true, 1, false);
-    last_mesh_update_ = mesh_compression_->update(input, map_window_.get());
+  ScopedTimer timer("frontend/mesh_compression", input.timestamp_ns, true, 1, false);
+  auto delta = mesh_compression_->update(input, map_window_.get());
+  delta->timestamp_ns = input.timestamp_ns;
+  if (mesh_delta_log_) {
+    mesh_delta_log_->append(*delta);
   }
 
-  {  // start timing scope
-    ScopedTimer timer("frontend/mesh_update", input.timestamp_ns, true, 1, false);
-    auto mesh = dsg_->graph->mesh();
-    if (!mesh && last_mesh_update_->getNumVertices()) {
-      const auto props = last_mesh_update_->vertex_properties();
-      mesh = std::make_shared<Mesh>(
-          props.has_color, true, props.has_label, props.has_first_seen_stamp);
-      dsg_->graph->setMesh(mesh);
-    }
-
-    if (mesh) {
-      last_mesh_update_->updateMesh(*mesh, mesh_offsets_);
-    }
-  }  // end timing scope
-
-  ScopedTimer timer("frontend/postmesh_callbacks", input.timestamp_ns, true, 1, false);
-  launchCallbacks(post_mesh_callbacks_, input);
+  curr_output_->mesh_update = std::move(delta);
 }
 
 }  // namespace hydra

@@ -45,6 +45,7 @@
 
 #include "hydra/active_window/active_window_output.h"
 #include "hydra/active_window/volumetric_window.h"
+#include "hydra/frontend/mesh_delta_composition.h"
 #include "hydra/utils/pgmo_mesh_traits.h"
 
 using kimera_pgmo::MeshDelta;
@@ -295,6 +296,16 @@ MeshDelta::Ptr MeshCompression::makeDelta(const UpdateState& state,
     outside[i] = unobserved && archive && archive({vertex.pos, vertex.traits});
   }
 
+  for (const auto& entry : faces_) {
+    if (!entry.archive) {
+      continue;
+    }
+
+    for (const auto index : entry.vertices) {
+      outside[index] = true;
+    }
+  }
+
   // update archivable vertices with face boundary information
   auto archivable = outside;
   for (const auto& entry : faces_) {
@@ -319,22 +330,40 @@ MeshDelta::Ptr MeshCompression::makeDelta(const UpdateState& state,
     }
   }
 
-  size_t active_count = 0;
   kimera_pgmo::RedundancyChecker face_checker(faces_.size());
+  kimera_pgmo::RedundancyChecker archived_face_checker;
   const auto archived_count = result->getNumArchivedVertices();
-  for (const auto& entry : faces_) {
-    const auto archive_face = canArchiveFace(entry.vertices, archivable);
+  const auto append_face = [&](const FaceEntry& entry, bool archive_face) {
     const auto mapped = remapFace(entry.vertices, remap);
     if (face_checker.tryAdd(mapped)) {
       result->addFace(mapped, archive_face);
     }
 
     if (archive_face) {
-      // freeze any vertices that support archived faces
-      vertices_[entry.vertices[0]].frozen = true;
-      vertices_[entry.vertices[1]].frozen = true;
-      vertices_[entry.vertices[2]].frozen = true;
-    } else {
+      archived_face_checker.add(mapped);
+      for (const auto index : entry.vertices) {
+        vertices_[index].frozen = true;
+      }
+    }
+
+    return mapped;
+  };
+  // An archived duplicate must take precedence over an active face.
+  for (const auto& entry : faces_) {
+    if (entry.archive) {
+      append_face(entry, true);
+    }
+  }
+
+  size_t active_count = 0;
+  for (const auto& entry : faces_) {
+    if (entry.archive) {
+      continue;
+    }
+
+    const auto archive_face = canArchiveFace(entry.vertices, archivable);
+    const auto mapped = append_face(entry, archive_face);
+    if (!archive_face && archived_face_checker.check(mapped)) {
       faces_[active_count] = {offsetFace(mapped, archived_count), entry.voxel};
       ++active_count;
     }
@@ -345,7 +374,8 @@ MeshDelta::Ptr MeshCompression::makeDelta(const UpdateState& state,
   size_t remaining = 0;
   for (size_t i = 0; i < vertices_.size(); ++i) {
     if (!state.deleted[i] && !archivable[i]) {
-      vertices_[remaining++] = vertices_[i];
+      vertices_[remaining] = vertices_[i];
+      ++remaining;
     }
   }
 
@@ -361,19 +391,51 @@ MeshDelta::Ptr MeshCompression::makeDelta(const UpdateState& state,
   return result;
 }
 
-auto MeshCompression::update(const ActiveWindowOutput& input,
-                             const VolumetricWindow* window) -> MeshDeltaPtr {
-  if (!window) {
-    return update(input.map(), input.timestamp_ns);
+bool MeshCompression::archiveBlocks(const BlockIndices& indices,
+                                    size_t voxels_per_side) {
+  const spatial_hash::IndexSet archived(indices.begin(), indices.end());
+  bool changed = false;
+  for (auto& face : faces_) {
+    const auto block =
+        spatial_hash::blockIndexFromGlobalIndex(face.voxel, voxels_per_side);
+    if (archived.count(block)) {
+      face.archive = true;
+      changed = true;
+    }
   }
 
-  const auto world_T_body = input.world_T_body();
-  return update(input.map(), input.timestamp_ns, [&](const Vertex& vertex) {
-    return !window->inBounds(input.timestamp_ns,
-                             world_T_body,
-                             vertex.traits.stamp,
-                             vertex.pos.cast<double>());
-  });
+  return changed;
+}
+
+auto MeshCompression::update(const ActiveWindowOutput& input,
+                             const VolumetricWindow* window) -> MeshDeltaPtr {
+  ArchivePredicate archive;
+  if (window) {
+    const auto world_T_body = input.world_T_body();
+    archive = [&, world_T_body](const Vertex& vertex) {
+      return !window->inBounds(input.timestamp_ns,
+                               world_T_body,
+                               vertex.traits.stamp,
+                               vertex.pos.cast<double>());
+    };
+  }
+
+  const auto sequence = tracking_.sequence_number;
+  std::vector<MeshDeltaPtr> deltas;
+  deltas.push_back(update(input.map(), input.timestamp_ns, archive));
+  if (archiveBlocks(input.archived, input.map().config.voxels_per_side)) {
+    const VolumetricMap empty(input.map().config);
+    deltas.push_back(update(empty, input.timestamp_ns, archive));
+  }
+
+  auto result = composeMeshDeltas(deltas, sequence);
+  tracking_.sequence_number = sequence;
+  ++tracking_.sequence_number;
+  if (tracking_.sequence_number == 0) {
+    tracking_.sequence_number = 1;
+  }
+
+  return result;
 }
 
 }  // namespace hydra

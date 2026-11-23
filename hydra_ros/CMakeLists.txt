@@ -109,7 +109,11 @@ rclcpp_components_register_node(
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest)
-  ament_add_gtest(test_${PROJECT_NAME} tests/main.cpp tests/test_ros_sensors.cpp)
+  ament_add_gtest(test_${PROJECT_NAME}
+    tests/main.cpp
+    tests/test_ros_sensors.cpp
+    tests/test_ros_frontend_publisher.cpp
+  )
   target_link_libraries(test_${PROJECT_NAME} ${PROJECT_NAME})
 endif()
 

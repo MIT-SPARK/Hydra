@@ -188,7 +188,14 @@ ProblemInfo::ProblemInfo(const Args& args)
 
     // TODO(nathan) configure mesh
     hydra_multi::FileDsgInput::Config dsg;
-    dsg.dsg_json = dirpath / "frontend/dsg_with_mesh.json";
+    const auto frontend = dirpath / "frontend";
+    if (fs::exists(frontend / "mesh_deltas.bin")) {
+      dsg.dsg_json =
+          frontend / (fs::exists(frontend / "dsg.json") ? "dsg.json" : "dsg.sparkdsg");
+    } else {
+      dsg.dsg_json = frontend / "dsg_with_mesh.json";
+    }
+
     robot_config.inputs.emplace_back("dsg", dsg);
 
     hydra_multi::FileDGraphInput::Config dgraph;

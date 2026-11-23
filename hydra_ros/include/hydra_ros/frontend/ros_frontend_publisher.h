@@ -37,9 +37,11 @@
 #include <hydra/frontend/graph_builder.h>
 #include <pose_graph_tools_ros/conversions.h>
 
+#include <deque>
 #include <kimera_pgmo_msgs/msg/mesh_delta.hpp>
 #include <kimera_pgmo_msgs/srv/mesh_delta_query.hpp>
 #include <map>
+#include <mutex>
 
 #include "hydra_ros/utils/dsg_streaming_interface.h"
 
@@ -75,6 +77,8 @@ class RosFrontendPublisher : public GraphBuilder::Sink {
   rclcpp::Publisher<MeshDeltaMsg>::SharedPtr mesh_update_pub_;
   rclcpp::Service<MeshDeltaSrv>::SharedPtr mesh_delta_server_;
 
+  mutable std::mutex delta_mutex_;
+  mutable std::deque<uint16_t> delta_order_;
   mutable std::map<uint16_t, MeshDeltaMsg::SharedPtr> stored_delta_;
 };
 

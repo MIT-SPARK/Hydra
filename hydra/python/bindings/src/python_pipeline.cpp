@@ -60,6 +60,7 @@
 #include "hydra/input/input_adapter.h"
 #include "hydra/input/input_filter.h"
 #include "hydra/utils/logging.h"
+#include "hydra/utils/mesh_delta_io.h"
 
 using namespace spark_dsg;
 
@@ -230,6 +231,7 @@ void addBindings(pybind11::module_& m) {
     kimera_pgmo::ReadMesh(path, *mesh, *mesh);
     return mesh;
   });
+  m.def("load_mesh_delta_log", &::hydra::loadMeshDeltaLog, "path"_a);
   namespace fs = std::filesystem;
   py::class_<PythonPipeline>(m, "HydraPipeline")
       .def(py::init([](const Sensor::Ptr& sensor,

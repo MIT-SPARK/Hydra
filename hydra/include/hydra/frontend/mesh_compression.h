@@ -88,6 +88,7 @@ class MeshCompression : public MeshCompressor {
   struct FaceEntry {
     Face vertices;
     GlobalIndex voxel;
+    bool archive = false;
   };
 
   static const std::array<GlobalIndex, 8> cube_offsets;
@@ -105,6 +106,8 @@ class MeshCompression : public MeshCompressor {
     GlobalIndexMap<size_t> active;
     GlobalIndexSet reobserved;
   };
+
+  bool archiveBlocks(const BlockIndices& indices, size_t voxels_per_side);
 
   GlobalIndex compressedIndex(const Eigen::Vector3f& pos) const;
 

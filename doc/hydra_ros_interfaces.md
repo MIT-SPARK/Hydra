@@ -101,7 +101,11 @@ Finally, Hydra (when used with closed-set semantics) requires information about 
 # Expected Outputs
 
 Hydra will publish the current frontend and backend scene graph under `hydra/frontend/dsg` and `hydra/backend/dsg` by default.
-These will (by default) also contain the current mesh.
+The frontend graph contains nodes and edges without a background mesh.
+The backend graph can include its mesh according to the sender configuration.
+The frontend publishes ordered `kimera_pgmo_msgs/msg/MeshDelta` messages on `hydra/frontend/full_mesh_update` and serves retained updates through `hydra/frontend/mesh_delta_query`.
+The delta cache retains the latest 100 updates by default, including across sequence-number rollover.
+Query responses contain retained requested deltas in request order; unavailable sequences are omitted.
 The *streaming* visualizer is configured appropriately by default to subscribe to one of the topics and publish markers to rviz.
 You only need to remap the topics to connect them:
 ```yaml

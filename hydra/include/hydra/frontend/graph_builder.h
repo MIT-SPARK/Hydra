@@ -63,6 +63,8 @@ namespace hydra {
 
 struct VolumetricWindow;
 
+class MeshDeltaLog;
+
 class GraphBuilder : public Module {
  public:
   using Graph = spark_dsg::SceneGraph;
@@ -98,14 +100,15 @@ class GraphBuilder : public Module {
     config::VirtualConfig<GraphBuilderFunctor> frontier_places;
 
     //! Scene graph export format
-    GraphSaveMode save_graph_mode = GraphSaveMode::JSON_BOTH;
-    //! Separate PLY mesh export format
-    MeshSaveMode save_mesh_mode = MeshSaveMode::ASCII;
+    GraphSaveMode save_graph_mode = GraphSaveMode::JSON;
+    //! Record original mesh deltas from startup when run logging is enabled.
+    bool save_mesh_deltas = true;
 
     //! Output sinks and visualization
     std::vector<Sink::Factory> sinks;
   } const config;
 
+  //! The supplied graph must not own a background mesh.
   GraphBuilder(const Config& config,
                RunContext::ConstPtr context,
                const SharedDsgInfo::Ptr& dsg,
@@ -137,8 +140,6 @@ class GraphBuilder : public Module {
  protected:
   void addInputCallback(InputCallback callback);
 
-  void addPostMeshCallback(InputCallback callback);
-
   void dispatchSpin(ActiveWindowOutput::Ptr msg);
 
   void spinOnce(const ActiveWindowOutput::Ptr& msg);
@@ -159,9 +160,8 @@ class GraphBuilder : public Module {
   std::shared_ptr<SharedModuleState> state_;
   FrontendOutput::Ptr curr_output_;
 
-  kimera_pgmo::MeshOffsetInfo mesh_offsets_;
-  std::shared_ptr<kimera_pgmo::MeshDelta> last_mesh_update_;
   std::unique_ptr<MeshCompressor> mesh_compression_;
+  std::unique_ptr<MeshDeltaLog> mesh_delta_log_;
 
   GraphUpdater graph_updater_;
   GraphConnector graph_connector_;
@@ -181,7 +181,6 @@ class GraphBuilder : public Module {
   void stopImpl();
 
   std::vector<std::function<void(ActiveWindowOutput::Ptr)>> callbacks_;
-  std::vector<std::function<void(const ActiveWindowOutput&)>> post_mesh_callbacks_;
 };
 
 void declare_config(GraphBuilder::Config& config);

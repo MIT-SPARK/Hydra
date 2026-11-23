@@ -39,6 +39,7 @@
 #include <config_utilities/validation.h>
 
 #include "hydra/active_window/active_window_output.h"
+#include "hydra/frontend/mesh_delta_composition.h"
 #include "hydra/utils/pgmo_mesh_traits.h"
 
 namespace hydra {
@@ -101,11 +102,31 @@ DeltaMeshCompression::DeltaMeshCompression(const Config& config)
 
 auto DeltaMeshCompression::update(const ActiveWindowOutput& input,
                                   const VolumetricWindow*) -> MeshDeltaPtr {
-  const auto wrapper = BlockMeshIter(input.map().getMeshLayer());
-  const IndexSet archived(input.archived.begin(), input.archived.end());
-  compression_.archiveBlocks(
-      [&](const auto& index, const auto&) { return archived.count(index); });
-  return compression_.update(wrapper, input.timestamp_ns);
+  const auto& mesh = input.map().getMeshLayer();
+  std::vector<MeshDeltaPtr> deltas;
+  if (mesh.numBlocks() > 0) {
+    deltas.push_back(compression_.update(BlockMeshIter(mesh), input.timestamp_ns));
+  }
+
+  if (!input.archived.empty()) {
+    const IndexSet archived(input.archived.begin(), input.archived.end());
+    compression_.archiveBlocks(
+        [&](const auto& index, const auto&) { return archived.count(index); });
+    const MeshLayer empty(mesh.blockSize());
+    deltas.push_back(compression_.update(BlockMeshIter(empty), input.timestamp_ns));
+  }
+
+  if (deltas.empty()) {
+    deltas.push_back(compression_.update(BlockMeshIter(mesh), input.timestamp_ns));
+  }
+
+  auto result = composeMeshDeltas(deltas, next_sequence_);
+  ++next_sequence_;
+  if (next_sequence_ == 0) {
+    next_sequence_ = 1;
+  }
+
+  return result;
 }
 
 }  // namespace hydra

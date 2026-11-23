@@ -35,6 +35,8 @@ add_executable(
   common/test_shared_dsg_info.cpp
   frontend/test_graph_connector.cpp
   frontend/test_mesh_compression.cpp
+  frontend/test_mesh_delta_composition.cpp
+  frontend/test_mesh_free_frontend.cpp
   frontend/test_mesh_object_detector.cpp
   frontend/test_surface_place_extractor.cpp
   places/test_surface_place_geometry.cpp
@@ -84,6 +86,7 @@ add_executable(
   utils/test_nearest_neighbor_utilities.cpp
   utils/test_object_geometry_sampler.cpp
   utils/test_probability_utilities.cpp
+  utils/test_mesh_delta_io.cpp
   utils/test_scene_graph_io.cpp
   utils/test_timing_utilities.cpp
 )

@@ -43,6 +43,8 @@
 #include <kimera_pgmo/mesh_delta.h>
 #include <kimera_pgmo_ros/conversion/mesh_delta.h>
 
+#include <algorithm>
+
 namespace hydra {
 
 using namespace spark_dsg;
@@ -56,6 +58,8 @@ inline RosFrontendPublisher::Config get_config(const RobotConfig& robot) {
   const auto odom_frame = robot.frames.odom;
   auto config = config::fromContext<RosFrontendPublisher::Config>("frontend");
   config.dsg_sender = config.dsg_sender.with_name("frontend").with_frame(odom_frame);
+  config.dsg_sender.serialize_dsg_mesh = false;
+  config.dsg_sender.publish_mesh = false;
   return config;
 }
 
@@ -75,12 +79,13 @@ RosFrontendPublisher::RosFrontendPublisher(ianvs::NodeHandle nh,
       dsg_sender_(new DsgSender(config.dsg_sender, nh)) {
   auto group = nh.as<BaseInterface>()->create_callback_group(
       CallbackGroupType::MutuallyExclusive);
-  mesh_delta_server_ =
-      nh.create_service<MeshDeltaSrv>("mesh_delta_query",
-                                      &RosFrontendPublisher::processMeshDeltaQuery,
-                                      this,
-                                      rclcpp::ServicesQoS(),
-                                      group);
+  mesh_delta_server_ = nh.create_service<MeshDeltaSrv>(
+      "mesh_delta_query",
+      [this](MeshDeltaRequest request, MeshDeltaResponse response) {
+        processMeshDeltaQuery(request, response);
+      },
+      rclcpp::ServicesQoS(),
+      group);
 
   const auto qos = rclcpp::QoS(100).transient_local();
   mesh_graph_pub_ =
@@ -97,16 +102,26 @@ void RosFrontendPublisher::call(uint64_t timestamp_ns,
   }
 
   if (output.mesh_update) {
-    output.mesh_update->timestamp_ns = timestamp_ns;
     auto delta_msg = std::make_shared<MeshDeltaMsg>();
     kimera_pgmo::conversions::to_ros(*output.mesh_update, *delta_msg);
     delta_msg->header.frame_id = robot_.frames.odom;
     mesh_update_pub_->publish(*delta_msg);
 
-    stored_delta_.insert({output.mesh_update->info.sequence_number, delta_msg});
-    if (config.mesh_delta_queue_size &&
-        stored_delta_.size() > config.mesh_delta_queue_size) {
-      stored_delta_.erase(stored_delta_.begin());
+    std::lock_guard<std::mutex> lock(delta_mutex_);
+    const auto sequence = output.mesh_update->info.sequence_number;
+    const bool inserted = stored_delta_.insert_or_assign(sequence, delta_msg).second;
+    if (config.mesh_delta_queue_size) {
+      if (!inserted) {
+        delta_order_.erase(
+            std::remove(delta_order_.begin(), delta_order_.end(), sequence),
+            delta_order_.end());
+      }
+
+      delta_order_.push_back(sequence);
+      if (delta_order_.size() > config.mesh_delta_queue_size) {
+        stored_delta_.erase(delta_order_.front());
+        delta_order_.pop_front();
+      }
     }
   }
 
@@ -118,14 +133,15 @@ std::string RosFrontendPublisher::printInfo() const { return config::toString(co
 void RosFrontendPublisher::processMeshDeltaQuery(const MeshDeltaRequest req,
                                                  MeshDeltaResponse resp) {
   HYDRA_LOG(INFO, "Received request for {} deltas...", req->sequence_numbers.size());
+  std::lock_guard<std::mutex> lock(delta_mutex_);
   for (const auto& seq : req->sequence_numbers) {
-    auto& msg = resp->deltas.emplace_back();
-    if (!stored_delta_.count(seq)) {
+    const auto found = stored_delta_.find(seq);
+    if (found == stored_delta_.end()) {
       HYDRA_LOG(ERROR, "Mesh delta sequence {} not found", seq);
       continue;
     }
 
-    msg = *stored_delta_.at(seq);
+    resp->deltas.push_back(*found->second);
   }
 
   HYDRA_LOG(INFO, "Responding with {} deltas...", resp->deltas.size());

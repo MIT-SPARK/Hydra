@@ -49,10 +49,11 @@ class DeltaMeshCompression : public MeshCompressor {
   explicit DeltaMeshCompression(const Config& config);
 
   MeshDeltaPtr update(const ActiveWindowOutput& input,
-                      const VolumetricWindow* window) override;
+                      const VolumetricWindow* /* window */) override;
 
  private:
   kimera_pgmo::DeltaCompression compression_;
+  uint16_t next_sequence_ = 1;
 };
 
 void declare_config(DeltaMeshCompression::Config& config);

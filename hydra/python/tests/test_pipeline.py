@@ -103,8 +103,7 @@ def step(pipeline, label, stamp=1_000_000_000, translation=None):
 
 
 def saved_mesh(path):
-    graph = dsg.SceneGraph.load(str(path / "frontend/dsg_with_mesh.json"))
-    mesh = graph.mesh
+    mesh = hydra.load_mesh_delta_log(path / "frontend/mesh_deltas.bin")
     assert mesh is not None
     assert mesh.num_vertices() > 0
     return mesh
@@ -150,7 +149,7 @@ def test_sequential_labelspaces(tmp_path, python_labelspace):
         assert step(pipeline, label, 2_000_000_000)
         pipeline.stop()
         pipeline.save(path)
-        graph = dsg.SceneGraph.load(str(path / "frontend/dsg_with_mesh.json"))
+        graph = dsg.SceneGraph.load(str(path / "frontend/dsg.json"))
         agents = list(graph.get_layer(2, ord("a") + robot_id).nodes)
         assert agents
         assert {node.id.category for node in agents} == {chr(ord("a") + robot_id)}
@@ -191,14 +190,18 @@ def test_save_override(tmp_path):
 
 
 def test_threaded_run_and_explicit_output(tmp_path):
-    """Draining a threaded run saves its mesh even without a base log directory."""
+    """A threaded run can save its backend mesh without run logging."""
     pipeline, _ = make_pipeline(None, 1, 2, "wall", log_keyframes=True)
     pipeline.start()
     assert step(pipeline, 2)
     pipeline.stop()
     pipeline.save()
     pipeline.save(tmp_path)
-    assert set(saved_mesh(tmp_path).get_labels()) == {2}
+    graph = dsg.SceneGraph.load(str(tmp_path / "backend/dsg_with_mesh.json"))
+    assert graph.mesh is not None
+    assert graph.mesh.num_vertices() > 0
+    assert set(graph.mesh.get_labels()) == {2}
+    assert not (tmp_path / "frontend/mesh_deltas.bin").exists()
     assert not (tmp_path / "frontend/keyframes").exists()
 
 
