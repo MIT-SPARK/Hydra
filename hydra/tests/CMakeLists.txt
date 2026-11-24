@@ -46,7 +46,6 @@ add_executable(
   input/test_sensor.cpp
   loop_closure/test_descriptor_matching.cpp
   loop_closure/test_detector.cpp
-  loop_closure/test_registration.cpp
   loop_closure/test_scene_graph_descriptors.cpp
   loop_closure/test_subgraph_extraction.cpp
   odometry/test_pose_graph_from_odom.cpp
@@ -88,9 +87,13 @@ add_executable(
 target_include_directories(
   test_${PROJECT_NAME} PUBLIC include PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
 )
-target_link_libraries(
-  test_${PROJECT_NAME} ${PROJECT_NAME} GTest::gtest_main
-)
+target_link_libraries(test_${PROJECT_NAME} ${PROJECT_NAME} GTest::gtest_main)
+if(HYDRA_USE_TEASER)
+  target_sources(test_${PROJECT_NAME} PRIVATE loop_closure/test_registration.cpp)
+  target_include_directories(test_${PROJECT_NAME} PRIVATE ../src/loop_closure)
+  target_link_libraries(test_${PROJECT_NAME} PRIVATE teaserpp::teaser_registration)
+endif()
+
 gtest_add_tests(TARGET test_${PROJECT_NAME})
 
 if(HYDRA_ENABLE_GNN)

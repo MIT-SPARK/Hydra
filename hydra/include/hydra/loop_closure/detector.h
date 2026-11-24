@@ -33,6 +33,7 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
+#include <config_utilities/virtual_config.h>
 
 #include "hydra/loop_closure/descriptor_matching.h"
 #include "hydra/loop_closure/registration.h"
@@ -56,7 +57,8 @@ void declare_config(GnnLcdConfig& config);
 
 struct LayerLcdConfig {
   DescriptorMatchConfig matching;
-  LayerRegistrationConfig registration;
+  //! Solver factory implementations take the layer name as a std::string.
+  config::VirtualConfig<DsgRegistrationSolver, true> registration;
 };
 
 void declare_config(LayerLcdConfig& config);
@@ -67,7 +69,8 @@ class LcdDetector {
   using SearchResultMap = std::map<size_t, LayerSearchResults>;
 
   struct Config : VerbosityConfig {
-    TeaserParams teaser_config;
+    Config();
+
     bool enable_agent_registration = true;
     DescriptorMatchConfig agent_search_config;
 
@@ -122,9 +125,7 @@ class LcdDetector {
  protected:
   void makeDefaultDescriptorFactories();
 
-  void resetLayerAssignments(
-      const std::map<std::string, DescriptorMatchConfig>& match_configs,
-      const std::map<std::string, LayerRegistrationConfig>& reg_configs);
+  void resetLayerAssignments();
 
   bool addNewDescriptors(const spark_dsg::SceneGraph& graph,
                          const spark_dsg::SceneGraphNode& agent_node);
