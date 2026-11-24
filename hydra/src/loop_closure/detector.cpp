@@ -35,41 +35,22 @@
 #include "hydra/loop_closure/detector.h"
 
 #include "hydra_build_config.h"
+#if HYDRA_USE_TEASER
+#include "teaser_registration.h"
+#endif
+
 #if defined(HYDRA_USE_GNN) && HYDRA_USE_GNN
 #include "hydra/loop_closure/gnn_descriptors.h"
 #endif
 
 #include <config_utilities/config.h>
-#include <config_utilities/types/enum.h>
 #include <glog/logging.h>
+#include <spark_dsg/node_symbol.h>
 
 #include <fstream>
 
 #include "hydra/common/global_info.h"
 #include "hydra/utils/timing_utilities.h"
-
-namespace teaser {
-
-using InlierSelectionMode = RobustRegistrationSolver::INLIER_SELECTION_MODE;
-
-void declare_config(RobustRegistrationSolver::Params& conf) {
-  using namespace config;
-  name("RobustRegistrationSolver::Params");
-  field(conf.estimate_scaling, "estimate_scaling");
-  field(conf.cbar2, "cbar2");
-  field(conf.rotation_gnc_factor, "rotation_gnc_factor");
-  field(conf.rotation_max_iterations, "rotation_max_iterations");
-  field(conf.kcore_heuristic_threshold, "kcore_heuristic_threshold");
-  enum_field(conf.inlier_selection_mode,
-             "inlier_selection_mode",
-             {{InlierSelectionMode::PMC_EXACT, "PMC_EXACT"},
-              {InlierSelectionMode::PMC_HEU, "PMC_HEU"},
-              {InlierSelectionMode::KCORE_HEU, "KCORE_HEU"},
-              {InlierSelectionMode::NONE, "NONE"}});
-  field(conf.max_clique_time_limit, "max_clique_time_limit");
-}
-
-}  // namespace teaser
 
 using namespace spark_dsg;
 
@@ -132,8 +113,6 @@ void configureDescriptorFactories(lcd::LcdDetector&, const LcdDetector::Config&)
 #endif
 
 using hydra::timing::ScopedTimer;
-using SearchConfigMap = std::map<std::string, DescriptorMatchConfig>;
-using RegConfigMap = std::map<std::string, LayerRegistrationConfig>;
 
 template <typename T>
 void declare_config(HistogramConfig<T>& conf) {
@@ -176,33 +155,56 @@ void declare_config(LcdDetector::Config::Variances& config) {
   check(config.visual, GT, 0.0, "visual");
 }
 
-void declare_config(LcdDetector::Config& config) {
+void declare_config(LcdDetector::Config& conf) {
   using namespace config;
   name("LcdDetectorConfig");
-  field(config.objects, "objects");
-  field(config.places, "places");
-  field(config.teaser_config, "teaser");
-  field(config.enable_agent_registration, "enable_agent_registration");
-  field(config.object_extraction, "object_extraction");
-  field(config.places_extraction, "places_extraction");
-  field(config.num_semantic_classes, "num_semantic_classes");
-  field(config.place_histogram_config, "place_histogram_config");
-  field(config.agent_search_config, "agent");
-  field(config.variances, "variances");
-  // TODO(nathan) pin agent registration to agent min
-  field(config.use_gnn_descriptors, "use_gnn_descriptors");
-  if (config.use_gnn_descriptors) {
-    field(config.gnn_lcd, "gnn_lcd");
+
+  field(conf.objects, "objects");
+  YAML::Node legacy_teaser(YAML::NodeType::Undefined);
+  field(legacy_teaser, "teaser");
+  if (legacy_teaser.IsMap() && legacy_teaser.size()) {
+#if HYDRA_USE_TEASER
+    LOG(WARNING) << "Move legacy LCD TEASER settings to 'objects.registration.solver'. "
+                    "Per-layer settings take precedence.";
+    YAML::Node solver(YAML::NodeType::Undefined);
+    {
+      const NameSpace registration("objects/registration");
+      field(solver, "solver");
+    }
+
+    applyLegacyTeaserSettings(conf.objects.registration, legacy_teaser, solver);
+#else
+    LOG(WARNING)
+        << "Ignoring legacy LCD TEASER settings because Hydra was built without TEASER";
+#endif
   }
 
-  check(config.num_semantic_classes,
+  field(conf.places, "places");
+  field(conf.enable_agent_registration, "enable_agent_registration");
+  field(conf.object_extraction, "object_extraction");
+  field(conf.places_extraction, "places_extraction");
+  field(conf.num_semantic_classes, "num_semantic_classes");
+  field(conf.place_histogram_config, "place_histogram_config");
+  field(conf.agent_search_config, "agent");
+  field(conf.variances, "variances");
+  // TODO(nathan) pin agent registration to agent min
+  field(conf.use_gnn_descriptors, "use_gnn_descriptors");
+  if (conf.use_gnn_descriptors) {
+    field(conf.gnn_lcd, "gnn_lcd");
+  }
+
+  check(conf.num_semantic_classes,
         GE,
         GlobalInfo::instance().labelspace().total_labels,
         "num_semantic_classes");
 }
 
 LcdDetector::Config::Config()
-    : num_semantic_classes(GlobalInfo::instance().labelspace().total_labels) {}
+    : num_semantic_classes(GlobalInfo::instance().labelspace().total_labels) {
+#if HYDRA_USE_TEASER
+  objects.registration = defaultTeaserRegistration();
+#endif
+}
 
 LcdDetector::LcdDetector(const LcdDetector::Config& config) : config(config) {
   makeDefaultDescriptorFactories();
@@ -210,18 +212,12 @@ LcdDetector::LcdDetector(const LcdDetector::Config& config) : config(config) {
     configureDescriptorFactories(*this, config);
   }
 
-  const SearchConfigMap search_configs{{DsgLayers::OBJECTS, config.objects.matching},
-                                       {DsgLayers::PLACES, config.places.matching}};
-  const RegConfigMap reg_configs{{DsgLayers::OBJECTS, config.objects.registration}};
-  resetLayerAssignments(search_configs, reg_configs);
+  resetLayerAssignments();
 }
 
 void LcdDetector::setDescriptorFactories(FactoryMap&& factories) {
   layer_factories_ = std::move(factories);
-  const SearchConfigMap search_configs{{DsgLayers::OBJECTS, config.objects.matching},
-                                       {DsgLayers::PLACES, config.places.matching}};
-  const RegConfigMap reg_configs{{DsgLayers::OBJECTS, config.objects.registration}};
-  resetLayerAssignments(search_configs, reg_configs);
+  resetLayerAssignments();
 }
 
 void LcdDetector::setRegistrationSolver(size_t level,
@@ -316,29 +312,28 @@ void LcdDetector::makeDefaultDescriptorFactories() {
   agent_factory_ = std::make_unique<AgentDescriptorFactory>();
 }
 
-void LcdDetector::resetLayerAssignments(const SearchConfigMap& search_configs,
-                                        const RegConfigMap& registration_configs) {
+void LcdDetector::resetLayerAssignments() {
+  const std::map<std::string, const LayerLcdConfig&> layer_configs{
+      {DsgLayers::OBJECTS, config.objects}, {DsgLayers::PLACES, config.places}};
+
   // TODO(nathan) this is messy
   registration_solvers_.clear();
 
   size_t internal_idx = 1;  // agent is 0
-  for (auto&& [layer, layer_config] : search_configs) {
+  for (const auto& [layer, layer_config] : layer_configs) {
     if (!layer_factories_.count(layer)) {
       continue;
     }
 
     layer_to_internal_index_[layer] = internal_idx;
     internal_index_to_layer_[internal_idx] = layer;
-    match_config_map_[internal_idx] = layer_config;
+    match_config_map_[internal_idx] = layer_config.matching;
 
-    auto iter = registration_configs.find(layer);
-    if (iter != registration_configs.end()) {
-      registration_solvers_.emplace(
-          internal_idx,
-          std::make_unique<DsgTeaserSolver>(layer, iter->second, config.teaser_config));
+    if (auto solver = layer_config.registration.create(layer)) {
+      registration_solvers_.emplace(internal_idx, std::move(solver));
     }
 
-    internal_idx++;
+    ++internal_idx;
   }
 
   // TODO(nathan) make root layer requirements explicit

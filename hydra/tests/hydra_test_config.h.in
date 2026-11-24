@@ -1,2 +1,3 @@
 #pragma once
 #define HYDRA_PACKAGE_PATH "@PROJECT_SOURCE_DIR@"
+#cmakedefine01 HYDRA_USE_TEASER

@@ -19,6 +19,17 @@ option(BUILD_SHARED_LIBS "Build shared libs" ON)
 option(CMAKE_INTERPROCEDURAL_OPTIMIZATION "Enable interprocedural optimization" ON)
 option(HYDRA_ENABLE_GNN "Build GNN interface" OFF)
 option(HYDRA_ENABLE_PYTHON "Build Hydra python bindings" OFF)
+set(HYDRA_ENABLE_TEASER "AUTO" CACHE STRING "Build TEASER registration (AUTO, ON, OFF)")
+set_property(CACHE HYDRA_ENABLE_TEASER PROPERTY STRINGS AUTO ON OFF)
+
+# Colcon evaluates the manifest before invoking CMake.
+if(DEFINED ENV{HYDRA_ENABLE_TEASER})
+  set(HYDRA_ENABLE_TEASER "$ENV{HYDRA_ENABLE_TEASER}")
+endif()
+
+if(NOT HYDRA_ENABLE_TEASER MATCHES "^(AUTO|ON|OFF)$")
+  message(FATAL_ERROR "HYDRA_ENABLE_TEASER must be AUTO, ON, or OFF")
+endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -30,7 +41,20 @@ find_package(kimera_pgmo REQUIRED)
 find_package(nanoflann REQUIRED)
 find_package(spatial_hash REQUIRED)
 find_package(spark_dsg REQUIRED)
-find_package(teaserpp REQUIRED)
+set(HYDRA_USE_TEASER OFF)
+if(HYDRA_ENABLE_TEASER STREQUAL "ON")
+  find_package(teaserpp REQUIRED CONFIG)
+elseif(HYDRA_ENABLE_TEASER STREQUAL "AUTO")
+  find_package(teaserpp QUIET CONFIG)
+endif()
+
+if(NOT HYDRA_ENABLE_TEASER STREQUAL "OFF" AND TARGET teaserpp::teaser_registration)
+  set(HYDRA_USE_TEASER ON)
+elseif(HYDRA_ENABLE_TEASER STREQUAL "ON")
+  message(FATAL_ERROR "teaserpp does not provide teaserpp::teaser_registration")
+endif()
+message(STATUS "Hydra TEASER registration: ${HYDRA_USE_TEASER} (${HYDRA_ENABLE_TEASER})")
+
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBZIP REQUIRED IMPORTED_TARGET libzip)
@@ -57,10 +81,13 @@ target_link_libraries(
          kimera_pgmo::kimera_pgmo
          spark_dsg::spark_dsg
          spatial_hash::spatial_hash
-         teaserpp::teaser_registration
          ${OpenCV_LIBRARIES}
   PRIVATE nanoflann::nanoflann ${PCL_LIBRARIES} PkgConfig::LIBZIP
 )
+if(HYDRA_USE_TEASER)
+  target_link_libraries(${PROJECT_NAME} PRIVATE teaserpp::teaser_registration)
+endif()
+
 set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
 add_library(hydra::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 

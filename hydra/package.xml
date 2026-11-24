@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<package format="2">
+<package format="3">
   <name>hydra</name>
   <version>2.0.0</version>
   <description>Utilities for building a scene graph from sensor data</description>
@@ -19,7 +19,7 @@
   <depend>nanoflann_vendor</depend>
   <depend>spatial_hash</depend>
   <depend>spark_dsg</depend>
-  <depend>teaserpp</depend>
+  <depend condition="$HYDRA_ENABLE_TEASER != 'OFF'">teaserpp</depend>
   <depend>libgoogle-glog-dev</depend>
   <depend>libopencv-dev</depend>
   <depend>libzip-dev</depend>

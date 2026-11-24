@@ -32,12 +32,106 @@
  * Government is authorized to reproduce and distribute reprints for Government
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
+#include <config_utilities/parsing/yaml.h>
 #include <gtest/gtest.h>
 #include <hydra/loop_closure/detector.h>
+#include <spark_dsg/node_attributes.h>
+#include <spark_dsg/node_symbol.h>
+
+#include <array>
+
+#include "hydra_test_config.h"
 
 using namespace spark_dsg;
 
 namespace hydra::lcd {
+namespace {
+
+struct TestRegistrationSolver : DsgRegistrationSolver {
+  RegistrationSolution solve(const SceneGraph&,
+                             const DsgRegistrationInput&,
+                             NodeId query_agent) const override {
+    return {true,
+            query_agent,
+            "a0"_id,
+            Eigen::Vector3d(1.0, 2.0, 3.0),
+            Eigen::Quaterniond::Identity(),
+            0};
+  }
+};
+
+struct LcdRegistrationTests : public ::testing::Test {
+  void SetUp() override {
+    using namespace std::chrono_literals;
+    const std::array<Eigen::Vector3d, 5> object_positions{Eigen::Vector3d::Zero(),
+                                                          Eigen::Vector3d::UnitX(),
+                                                          Eigen::Vector3d::UnitY(),
+                                                          Eigen::Vector3d::UnitZ(),
+                                                          Eigen::Vector3d::Ones()};
+    for (size_t i = 0; i < 2; ++i) {
+      const Eigen::Vector3d origin(10.0 * i, 0.0, 0.0);
+      const auto place = NodeSymbol('p', i);
+      const auto agent = NodeSymbol('a', i);
+      auto place_attrs = std::make_unique<PlaceNodeAttributes>(1.0, 0);
+      place_attrs->position = origin;
+      graph.emplaceNode(DsgLayers::PLACES, place, std::move(place_attrs));
+      graph.emplaceNode(2,
+                        agent,
+                        std::make_unique<AgentNodeAttributes>(
+                            40s * i, Eigen::Quaterniond::Identity(), origin, 0),
+                        'a');
+      graph.insertEdge(place, agent);
+
+      for (size_t j = 0; j < object_positions.size(); ++j) {
+        auto attrs = std::make_unique<ObjectNodeAttributes>();
+        attrs->position = origin + object_positions[j];
+        attrs->semantic_label = j;
+        const auto object = NodeSymbol('O', i * object_positions.size() + j);
+        graph.emplaceNode(DsgLayers::OBJECTS, object, std::move(attrs));
+        graph.insertEdge(place, object);
+      }
+    }
+
+    const auto profile = YAML::LoadFile(HYDRA_PACKAGE_PATH "/config/lcd/default.yaml");
+    config = config::fromYaml<LcdDetector::Config>(profile["lcd"]);
+  }
+
+  SceneGraph graph;
+  LcdDetector::Config config;
+};
+
+TEST_F(LcdRegistrationTests, DefaultObjectRegistrationUsesAvailableSolver) {
+  LcdDetector detector(config);
+  detector.updateDescriptorCache(graph, {"p0"_id});
+  const auto results = detector.detect(graph, "a1"_id);
+
+  const auto level = detector.getLayerRemapping().at(DsgLayers::OBJECTS);
+  EXPECT_EQ(detector.getLatestMatches().at(level).match_root,
+            std::vector<NodeId>{"p0"_id});
+#if HYDRA_USE_TEASER
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results.front().from_node, "a1"_id);
+  EXPECT_EQ(results.front().to_node, "a0"_id);
+  EXPECT_TRUE(results.front().to_T_from().matrix().isIdentity(1.0e-6));
+#else
+  EXPECT_TRUE(results.empty());
+#endif
+}
+
+TEST_F(LcdRegistrationTests, InjectedSolverProducesObjectConstraint) {
+  LcdDetector detector(config);
+  detector.setRegistrationSolver(detector.getLayerRemapping().at(DsgLayers::OBJECTS),
+                                 std::make_unique<TestRegistrationSolver>());
+  detector.updateDescriptorCache(graph, {"p0"_id});
+  const auto results = detector.detect(graph, "a1"_id);
+
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results.front().from_node, "a1"_id);
+  EXPECT_EQ(results.front().to_node, "a0"_id);
+  EXPECT_TRUE(results.front().to_p_from.isApprox(Eigen::Vector3d(1.0, 2.0, 3.0)));
+}
+
+}  // namespace
 
 struct LcdDetectorTests : public ::testing::Test {
   LcdDetectorTests() = default;

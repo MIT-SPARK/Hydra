@@ -32,16 +32,61 @@
  * Government is authorized to reproduce and distribute reprints for Government
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
+#include <config_utilities/parsing/yaml.h>
 #include <gtest/gtest.h>
-#include <hydra/loop_closure/registration.h>
 #include <spark_dsg/edge_attributes.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
+#include "hydra/loop_closure/detector.h"
+#include "teaser_registration.h"
+
 namespace hydra::lcd {
+namespace {
+
+const auto startup_solver =
+    config::fromYaml<config::VirtualConfig<DsgRegistrationSolver, true>>(
+        YAML::Load("type: teaser"));
+
+}  // namespace
 
 using namespace spark_dsg;
+
+TEST(TeaserRegistrationConfig, ParseStandaloneLayer) {
+  const auto yaml = YAML::Load("registration: {type: teaser}");
+  const auto config = config::fromYaml<LayerLcdConfig>(yaml);
+  EXPECT_TRUE(config.registration.create(std::string(DsgLayers::OBJECTS)));
+}
+
+TEST(TeaserRegistrationConfig, ParseStandaloneSolverBeforeMain) {
+  EXPECT_TRUE(startup_solver.create(std::string(DsgLayers::OBJECTS)));
+}
+
+TEST(TeaserRegistrationConfig, PreserveLegacySettingsWithLayerOverrides) {
+  const auto yaml = YAML::Load(R"(
+teaser: {max_clique_time_limit: 17, cbar2: 2.0}
+objects:
+  registration:
+    type: teaser
+    solver: {cbar2: 3.0}
+)");
+  const auto config = config::fromYaml<LcdDetector::Config>(yaml);
+  const auto registration =
+      config.objects.registration.getUnderlying<TeaserRegistrationConfig>();
+  ASSERT_TRUE(registration);
+  EXPECT_DOUBLE_EQ(registration->solver.max_clique_time_limit, 17.0);
+  EXPECT_DOUBLE_EQ(registration->solver.cbar2, 3.0);
+}
+
+TEST(TeaserRegistrationConfig, ApplyValidLegacyFieldsWhenSiblingIsMalformed) {
+  const auto yaml = YAML::Load("teaser: {max_clique_time_limit: 17, cbar2: invalid}");
+  const auto config = config::fromYaml<LcdDetector::Config>(yaml);
+  const auto registration =
+      config.objects.registration.getUnderlying<TeaserRegistrationConfig>();
+  ASSERT_TRUE(registration);
+  EXPECT_DOUBLE_EQ(registration->solver.max_clique_time_limit, 17.0);
+}
 
 double getPoseDistance(const gtsam::Pose3& expected,
                        const RegistrationSolution& solution) {
@@ -88,7 +133,7 @@ struct LayerRegistrationTests : public ::testing::Test {
   std::unique_ptr<SceneGraphLayer> src_layer;
   std::unique_ptr<SceneGraphLayer> dest_layer;
 
-  LayerRegistrationConfig reg_config;
+  TeaserRegistrationConfig reg_config;
 };
 
 struct GraphRegistrationTests : public ::testing::Test {
@@ -173,7 +218,7 @@ struct GraphRegistrationTests : public ::testing::Test {
   gtsam::Pose3 to_T_from;
 
   SceneGraph::Ptr dsg;
-  LayerRegistrationConfig reg_config;
+  TeaserRegistrationConfig reg_config;
 };
 
 TEST_F(LayerRegistrationTests, TestCorrectCorrespondenceRegistration) {
@@ -283,9 +328,8 @@ TEST_F(GraphRegistrationTests, TestFullObjectRegistration) {
   match.query_root = NodeSymbol('p', src_points.cols());
   match.match_root = NodeSymbol('p', 0);
 
-  teaser::RobustRegistrationSolver::Params params;
   reg_config.use_pairwise_registration = false;
-  DsgTeaserSolver solver(DsgLayers::OBJECTS, reg_config, params);
+  DsgTeaserSolver solver(reg_config, DsgLayers::OBJECTS);
 
   auto result = solver.solve(*dsg, match, NodeSymbol('a', 1));
   EXPECT_TRUE(result.valid);
@@ -304,9 +348,8 @@ TEST_F(GraphRegistrationTests, TestFullObjectRegistrationWithSubgraphExtraction)
   match.query_root = NodeSymbol('p', src_points.cols());
   match.match_root = NodeSymbol('p', 0);
 
-  teaser::RobustRegistrationSolver::Params params;
   reg_config.use_pairwise_registration = false;
-  DsgTeaserSolver solver(DsgLayers::OBJECTS, reg_config, params);
+  DsgTeaserSolver solver(reg_config, DsgLayers::OBJECTS);
 
   auto result = solver.solve(*dsg, match, NodeSymbol('a', 1));
   EXPECT_TRUE(result.valid);
@@ -325,14 +368,13 @@ TEST_F(GraphRegistrationTests, DISABLED_TestFullPlaceRegistration) {
   match.query_root = NodeSymbol('p', src_points.cols());
   match.match_root = NodeSymbol('p', 0);
 
-  teaser::RobustRegistrationSolver::Params params;
   reg_config.use_pairwise_registration = true;
   reg_config.recreate_subgraph = true;
   // no connection between subgraphs, so large radius should get all nodes in the
   // original sets
   reg_config.subgraph_extraction.fixed_radius = true;
   reg_config.subgraph_extraction.max_radius_m = 500.0;
-  DsgTeaserSolver solver(DsgLayers::PLACES, reg_config, params);
+  DsgTeaserSolver solver(reg_config, DsgLayers::PLACES);
 
   auto result = solver.solve(*dsg, match, NodeSymbol('a', 1));
   EXPECT_TRUE(result.valid);
