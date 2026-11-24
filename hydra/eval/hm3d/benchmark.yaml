@@ -1,0 +1,35 @@
+---
+# Paths are relative to the directory where the commands are run.
+dataset: data/hm3d
+hovsg: external/HOV-SG
+observations: benchmark_results/hm3d_observations
+output: benchmark_results/regions_gvd
+executable: install/hydra/lib/hydra/region_clustering_benchmark
+places: gvd
+camera_height_m: 0.0
+frame_stride: 5
+min_region_nodes: 5
+repeats: 9
+cases:
+  vmf_reference:
+    clustering: {type: VmfClustering}
+    kappa_max: 500
+  vmf_regions_profile:
+    clustering: {type: VmfClustering}
+    kappa_max: 10000000
+  ib_regions_profile:
+    clustering: {type: AgglomerativeIBClustering, max_delta: 0.02, score_threshold: 0.21}
+# Optional: candidates are selected on the other seven scenes, then evaluated on
+# the held-out scene. Remove sweeps to run only the named baselines above.
+sweeps:
+  vmf:
+    clustering: {type: VmfClustering}
+    grid:
+      propagation_strength: [1, 2, 4, 8]
+      label_propagation_iterations: [20, 50, 100]
+      kappa_max: [500, 5000]
+  ib:
+    clustering: {type: AgglomerativeIBClustering}
+    grid:
+      max_delta: [0.001, 0.01, 0.02, 0.05]
+      score_threshold: [0.21, 0.23, 0.25]

@@ -7,6 +7,7 @@ from hydra_python._hydra_bindings.eval import (
     RoomEvaluatorConfig,
     RoomGeometry,
     RoomMetrics,
+    score_room_overlaps,
     score_rooms,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "RoomEvaluatorConfig",
     "RoomGeometry",
     "RoomMetrics",
+    "score_room_overlaps",
     "score_rooms",
 ]

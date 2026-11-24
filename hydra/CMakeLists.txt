@@ -19,6 +19,7 @@ option(BUILD_SHARED_LIBS "Build shared libs" ON)
 option(CMAKE_INTERPROCEDURAL_OPTIMIZATION "Enable interprocedural optimization" ON)
 option(HYDRA_ENABLE_GNN "Build GNN interface" OFF)
 option(HYDRA_ENABLE_PYTHON "Build Hydra python bindings" OFF)
+option(HYDRA_BUILD_EVALUATION "Build evaluation executables" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -65,13 +66,13 @@ target_link_libraries(
 set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
 add_library(hydra::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 
+include(GNUInstallDirs)
 add_subdirectory(src)
 if(HYDRA_ENABLE_GNN)
   add_subdirectory(src/gnn)
   target_link_libraries(${PROJECT_NAME} PRIVATE ort::ort)
 endif()
 
-include(GNUInstallDirs)
 add_subdirectory(tools)
 
 if(HYDRA_ENABLE_PYTHON)

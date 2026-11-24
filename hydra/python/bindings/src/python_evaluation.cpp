@@ -104,6 +104,14 @@ void addBindings(py::module_& parent) {
         return result;
       });
 
+  m.def("score_room_overlaps",
+        &scoreRoomOverlaps,
+        "gt_sizes"_a,
+        "est_sizes"_a,
+        "recall_overlaps"_a,
+        "precision_overlaps"_a,
+        py::call_guard<py::gil_scoped_release>());
+
   m.def("score_rooms",
         &scoreRooms,
         "ground_truth"_a,

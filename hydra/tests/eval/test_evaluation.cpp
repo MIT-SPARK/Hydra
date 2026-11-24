@@ -2,6 +2,8 @@
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 
+#include <stdexcept>
+
 #include "hydra/eval/place_evaluator.h"
 #include "hydra/eval/room_evaluator.h"
 
@@ -28,6 +30,25 @@ TEST(RoomMetrics, OverlapScores) {
   EXPECT_DOUBLE_EQ(scores.total_recall, 0.5);
   EXPECT_DOUBLE_EQ(scores.total_precision, 0.5);
   EXPECT_DOUBLE_EQ(scores.overlaps(0, 0), 1.0);
+}
+
+TEST(RoomMetrics, DirectionalOverlapFractions) {
+  Eigen::Matrix2d recall, precision;
+  recall << 0.5, 0.25, 0.0, 1.0;
+  precision << 1.0 / 3, 0.0, 0.0, 1.0;
+  const auto scores = scoreRoomOverlaps({4, 2}, {3, 1}, recall, precision);
+  EXPECT_EQ(scores.recalls, (std::vector<double>{0.5, 1.0}));
+  EXPECT_EQ(scores.precisions, (std::vector<double>{1.0 / 3, 1.0}));
+  EXPECT_DOUBLE_EQ(scores.total_recall, 2.0 / 3);
+  EXPECT_DOUBLE_EQ(scores.total_precision, 0.5);
+  EXPECT_EQ(scores.overlaps.size(), 0);
+  EXPECT_TRUE(scores.valid());
+
+  const auto missing = scoreRoomOverlaps(
+      {4, 2}, {}, Eigen::MatrixXd::Zero(2, 0), Eigen::MatrixXd::Zero(2, 0));
+  EXPECT_EQ(missing.recalls, (std::vector<double>{0.0, 0.0}));
+  EXPECT_TRUE(missing.precisions.empty());
+  EXPECT_THROW(scoreRoomOverlaps({4}, {3}, recall, precision), std::invalid_argument);
 }
 
 TEST(RoomEvaluator, ReusesGroundTruth) {
