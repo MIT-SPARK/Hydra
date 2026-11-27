@@ -14,7 +14,7 @@ from .codec import (
     rle_encode,
     transform_to_blob,
 )
-from .indexer import index
+from .indexer import finalize_store, index
 from .poses import JsonDsg, as_pose_lookup, load_dsg
 from .store import (
     SCHEMA_VERSION,
@@ -44,6 +44,7 @@ __all__ = [
     "as_pose_lookup",
     "blob_to_transform",
     "check_store",
+    "finalize_store",
     "id_robot",
     "id_seq",
     "index",

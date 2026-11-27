@@ -24,6 +24,7 @@ from hydra_python.image_store import (
     EXTERNAL_TRACK_BASE,
     FrameKind,
     ImageStore,
+    finalize_store,
     make_id,
     make_node_id,
 )
@@ -933,3 +934,52 @@ def test_real_cpp_multi_sensor_and_descriptors(tmp_path):
         }
         assert at10 == {"front", "rear cam/1", "camera"}
         assert len(list(store.descriptors())) == 1
+
+
+def test_finalized_store_survives_raw_removal_and_readonly_publication(
+    indexed, tmp_path
+):
+    run, _ = indexed
+    store = run / "image_store"
+    with ImageStore.open(run) as images:
+        expected = [frame.frame_id for frame in images.frames()]
+        assert expected
+
+    finalize_store(store)
+    shutil.rmtree(run / "keyframes")
+    (run / "keyframes").mkdir()
+    (run / "keyframes/broken.zip").write_bytes(b"not an archive")
+    before = (store / "store.sqlite").read_bytes()
+    for path in (run, store, store / "store.sqlite"):
+        with ImageStore.open(path) as images:
+            assert [frame.frame_id for frame in images.frames()] == expected
+
+    assert (store / "store.sqlite").read_bytes() == before
+    published = tmp_path / "published"
+    shutil.copytree(store, published, ignore=shutil.ignore_patterns("*-wal", "*-shm"))
+    with ImageStore.open(published) as images:
+        assert [frame.frame_id for frame in images.frames()] == expected
+        keyframes = images.frames(kind=FrameKind.KEYFRAME)
+        assert keyframes
+        assert all(frame.rgb_path.is_file() for frame in keyframes)
+
+
+@pytest.mark.parametrize("invalidate", [False, True])
+def test_index_retained_depth_overflow_policy(tmp_path, invalidate):
+    run = tmp_path / "run"
+    source = run / "keyframes/5.zip"
+    source.parent.mkdir(parents=True)
+    depth = R.depth_m(70.0)
+    depth[0, 0] = 1.5
+    R.write_input_zip(source, 5, R.pose(0), color=R.color_rgb(), depth=depth)
+    stats = index(run, invalidate_depth_overflow=invalidate)
+    assert stats["keyframes_indexed"] == 1
+    with ImageStore.open(run) as images:
+        (frame,) = images.frames()
+        retained = iio.imread(frame.depth_path)
+
+    assert retained[0, 0] == 1500
+    assert retained[1, 1] == (0 if invalidate else 65535)
+    from hydra_python.image_store.inputdata import read_input_zip
+
+    assert read_input_zip(source).depth[1, 1] == 70.0

@@ -184,11 +184,17 @@ def read_input_zip(
     )
 
 
-def depth_to_mm(depth_m: np.ndarray) -> np.ndarray:
+def depth_to_mm(
+    depth_m: np.ndarray, *, invalidate_overflow: bool = False
+) -> np.ndarray:
     """Metres -> uint16 millimetres (as OpenCV's ``convertTo(CV_16UC1, 1000)``):
-    rounded, saturated, non-finite and negative -> 0."""
+    rounded, saturated, non-finite and negative -> 0. With ``invalidate_overflow``,
+    depths above 65.535 m become invalid instead of saturating."""
     d = np.asarray(depth_m, dtype=np.float64) * 1000.0
     d = np.where(np.isfinite(d), d, 0.0)
+    if invalidate_overflow:
+        d = np.where(d > 65535, 0.0, d)
+
     return np.clip(np.rint(d), 0, 65535).astype(np.uint16)
 
 
