@@ -3,8 +3,6 @@
 import subprocess
 import sys
 
-import pytest
-
 
 def _run(code):
     return subprocess.run(
@@ -43,13 +41,20 @@ def test_python_m_image_store():
         assert command in out.stdout
 
 
-def test_hydra_cli_has_image_store():
-    """``hydra image-store ...`` (the hydra CLI also imports matplotlib/seaborn)."""
-    pytest.importorskip("matplotlib")
-    pytest.importorskip("seaborn")
-    from click.testing import CliRunner
-    from hydra_python.commands.main import cli
-
-    result = CliRunner().invoke(cli, ["image-store", "--help"])
-    assert result.exit_code == 0, result.output
-    assert "index" in result.output and "check" in result.output
+def test_core_cli_and_trajectory_without_plotting_dependencies():
+    """Core command discovery and trajectory imports do not require plot extras."""
+    out = _run(
+        """
+import sys
+for name in ("matplotlib", "seaborn", "pandas"):
+    sys.modules[name] = None
+from click.testing import CliRunner
+from hydra_python.commands.main import cli
+from hydra_python.trajectory import Trajectory
+for args in (["--help"], ["run", "--help"], ["image-store", "--help"]):
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0, (result.output, result.exception)
+assert "index" in result.output and "check" in result.output
+"""
+    )
+    assert out.returncode == 0, out.stderr

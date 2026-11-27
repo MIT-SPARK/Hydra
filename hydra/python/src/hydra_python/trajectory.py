@@ -8,7 +8,6 @@ from os import PathLike
 from typing import List, Optional
 
 import numpy as np
-import pandas as pd
 import spark_dsg as dsg
 from scipy.spatial.transform import Rotation, Slerp  # type: ignore
 
@@ -212,6 +211,8 @@ class Trajectory:
 
     def dataframe(self, colnames=None):
         """Get flat dataframe of trajectory."""
+        import pandas as pd
+
         pose_df = pd.DataFrame(
             self.poses,
             columns=colnames if colnames is not None else DEFAULT_HEADER_ORDER,
@@ -241,6 +242,8 @@ class Trajectory:
         pose_cols: Optional[List[str]] = None,
     ):
         """Construct a trajectory from a saved csv file."""
+        import pandas as pd
+
         with _check_file(filepath).open("r") as fin:
             df = pd.read_csv(fin)
 

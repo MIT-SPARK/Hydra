@@ -12,13 +12,10 @@ requires-python = ">=3.8"
 dependencies = [
     "click",
     "imageio",
-    "matplotlib",
     "numpy",
-    "pandas",
     "pyyaml",
     "rich",
     "scipy",
-    "seaborn",
 ]
 authors = [
   {name = "Nathan Hughes", email="na26933@mit.edu"},
@@ -27,6 +24,10 @@ classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python :: 3",
 ]
+
+[project.optional-dependencies]
+plot = ["matplotlib", "seaborn", "pandas"]
+trajectory = ["pandas"]
 
 [project.urls]
 Repository = "https://github.com/MIT-SPARK/Hydra"

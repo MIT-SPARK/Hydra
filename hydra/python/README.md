@@ -25,6 +25,9 @@ pip install /path/to/colcon_ws/src/hydra/hydra
 
 Without a Hydra build (CMake cannot find `hydra`), `pip install` installs only the pure-python parts and `import hydra_python` warns that the bindings are not built.
 
+Timing plots require `hydra_python[plot]`; CSV trajectory helpers require
+`hydra_python[trajectory]`. Core imports and command help work without these extras.
+
 ### Run configuration and output
 
 Python uses the same `config_utilities` file merging, inline overrides, and
