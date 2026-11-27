@@ -86,6 +86,11 @@ Configure `frontend.keyframe_selector` with
 `<log_path>/frontend/keyframes` during processing. A later save override does not
 relocate those streamed archives.
 
+Set `log_to_file: true` to retain `hydra.log` in the allocated run directory.
+`log_max_bytes` bounds each log file and `log_max_files` controls the number of
+rotated backups. A zero byte limit preserves unlimited logging. These settings
+belong to the run context and follow it when a context is reused.
+
 ### Image store
 
 `hydra_python.image_store` indexes the image logs Hydra and Khronos write (keyframe archives, track logs) into an image store and reads it back; it does not need the compiled bindings.

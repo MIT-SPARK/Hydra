@@ -59,6 +59,10 @@ class RunContext {
     bool log_to_file = false;
     //! Directory allocation and overwrite settings
     DataDirectory::Config output;
+    //! Maximum bytes per log file; zero keeps the existing unlimited sink
+    size_t log_max_bytes = 0;
+    //! Number of rotated log files, excluding the current file
+    size_t log_max_files = 3;
     //! Layer names for the scene graph
     SharedDsgInfo::Config graph;
     //! Graph layers whose labels use the run labelspace
