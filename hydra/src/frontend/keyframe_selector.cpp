@@ -40,6 +40,8 @@
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/printing.h>
 
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <set>
 
 #include "hydra/active_window/volumetric_window.h"
@@ -203,6 +205,7 @@ void declare_config(KeyframeSelector::Config& config) {
   field(config.log_keyframes, "log_keyframes");
   field(config.save_fields, "save_fields");
   field(config.max_queue_size, "max_queue_size");
+  field(config.block_on_full_queue, "block_on_full_queue");
   field(config.save_options, "save_options");
   for (const auto& name : config.save_fields) {
     checkCondition(kSaveFields.count(name), "unknown save field '" + name + "'");
@@ -274,9 +277,20 @@ void KeyframeSelector::queueForSaving(const InputData::ConstPtr& data) {
     return;
   }
 
+  ++selected_count_;
   auto to_save = selectFields(*data, config.save_fields);
   {
-    std::lock_guard<std::mutex> lock(save_mutex_);
+    std::unique_lock<std::mutex> lock(save_mutex_);
+    if (config.block_on_full_queue) {
+      save_cv_.wait(lock, [this] {
+        return save_error_ || !config.max_queue_size ||
+               save_queue_.size() < config.max_queue_size;
+      });
+      if (save_error_) {
+        return;
+      }
+    }
+
     if (config.max_queue_size && save_queue_.size() >= config.max_queue_size) {
       MLOG_NAMED(WARN,
                  "Keyframe save queue full ({}), dropping keyframe @ {} [ns]",
@@ -328,12 +342,17 @@ void KeyframeSelector::saveSpin() {
       saving_ = true;
     }
 
+    save_cv_.notify_all();
+
     // InputData::save writes to a temporary file and renames it into place
     const auto filepath = log_path_ / archiveName(*data);
     try {
       data->save(filepath, config.save_options);
+      ++saved_count_;
     } catch (const std::exception& e) {
       MLOG_NAMED(ERROR, "Failed to save keyframe: {}", e.what());
+      std::lock_guard<std::mutex> lock(save_mutex_);
+      save_error_ = std::current_exception();
     }
 
     {
@@ -352,9 +371,22 @@ void KeyframeSelector::flush() {
 
   std::unique_lock<std::mutex> lock(save_mutex_);
   save_cv_.wait(lock, [this] { return save_queue_.empty() && !saving_; });
+  if (config.block_on_full_queue && save_error_) {
+    std::rethrow_exception(save_error_);
+  }
 }
 
-void KeyframeSelector::save(const DataDirectory&) { flush(); }
+void KeyframeSelector::save(const DataDirectory& output) {
+  flush();
+  if (!save_thread_) {
+    return;
+  }
+
+  const nlohmann::json status{{"selected", selected_count_.load()},
+                              {"written", saved_count_.load()}};
+  std::ofstream stream(output.path("frontend") / "keyframe_status.json");
+  stream << status << '\n';
+}
 
 void KeyframeSelector::call(const ActiveWindowOutput& input,
                             SharedDsgInfo&,

@@ -24,6 +24,7 @@ def make_pipeline(
     labelspace=None,
     log_to_file=False,
     output=None,
+    reliable_keyframes=False,
     log_max_bytes=0,
     log_max_files=3,
 ):
@@ -62,6 +63,7 @@ def make_pipeline(
                         "keyframe_selector": {
                             "type": "KeyframeSelector",
                             "log_keyframes": log_keyframes,
+                            "block_on_full_queue": reliable_keyframes,
                         },
                     },
                     "backend": {
@@ -84,11 +86,11 @@ def make_pipeline(
     return hydra.HydraPipeline(sensor, context, show_config=False), context
 
 
-def step(pipeline, label, stamp=1_000_000_000):
+def step(pipeline, label, stamp=1_000_000_000, translation=None):
     return pipeline.step(
         stamp,
         np.array([1.0, 0.0, 0.0, 0.0]),
-        np.zeros(3),
+        np.zeros(3) if translation is None else translation,
         np.full((48, 48, 3), 127, dtype=np.uint8),
         np.full((48, 48), 2.0, dtype=np.float32),
         np.full((48, 48), label, dtype=np.int32),
@@ -175,6 +177,8 @@ def test_save_override(tmp_path):
     assert not (override / "hydra.log").exists()
     assert (base / "frontend/keyframes/1000000000.zip").is_file()
     assert not (override / "frontend/keyframes").exists()
+    status = json.loads((override / "frontend/keyframe_status.json").read_text())
+    assert status == {"selected": 1, "written": 1}
     override_mesh = saved_mesh(override)
     pipeline.save()
     assert saved_mesh(base).num_vertices() == override_mesh.num_vertices()
@@ -326,3 +330,30 @@ def test_run_file_logging_respects_disabled_directory_allocation(tmp_path):
         make_pipeline(path, 0, 1, "wall", log_to_file=True, output={"allocate": False})
 
     assert not path.exists()
+
+
+def test_reliable_keyframe_writer_reports_disk_failure(tmp_path):
+    """An offline run must fail rather than publish silently missing keyframes."""
+    pipeline, _ = make_pipeline(
+        tmp_path,
+        0,
+        1,
+        "wall",
+        log_keyframes=True,
+        reliable_keyframes=True,
+        log_to_file=True,
+    )
+    pipeline.save()
+    status = json.loads((tmp_path / "frontend/keyframe_status.json").read_text())
+    assert status == {"selected": 0, "written": 0}
+    keyframes = tmp_path / "frontend/keyframes"
+    keyframes.rmdir()
+    keyframes.write_text("prevent archive creation")
+    assert step(pipeline, 1)
+    with pytest.raises(RuntimeError):
+        pipeline.save()
+
+    assert step(pipeline, 1, stamp=2_000_000_000, translation=np.array([2.0, 0, 0]))
+    pipeline.stop()
+    with pytest.raises(RuntimeError):
+        pipeline.save()
