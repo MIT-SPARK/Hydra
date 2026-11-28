@@ -174,13 +174,15 @@ void BackendModule::save(const DataDirectory* output) {
   }
 
   std::lock_guard<std::mutex> lock(mutex_);
-  dsg_updater_->save(logs, "backend");
+  dsg_updater_->save(logs, "backend", context->config.artifacts);
 
   const auto backend_path = logs.path("backend");
   const auto filename = logs.path("backend") / "pgmo_status.csv";
   writeBackendStatus(status_log_, filename);
 
-  deformation_graph_->save(backend_path / "deformation_graph.json");
+  if (context->config.artifacts.deformation_graph) {
+    deformation_graph_->save(backend_path / "deformation_graph.json");
+  }
 
   const std::string output_csv = backend_path / "loop_closures.csv";
   std::ofstream output_file;

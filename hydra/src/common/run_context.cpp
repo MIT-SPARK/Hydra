@@ -43,6 +43,19 @@
 
 namespace hydra {
 
+void declare_config(ArtifactConfig& config) {
+  using namespace config;
+  name("ArtifactConfig");
+  field(config.frontend_graph, "frontend_graph");
+  field(config.frontend_mesh, "frontend_mesh");
+  field(config.graph_with_mesh, "graph_with_mesh");
+  field(config.binary_graph, "binary_graph");
+  field(config.separate_mesh, "separate_mesh");
+  field(config.binary_mesh, "binary_mesh");
+  field(config.deformation_graph, "deformation_graph");
+  field(config.raw_timing, "raw_timing");
+}
+
 void declare_config(RunContext::Config& config) {
   using namespace config;
   name("RunContext::Config");
@@ -51,6 +64,7 @@ void declare_config(RunContext::Config& config) {
   field<Path>(config.log_path, "log_path");
   field(config.log_to_file, "log_to_file");
   field(config.output, "output");
+  field(config.artifacts, "artifacts");
   field(config.log_max_bytes, "log_max_bytes");
   field(config.log_max_files, "log_max_files");
   field(config.labelspace, "labelspace");

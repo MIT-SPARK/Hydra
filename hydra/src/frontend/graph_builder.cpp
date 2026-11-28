@@ -206,12 +206,19 @@ void GraphBuilder::save(const DataDirectory* output) {
   const auto output_path = logs.path("frontend");
   {  // the graph and the bindings are only consistent under the frontend lock
     std::lock_guard<std::mutex> lock(mutex_);
-    dsg_->graph->save(output_path / "dsg.json", false);
-    dsg_->graph->save(output_path / "dsg_with_mesh.json");
+    const auto& artifacts = context->config.artifacts;
+    if (artifacts.frontend_graph) {
+      dsg_->graph->save(output_path / "dsg.json", false);
+    }
+
+    if (artifacts.frontend_graph && artifacts.graph_with_mesh) {
+      dsg_->graph->save(output_path / "dsg_with_mesh.json");
+    }
 
     const auto mesh = dsg_->graph->mesh();
-    if (mesh && !mesh->empty()) {
-      kimera_pgmo::WriteMesh(output_path / "mesh.ply", *mesh);
+    if (artifacts.frontend_mesh && artifacts.separate_mesh && mesh && !mesh->empty()) {
+      kimera_pgmo::WriteMesh(
+          output_path / "mesh.ply", *mesh, *mesh, artifacts.binary_mesh);
     }
 
     try {

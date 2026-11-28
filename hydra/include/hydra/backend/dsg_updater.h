@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "hydra/backend/merge_tracker.h"
+#include "hydra/common/artifact_config.h"
 #include "hydra/common/output_sink.h"
 #include "hydra/common/shared_dsg_info.h"
 #include "hydra/utils/data_directory.h"
@@ -88,7 +89,9 @@ class DsgUpdater {
 
   DsgUpdater& operator=(const DsgUpdater& other) = delete;
 
-  void save(const DataDirectory& output, const std::string& label) const;
+  void save(const DataDirectory& output,
+            const std::string& label,
+            const ArtifactConfig& artifacts = {}) const;
 
   void reset(uint64_t timestamp_ns);
 

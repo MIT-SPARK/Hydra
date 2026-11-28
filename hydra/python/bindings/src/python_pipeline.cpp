@@ -46,6 +46,7 @@
 #include <hydra/frontend/graph_builder.h>
 #include <hydra/input/camera.h>
 #include <hydra/loop_closure/loop_closure_module.h>
+#include <kimera_pgmo/utils/mesh_io.h>
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 #include <pybind11/stl/filesystem.h>
@@ -207,6 +208,11 @@ using namespace pybind11::literals;
 namespace py = pybind11;
 
 void addBindings(pybind11::module_& m) {
+  m.def("load_mesh_ply", [](const std::string& path) {
+    auto mesh = std::make_shared<spark_dsg::Mesh>();
+    kimera_pgmo::ReadMesh(path, *mesh, *mesh);
+    return mesh;
+  });
   namespace fs = std::filesystem;
   py::class_<PythonPipeline>(m, "HydraPipeline")
       .def(py::init([](const Sensor::Ptr& sensor,
