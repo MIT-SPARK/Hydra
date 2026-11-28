@@ -86,6 +86,13 @@ def test_depth_to_mm():
 
     out = depth_to_mm(np.array([[np.nan, np.inf, -1.0, 1.2344, 70.0]], np.float32))
     assert out.tolist() == [[0, 0, 0, 1234, 65535]]
+    boundary = np.array([65.534, 65.535, 65.536, 70.0], dtype=np.float32)
+    assert depth_to_mm(boundary, invalidate_overflow=True).tolist() == [
+        65534,
+        65535,
+        0,
+        0,
+    ]
 
 
 # --- index -------------------------------------------------------------------------
