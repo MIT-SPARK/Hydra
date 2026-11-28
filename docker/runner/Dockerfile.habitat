@@ -1,0 +1,40 @@
+# Builders and runtimes must share Ubuntu 24.04 / Python 3.12.
+ARG RUNNER_IMAGE
+ARG BUILD_IMAGE=${RUNNER_IMAGE}
+FROM ${BUILD_IMAGE} AS build
+ARG HABITAT_REVISION=acbe6f4922e68145e401e55c30f9dfea460a3f24
+ARG BUILD_JOBS=4
+ENV PATH=/opt/hydra/venv/bin:$PATH GIT_LFS_SKIP_SMUDGE=1
+RUN apt-get update && apt-get install --no-install-recommends -y \
+    build-essential cmake git ninja-build python3-dev \
+    libegl1-mesa-dev libgl1-mesa-dev libjpeg-dev libglm-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN python -m pip install --no-cache-dir setuptools==75.8.0 wheel==0.45.1
+WORKDIR /src
+RUN git init && git remote add origin https://github.com/facebookresearch/habitat-sim.git \
+    && git fetch --depth 1 origin "$HABITAT_REVISION" && git checkout FETCH_HEAD \
+    && git submodule update --init --recursive --depth 1
+RUN python setup.py --headless --no-bullet --skip-install-magnum --no-update-submodules \
+    build_ext --build-temp /build --parallel "$BUILD_JOBS" bdist_wheel --dist-dir /wheels \
+    && python -m pip wheel --no-deps --no-build-isolation \
+       /build/deps/magnum-bindings/src/python --wheel-dir /wheels
+RUN python -m pip wheel --wheel-dir /wheels /wheels/*.whl \
+    && git rev-parse HEAD > /wheels/habitat-revision.txt \
+    && git submodule status --recursive > /wheels/habitat-submodules.txt
+RUN for file in /wheels/habitat*.whl /wheels/magnum*.whl; do \
+      python -m wheel unpack "$file" --dest /unpacked; done \
+    && find /unpacked -name '*.so' -exec strip --strip-debug {} + \
+    && for package in /unpacked/*; do python -m wheel pack "$package" --dest-dir /wheels; done
+
+FROM ${RUNNER_IMAGE}
+RUN apt-get update && apt-get install --no-install-recommends -y libegl1 libgl1 libopengl0 \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=bind,from=build,source=/wheels,target=/tmp/wheels \
+    /opt/hydra/venv/bin/python -m pip install --no-cache-dir --no-index \
+    --find-links /tmp/wheels habitat-sim magnum \
+    && cp /tmp/wheels/habitat-*.txt /opt/hydra/ \
+    && /opt/hydra/venv/bin/python -m pip freeze > /opt/hydra/habitat-python.lock \
+    && /opt/hydra/venv/bin/python -m pip check \
+    && /opt/hydra/venv/bin/python -c 'import habitat_sim'
+# Apptainer --nv provides the driver libraries but may omit GLVND's vendor metadata.
+COPY nvidia-egl.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json

@@ -1,0 +1,6 @@
+torch==2.7.1
+torchvision==0.22.1
+ultralytics==8.4.143
+transformers==4.51.3
+numpy==1.26.4
+clip==1.0

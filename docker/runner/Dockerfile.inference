@@ -1,0 +1,26 @@
+# Baseline YOLOE segmentation and SigLIP2 feature dependencies; weights stay external.
+ARG RUNNER_IMAGE
+ARG BUILD_IMAGE=${RUNNER_IMAGE}
+FROM ${BUILD_IMAGE} AS build
+RUN /opt/hydra/venv/bin/python -m pip wheel --wheel-dir /wheels \
+    --index-url https://download.pytorch.org/whl/cu128 \
+    torch==2.7.1 torchvision==0.22.1
+RUN /opt/hydra/venv/bin/python -m pip wheel --no-deps --wheel-dir /wheels \
+    https://github.com/ultralytics/CLIP/archive/7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40.zip
+COPY requirements-inference.txt /tmp/requirements.txt
+RUN /opt/hydra/venv/bin/python -m pip wheel --wheel-dir /wheels \
+    --find-links /wheels -r /tmp/requirements.txt
+
+FROM ${RUNNER_IMAGE}
+RUN apt-get update && apt-get install --no-install-recommends -y libgl1 libglib2.0-0t64 \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-inference.txt /tmp/requirements.txt
+RUN --mount=type=bind,from=build,source=/wheels,target=/tmp/wheels \
+    /opt/hydra/venv/bin/python -m pip install --no-cache-dir --no-index \
+    --find-links /tmp/wheels -r /tmp/requirements.txt \
+    && /opt/hydra/venv/bin/python -m pip freeze > /opt/hydra/inference-python.lock \
+    && rm /tmp/requirements.txt \
+    && /opt/hydra/venv/bin/python -m pip check \
+    && /opt/hydra/venv/bin/python -c 'from ultralytics import YOLOE; from transformers import AutoModel, AutoProcessor'
+COPY nvidia-egl.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+ENV HF_HUB_OFFLINE=1 YOLO_AUTOINSTALL=false YOLO_CONFIG_DIR=/tmp/ultralytics
