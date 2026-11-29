@@ -106,6 +106,7 @@ void declare_config(BackendModule::Config& config) {
   field(config.optimize_on_lc, "optimize_on_lc");
   field(config.optimize_every_update, "optimize_every_update");
   field(config.finalize_on_shutdown, "finalize_on_shutdown");
+  field(config.save_deformation_graph, "save_deformation_graph");
   field(config.external_loop_closures, "external_loop_closures");
   field(config.optimization_hooks, "optimization_hooks");
   field(config.sinks, "sinks");
@@ -180,7 +181,9 @@ void BackendModule::save(const DataDirectory* output) {
   const auto filename = logs.path("backend") / "pgmo_status.csv";
   writeBackendStatus(status_log_, filename);
 
-  deformation_graph_->save(backend_path / "deformation_graph.json");
+  if (config.save_deformation_graph) {
+    deformation_graph_->save(backend_path / "deformation_graph.json");
+  }
 
   const std::string output_csv = backend_path / "loop_closures.csv";
   std::ofstream output_file;

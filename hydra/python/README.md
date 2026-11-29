@@ -70,6 +70,8 @@ Construct a new context and pipeline for a dataset with different settings or a 
 Constructing a pipeline restores the defaults captured by its context.
 Robot IDs and coordinate frames live in `RobotConfig`, and labelspaces and output paths belong to each `RunContext`.
 
+Configure each module's `save_graph_mode` and `save_mesh_mode` to control its graph and mesh exports; see [artifact settings](../config/ARTIFACTS.md).
+
 Calling `save()` on the pipeline uses the default output directory.
 `save(output)` overrides the destination for saved scene graphs (but will not move any runtime artifacts to the overriden directory).
 Configure `frontend.keyframe_selector` with `{type: KeyframeSelector, log_keyframes: true}` to write accepted keyframes to `<log_path>/frontend/keyframes` during processing.

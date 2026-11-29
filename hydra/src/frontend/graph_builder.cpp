@@ -36,8 +36,8 @@
 
 #include <config_utilities/config.h>
 #include <config_utilities/printing.h>
+#include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
-#include <kimera_pgmo/utils/mesh_io.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/printing.h>
 
@@ -101,6 +101,11 @@ void declare_config(GraphBuilder::Config& config) {
   field(config.frontier_places, "frontier_places");
 
   field(config.sinks, "sinks");
+  enum_field(
+      config.save_graph_mode,
+      "save_graph_mode",
+      {"NONE", "JSON", "BINARY", "JSON_WITH_MESH", "BINARY_WITH_MESH", "JSON_BOTH"});
+  enum_field(config.save_mesh_mode, "save_mesh_mode", {"NONE", "ASCII", "BINARY"});
 }
 
 GraphBuilder::Config::Config()
@@ -206,13 +211,8 @@ void GraphBuilder::save(const DataDirectory* output) {
   const auto output_path = logs.path("frontend");
   {  // the graph and the bindings are only consistent under the frontend lock
     std::lock_guard<std::mutex> lock(mutex_);
-    dsg_->graph->save(output_path / "dsg.json", false);
-    dsg_->graph->save(output_path / "dsg_with_mesh.json");
-
-    const auto mesh = dsg_->graph->mesh();
-    if (mesh && !mesh->empty()) {
-      kimera_pgmo::WriteMesh(output_path / "mesh.ply", *mesh);
-    }
+    saveSceneGraph(
+        *dsg_->graph, output_path, config.save_graph_mode, config.save_mesh_mode);
 
     try {
       graph_updater_.saveBindings(output_path / "track_bindings.json");

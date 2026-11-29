@@ -52,6 +52,7 @@
 #include "hydra/frontend/mesh_compressor.h"
 #include "hydra/frontend/mesh_segmenter.h"
 #include "hydra/frontend/surface_place_extractor.h"
+#include "hydra/utils/scene_graph_io.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace kimera_pgmo {
@@ -95,6 +96,11 @@ class GraphBuilder : public Module {
     config::VirtualConfig<GraphBuilderFunctor> freespace_places;
     config::VirtualConfig<GraphBuilderFunctor> traversability_places;
     config::VirtualConfig<GraphBuilderFunctor> frontier_places;
+
+    //! Scene graph export format
+    GraphSaveMode save_graph_mode = GraphSaveMode::JSON_BOTH;
+    //! Separate PLY mesh export format
+    MeshSaveMode save_mesh_mode = MeshSaveMode::ASCII;
 
     //! Output sinks and visualization
     std::vector<Sink::Factory> sinks;

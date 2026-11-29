@@ -87,6 +87,7 @@ void declare_config(HydraPipeline::Config& config) {
   field(config.backend, "backend");
   config.lcd.setOptional();
   field(config.lcd, "lcd");
+  field(config.save_raw_timing, "save_raw_timing");
 }
 
 HydraPipeline::Config::Config()
@@ -193,7 +194,10 @@ void HydraPipeline::save(const DataDirectory* output) const {
   // save timing information to avoid destructor weirdness with singletons
   MLOG(0, "Saving timing information to {}", log_dir);
   const auto& timer = ElapsedTimeRecorder::instance();
-  timer.logTimers(logs.path("timing"));
+  if (config.save_raw_timing) {
+    timer.logTimers(logs.path("timing"));
+  }
+
   timer.logStats(log_dir / "timing_stats.csv");
   MLOG(0, "Saved timing information");
   logging::logger()->flush();
