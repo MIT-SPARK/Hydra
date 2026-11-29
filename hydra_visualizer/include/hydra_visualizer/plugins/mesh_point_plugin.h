@@ -34,9 +34,14 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 
-#include <config_utilities/dynamic_config.h>
+#include <memory>
 
 #include "hydra_visualizer/plugins/layer_plugin.h"
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace hydra {
 
@@ -59,6 +64,9 @@ class MeshPointPlugin : public LayerPlugin {
   };
 
   MeshPointPlugin(const Config& config, const std::string& ns);
+  ~MeshPointPlugin() override;
+  MeshPointPlugin(MeshPointPlugin&&);
+  MeshPointPlugin& operator=(MeshPointPlugin&&);
 
   void draw(const std_msgs::msg::Header& header,
             const visualizer::DrawingContext& context,
@@ -71,7 +79,7 @@ class MeshPointPlugin : public LayerPlugin {
 
  private:
   std::string ns_;
-  config::DynamicConfig<Config> config_;
+  std::unique_ptr<config::DynamicConfig<Config>> config_;
 };
 
 void declare_config(MeshPointPlugin::Config& config);

@@ -35,6 +35,7 @@
 #include "hydra/backend/updates/update_surface_places_functor.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>

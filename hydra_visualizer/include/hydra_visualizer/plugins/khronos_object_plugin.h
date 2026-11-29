@@ -73,7 +73,6 @@
 
 #pragma once
 
-#include <config_utilities/dynamic_config.h>
 #include <ianvs/node_handle.h>
 #include <spark_dsg/color.h>
 #include <spark_dsg/node_attributes.h>
@@ -90,6 +89,11 @@
 
 #include "hydra_visualizer/plugins/visualizer_plugin.h"
 #include "hydra_visualizer/utils/marker_tracker.h"
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace hydra {
 
@@ -128,6 +132,7 @@ class KhronosObjectPlugin : public VisualizerPlugin {
   KhronosObjectPlugin(const Config& config,
                       ianvs::NodeHandle nh,
                       const std::string& name);
+  ~KhronosObjectPlugin() override;
 
   // Implement visualization interfaces.
   void draw(const std_msgs::msg::Header& header,
@@ -165,7 +170,7 @@ class KhronosObjectPlugin : public VisualizerPlugin {
   void resetObject(const std_msgs::msg::Header& header, const uint64_t id);
 
  private:
-  const config::DynamicConfig<Config> config_;
+  const std::unique_ptr<const config::DynamicConfig<Config>> config_;
   // ROS.
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr dynamic_pub_;
   rclcpp::Publisher<kimera_pgmo_msgs::msg::Mesh>::SharedPtr static_pub_;

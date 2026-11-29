@@ -33,15 +33,21 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/dynamic_config.h>
 #include <config_utilities/virtual_config.h>
 #include <spark_dsg/color.h>
 #include <spark_dsg/scene_graph.h>
+
+#include <memory>
 
 #include "hydra_visualizer/adapters/edge_color.h"
 #include "hydra_visualizer/adapters/node_color.h"
 #include "hydra_visualizer/adapters/text.h"
 #include "hydra_visualizer/filters/node_filters.h"
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace hydra::visualizer {
 
@@ -156,6 +162,9 @@ struct DrawingContext {
 class LayerInfo {
  public:
   LayerInfo(const std::string& ns, const LayerConfig& config);
+  ~LayerInfo();
+  LayerInfo(LayerInfo&&);
+  LayerInfo& operator=(LayerInfo&&);
 
   bool hasChange() const;
 
@@ -172,7 +181,7 @@ class LayerInfo {
   void onConfigChange();
 
   bool has_change_ = false;
-  config::DynamicConfig<LayerConfig> config_;
+  std::unique_ptr<config::DynamicConfig<LayerConfig>> config_;
   std::unique_ptr<NodeFilter> node_filter_;
   std::unique_ptr<NodeTextAdapter> text_adapter_;
   std::unique_ptr<NodeColorAdapter> node_color_adapter_;

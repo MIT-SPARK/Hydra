@@ -35,11 +35,21 @@
 #include "hydra/reconstruction/tsdf_interpolators.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 
 #include "hydra/utils/logging.h"
 
 namespace hydra {
+
+namespace {
+
+const auto downsample_tsdf_interpolator_registration =
+    config::RegistrationWithConfig<TsdfInterpolator,
+                                   DownsampleTsdfInterpolator,
+                                   DownsampleTsdfInterpolator::Config>("downsample");
+
+}  // namespace
 
 Eigen::Matrix<int, 3, 8> getCubeOffsets() {
   Eigen::Matrix<int, 3, 8> offsets;

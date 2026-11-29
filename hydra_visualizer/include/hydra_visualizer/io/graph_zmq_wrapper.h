@@ -33,7 +33,6 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/factory.h>
 #include <ianvs/node_handle.h>
 #include <spark_dsg/zmq_interface.h>
 

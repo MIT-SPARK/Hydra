@@ -1,5 +1,4 @@
 #pragma once
-#include <config_utilities/factory.h>
 #include <config_utilities/virtual_config.h>
 #include <hydra/backend/dsg_updater.h>
 #include <hydra/common/message_queue.h>
@@ -68,12 +67,6 @@ class UnitInterface {
 
   // Shutdown
   std::atomic<bool> should_shutdown_{false};
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<UnitInterface,
-                                     UnitInterface,
-                                     UnitInterface::Config>("UnitInterface");
 };
 
 void declare_config(UnitInterface::Config& config);

@@ -33,7 +33,8 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/factory.h>
+
+#include <config_utilities/virtual_config.h>
 
 #include "hydra/backend/association_strategies.h"
 #include "hydra/backend/update_functions.h"

@@ -74,6 +74,7 @@
 #include "hydra_visualizer/plugins/khronos_object_plugin.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/factory.h>
 #include <config_utilities/parsing/yaml.h>
 #include <config_utilities/types/enum.h>
@@ -122,16 +123,19 @@ KhronosObjectPlugin::KhronosObjectPlugin(const Config& config,
                                          ianvs::NodeHandle nh,
                                          const std::string& name)
     : VisualizerPlugin(name),
-      config_("khronos_object_plugin", config::checkValid(config)),
+      config_(std::make_unique<config::DynamicConfig<Config>>(
+          "khronos_object_plugin", config::checkValid(config))),
       dynamic_pub_(
           nh.create_publisher<MarkerArray>("dynamic_objects", config.queue_size)),
       static_pub_(nh.create_publisher<kimera_pgmo_msgs::msg::Mesh>("static_objects",
                                                                    config.queue_size)),
       tf_broadcaster_(nh.node()) {}
 
+KhronosObjectPlugin::~KhronosObjectPlugin() = default;
+
 void KhronosObjectPlugin::draw(const std_msgs::msg::Header& header,
                                const SceneGraph& graph) {
-  const auto config = config_.get();
+  const auto config = config_->get();
   if (!graph.hasLayer(config.layer)) {
     return;
   }
@@ -314,7 +318,7 @@ Color KhronosObjectPlugin::getDynamicColor(const Config& config,
 }
 
 YAML::Node KhronosObjectPlugin::dumpConfig() const {
-  auto root = config::toYaml(config_.get());
+  auto root = config::toYaml(config_->get());
   root["type"] = "KhronosObjectPlugin";
   return root;
 }

@@ -35,6 +35,7 @@
 #include "hydra/backend/updates/update_places_functor.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <gtsam/geometry/Pose3.h>
 #include <kimera_pgmo/deformation_graph.h>
@@ -45,6 +46,15 @@
 #include "hydra/utils/timing_utilities.h"
 
 namespace hydra {
+
+namespace {
+
+const auto update_places_functor_registration =
+    config::RegistrationWithConfig<UpdateFunctor,
+                                   UpdatePlacesFunctor,
+                                   UpdatePlacesFunctor::Config>("UpdatePlacesFunctor");
+
+}  // namespace
 
 using namespace spark_dsg;
 using timing::ScopedTimer;

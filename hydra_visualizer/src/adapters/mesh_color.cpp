@@ -1,6 +1,7 @@
 #include "hydra_visualizer/adapters/mesh_color.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/types/eigen_matrix.h>
 #include <config_utilities/validation.h>
 
@@ -9,12 +10,37 @@
 namespace hydra {
 namespace {
 
+const auto uniform_mesh_coloring_registration =
+    config::RegistrationWithConfig<MeshColoring,
+                                   UniformMeshColoring,
+                                   UniformMeshColoring::Config>("UniformMeshColoring");
+const auto semantic_mesh_coloring_registration =
+    config::RegistrationWithConfig<MeshColoring,
+                                   SemanticMeshColoring,
+                                   SemanticMeshColoring::Config>(
+        "SemanticMeshColoring");
+const auto first_seen_mesh_coloring_registration =
+    config::RegistrationWithConfig<MeshColoring,
+                                   FirstSeenMeshColoring,
+                                   FirstSeenMeshColoring::Config>(
+        "FirstSeenMeshColoring");
+const auto last_seen_mesh_coloring_registration =
+    config::RegistrationWithConfig<MeshColoring,
+                                   LastSeenMeshColoring,
+                                   LastSeenMeshColoring::Config>(
+        "LastSeenMeshColoring");
+const auto seen_duration_mesh_coloring_registration =
+    config::RegistrationWithConfig<MeshColoring,
+                                   SeenDurationMeshColoring,
+                                   SeenDurationMeshColoring::Config>(
+        "SeenDurationMeshColoring");
+
 static const auto splt_reg =
     config::RegistrationWithConfig<MeshColoring,
                                    SplitMeshColoring,
                                    SplitMeshColoring::Config>("SplitMeshColoring");
 
-}
+}  // namespace
 
 using spark_dsg::Color;
 using spark_dsg::Mesh;
