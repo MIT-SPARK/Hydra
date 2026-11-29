@@ -36,8 +36,8 @@
 
 #include <config_utilities/config.h>
 #include <config_utilities/printing.h>
+#include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
-#include <kimera_pgmo/utils/mesh_io.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
@@ -91,6 +91,11 @@ void declare_config(DsgUpdater::Config& config) {
   field(config.reset_dsg_on_loop_closure, "reset_dsg_on_loop_closure");
   field(config.update_functors, "update_functors");
   field(config.exhaustive_functors, "exhaustive_functors");
+  enum_field(
+      config.save_graph_mode,
+      "save_graph_mode",
+      {"NONE", "JSON", "BINARY", "JSON_WITH_MESH", "BINARY_WITH_MESH", "JSON_BOTH"});
+  enum_field(config.save_mesh_mode, "save_mesh_mode", {"NONE", "ASCII", "BINARY"});
 }
 
 DsgUpdater::DsgUpdater(const Config& config,
@@ -113,24 +118,13 @@ DsgUpdater::DsgUpdater(const Config& config,
   }
 }
 
-void DsgUpdater::save(const DataDirectory& output,
-                      const std::string& label,
-                      const ArtifactConfig& artifacts) const {
+void DsgUpdater::save(const DataDirectory& output, const std::string& label) const {
   std::lock_guard<std::mutex> graph_lock(target_dsg_->mutex);
-  const auto graph_path = output.path(label);
   target_dsg_->updateMergesMetadata();
-  const auto filename = artifacts.binary_graph ? "dsg.sparkdsg" : "dsg.json";
-  target_dsg_->graph->save(graph_path / filename, false);
-  if (artifacts.graph_with_mesh) {
-    target_dsg_->graph->save(graph_path / "dsg_with_mesh.json");
-  }
-
-  const auto mesh = target_dsg_->graph->mesh();
-  if (artifacts.separate_mesh && mesh && !mesh->empty()) {
-    // mesh implements vertex and face traits
-    kimera_pgmo::WriteMesh(
-        graph_path / "mesh.ply", *mesh, *mesh, artifacts.binary_mesh);
-  }
+  saveSceneGraph(*target_dsg_->graph,
+                 output.path(label),
+                 config.save_graph_mode,
+                 config.save_mesh_mode);
 }
 
 void DsgUpdater::reset(uint64_t timestamp_ns) {

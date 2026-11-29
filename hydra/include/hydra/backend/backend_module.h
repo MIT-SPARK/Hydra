@@ -98,6 +98,8 @@ class BackendModule : public kimera_pgmo::KimeraPgmoInterface, public Module {
     bool optimize_every_update = true;
     //! Run final update pass before save
     bool finalize_on_shutdown = true;
+    //! Save the deformation graph alongside the scene graph
+    bool save_deformation_graph = true;
     //! PGMO backend configuration
     kimera_pgmo::KimeraPgmoConfig pgmo;
     //! Configuration for associating loop closures to pose graph

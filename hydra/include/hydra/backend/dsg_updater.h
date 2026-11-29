@@ -45,10 +45,10 @@
 #include <vector>
 
 #include "hydra/backend/merge_tracker.h"
-#include "hydra/common/artifact_config.h"
 #include "hydra/common/output_sink.h"
 #include "hydra/common/shared_dsg_info.h"
 #include "hydra/utils/data_directory.h"
+#include "hydra/utils/scene_graph_io.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
@@ -75,6 +75,10 @@ class DsgUpdater {
     //! functor's merges are applied before the next functor runs, so a functor that
     //! reads a layer should be listed after any functor that merges that layer)
     config::OrderedMap<std::string, FunctorConfig> update_functors;
+    //! Scene graph export format
+    GraphSaveMode save_graph_mode = GraphSaveMode::JSON_BOTH;
+    //! Separate PLY mesh export format
+    MeshSaveMode save_mesh_mode = MeshSaveMode::ASCII;
     //! Names of functors to use exhaustive merging for
     std::vector<std::string> exhaustive_functors;
   } const config;
@@ -89,9 +93,7 @@ class DsgUpdater {
 
   DsgUpdater& operator=(const DsgUpdater& other) = delete;
 
-  void save(const DataDirectory& output,
-            const std::string& label,
-            const ArtifactConfig& artifacts = {}) const;
+  void save(const DataDirectory& output, const std::string& label) const;
 
   void reset(uint64_t timestamp_ns);
 

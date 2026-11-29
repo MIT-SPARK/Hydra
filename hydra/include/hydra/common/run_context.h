@@ -38,7 +38,6 @@
 #include <memory>
 #include <vector>
 
-#include "hydra/common/artifact_config.h"
 #include "hydra/common/labelspace.h"
 #include "hydra/common/robot_config.h"
 #include "hydra/common/run_settings.h"
@@ -60,8 +59,6 @@ class RunContext {
     bool log_to_file = false;
     //! Directory allocation and overwrite settings
     DataDirectory::Config output;
-    //! Controls final exports independently of streamed observations
-    ArtifactConfig artifacts;
     //! Maximum bytes per log file; zero keeps the existing unlimited sink
     size_t log_max_bytes = 0;
     //! Number of rotated log files, excluding the current file

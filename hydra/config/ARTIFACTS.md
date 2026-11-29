@@ -1,26 +1,31 @@
 # Saved artifacts
 
-Configure saved graphs, meshes, and diagnostics under `artifacts` in the run
-configuration. These settings apply to ROS and Python pipelines.
+The frontend and backend each configure `save_graph_mode` and `save_mesh_mode`:
 
-For a binary backend graph and a separate binary PLY mesh:
+| Graph mode | Saved files | Embedded mesh |
+| --- | --- | --- |
+| `NONE` | None | No |
+| `JSON` | `dsg.json` | No |
+| `BINARY` | `dsg.sparkdsg` | No |
+| `JSON_WITH_MESH` | `dsg_with_mesh.json` | Yes |
+| `BINARY_WITH_MESH` | `dsg_with_mesh.sparkdsg` | Yes |
+| `JSON_BOTH` (default) | Both JSON files above | In `dsg_with_mesh.json` |
+
+Mesh modes are `NONE`, `ASCII` (default), and `BINARY`. The latter two save a
+separate `mesh.ply` when the module's mesh is nonempty, independently of the graph
+mode. PLY preserves vertex ordering, colors, labels, and timestamps.
+
+For a binary backend graph with a separate binary PLY mesh:
 
 ```yaml
-artifacts: {frontend_graph: false, frontend_mesh: false, graph_with_mesh: false,
-            binary_graph: true, separate_mesh: true, binary_mesh: true,
-            deformation_graph: false, raw_timing: false}
+frontend: {save_graph_mode: NONE, save_mesh_mode: NONE}
+backend: {save_graph_mode: BINARY, save_mesh_mode: BINARY, save_deformation_graph: false}
+save_raw_timing: false
 ```
 
-`frontend_graph` controls the frontend JSON export, and `frontend_mesh` its PLY.
-`graph_with_mesh` controls additional JSON graphs with embedded geometry.
-`binary_graph` selects `backend/dsg.sparkdsg` instead of `backend/dsg.json`.
-`separate_mesh` controls separate PLY output; `binary_mesh` selects its encoding
-for both frontend and backend. PLY preserves vertex ordering, colors, labels,
-and timestamps.
-
-`deformation_graph` and `raw_timing` control large diagnostic exports. Timing
-summaries, backend status, and loop-closure summaries remain available. Streamed
-keyframe archives are controlled separately by the keyframe selector.
+`backend.save_deformation_graph` and the pipeline's `save_raw_timing` default to
+`true`. Timing summaries, backend status, and loop-closure summaries remain
+available. Streamed keyframe archives are configured by the keyframe selector.
 
 To reattach a separately saved mesh in Python:
 

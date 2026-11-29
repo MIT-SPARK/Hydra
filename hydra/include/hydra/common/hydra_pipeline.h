@@ -61,6 +61,8 @@ class HydraPipeline {
     config::VirtualConfig<GraphBuilder> frontend;
     //! Configuration for backend module
     config::VirtualConfig<BackendModule> backend;
+    //! Save individual timing samples in addition to timing summaries
+    bool save_raw_timing = true;
     //! Optional config for loop closure module
     config::VirtualConfig<LoopClosureModule> lcd;
   } const config;
