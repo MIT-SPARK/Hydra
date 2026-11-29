@@ -40,6 +40,8 @@
 #include <config_utilities/types/enum.h>
 #include <spark_dsg/node_attributes.h>
 
+#include <utility>
+
 namespace hydra::visualizer {
 
 using namespace spark_dsg;
@@ -146,15 +148,37 @@ LayerInfo::LayerInfo(const std::string& ns, const LayerConfig& config)
 
 LayerInfo::~LayerInfo() = default;
 
-LayerInfo::LayerInfo(LayerInfo&&) = default;
+LayerInfo::LayerInfo(LayerInfo&& other) { *this = std::move(other); }
 
-LayerInfo& LayerInfo::operator=(LayerInfo&&) = default;
+LayerInfo& LayerInfo::operator=(LayerInfo&& other) {
+  if (this == &other) {
+    return *this;
+  }
+
+  has_change_ = std::exchange(other.has_change_, false);
+  config_ = std::move(other.config_);
+  node_filter_ = std::move(other.node_filter_);
+  text_adapter_ = std::move(other.text_adapter_);
+  node_color_adapter_ = std::move(other.node_color_adapter_);
+  edge_color_adapter_ = std::move(other.edge_color_adapter_);
+  if (config_) {
+    config_->setCallback([this]() { onConfigChange(); });
+  }
+
+  return *this;
+}
 
 bool LayerInfo::hasChange() const { return has_change_; }
 
 void LayerInfo::clearChangeFlag() { has_change_ = false; }
 
-YAML::Node LayerInfo::dumpConfig() const { return config::toYaml(config_->get()); }
+YAML::Node LayerInfo::dumpConfig() const {
+  if (!config_) {
+    return {};
+  }
+
+  return config::toYaml(config_->get());
+}
 
 void LayerInfo::onConfigChange() {
   const auto config = config_->get();
@@ -172,6 +196,10 @@ DrawingContext::Ptr LayerInfo::context(const SceneGraph& graph,
                                        LayerKey layer,
                                        double offset_size,
                                        bool collapse) const {
+  if (!config_) {
+    return nullptr;
+  }
+
   const auto config = config_->get();
   if (!config.visualize) {
     return nullptr;

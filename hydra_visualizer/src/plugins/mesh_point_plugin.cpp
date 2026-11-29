@@ -4,6 +4,8 @@
 #include <config_utilities/dynamic_config.h>
 #include <config_utilities/parsing/yaml.h>
 
+#include <utility>
+
 #include "hydra_visualizer/color/colormap_utilities.h"
 
 namespace hydra {
@@ -87,9 +89,22 @@ MeshPointPlugin::MeshPointPlugin(const Config& config, const std::string& ns)
 
 MeshPointPlugin::~MeshPointPlugin() = default;
 
-MeshPointPlugin::MeshPointPlugin(MeshPointPlugin&&) = default;
+MeshPointPlugin::MeshPointPlugin(MeshPointPlugin&& other) { *this = std::move(other); }
 
-MeshPointPlugin& MeshPointPlugin::operator=(MeshPointPlugin&&) = default;
+MeshPointPlugin& MeshPointPlugin::operator=(MeshPointPlugin&& other) {
+  if (this == &other) {
+    return *this;
+  }
+
+  has_change_ = std::exchange(other.has_change_, false);
+  ns_ = std::move(other.ns_);
+  config_ = std::move(other.config_);
+  if (config_) {
+    config_->setCallback([this]() { has_change_ = true; });
+  }
+
+  return *this;
+}
 
 void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
                            const visualizer::DrawingContext& info,
@@ -97,7 +112,7 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
                            const spark_dsg::Mesh* mesh,
                            MarkerArray& msg,
                            MarkerTracker& tracker) {
-  if (!mesh) {
+  if (!mesh || !config_) {
     return;
   }
 
@@ -141,6 +156,10 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
 }
 
 YAML::Node MeshPointPlugin::dumpConfig() const {
+  if (!config_) {
+    return {};
+  }
+
   auto root = config::toYaml(config_->get());
   root["type"] = "MeshPointPlugin";
   return root;
