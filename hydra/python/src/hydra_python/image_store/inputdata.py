@@ -25,8 +25,6 @@ Legacy ``depth.exr`` archives are unsupported; depth must be stored as TIFF.
     label_features: [{label: <int>, feature: [...]}, ...]
 """
 
-from __future__ import annotations
-
 import dataclasses
 import pathlib
 import zipfile
@@ -162,7 +160,8 @@ def read_input_zip(
         if not isinstance(meta, dict) or int(meta.get("version", 0)) != 1:
             raise ValueError(f"{path}: unsupported InputData metadata version")
         images = meta.get("images") or {}
-        color = depth = None
+        color = None
+        depth = None
         if load_images:
             color = _read_image(zf, images, "color")
             depth = _read_image(zf, images, "depth")

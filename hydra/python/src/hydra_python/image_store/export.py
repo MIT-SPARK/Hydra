@@ -1,7 +1,5 @@
 """Folder export: one folder of images and metadata per scene graph node."""
 
-from __future__ import annotations
-
 import json
 import os
 import pathlib

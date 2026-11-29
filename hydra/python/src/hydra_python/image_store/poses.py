@@ -1,7 +1,5 @@
 """Pose sources for composing frame poses: spark_dsg graphs, DSG json files, callables."""
 
-from __future__ import annotations
-
 import json
 import pathlib
 from collections.abc import Callable, Mapping

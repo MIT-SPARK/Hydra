@@ -58,9 +58,11 @@ def run(
 
     hydra.set_log_level("info")
     hydra.init_config_context(args)
-    with BagReader(bag_path) as bag, ianvs.init_node_handle(
-        "hydra"
-    ), hydra.external_plugins("hydra_ros"):
+    with (
+        BagReader(bag_path) as bag,
+        ianvs.init_node_handle("hydra"),
+        hydra.external_plugins("hydra_ros"),
+    ):
         if trajectory_path is None:
             trajectory_path = bag_path / "poses.csv"
 

@@ -1,7 +1,5 @@
 """``hydra image-store`` command line (also ``python -m hydra_python.image_store``)."""
 
-from __future__ import annotations
-
 import json
 
 import click

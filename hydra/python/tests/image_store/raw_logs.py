@@ -3,8 +3,6 @@ C++ writers: InputData archives as ``input_data_io.cpp`` encodes them (OpenCV PN
 RGB Mat, float32 TIFF, metadata.yaml), track logs, track_bindings.json and a
 scene graph json in spark_dsg's format."""
 
-from __future__ import annotations
-
 import functools
 import json
 import pathlib

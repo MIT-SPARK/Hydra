@@ -1,7 +1,5 @@
 """Reader and small writer for the Hydra image store (schema_version 1)."""
 
-from __future__ import annotations
-
 import contextlib
 import dataclasses
 import enum

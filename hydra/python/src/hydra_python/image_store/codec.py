@@ -1,7 +1,5 @@
 """Store encodings (see schema.sql header)."""
 
-from __future__ import annotations
-
 import json
 from typing import Iterable, Sequence
 

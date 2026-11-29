@@ -1,6 +1,7 @@
 """Class that generates a set of poses for the simulator."""
 
 import bisect
+import csv
 import functools
 import pathlib
 from dataclasses import dataclass, field
@@ -8,11 +9,18 @@ from os import PathLike
 from typing import List, Optional
 
 import numpy as np
-import pandas as pd
-import spark_dsg as dsg
 from scipy.spatial.transform import Rotation, Slerp  # type: ignore
 
+try:
+    import spark_dsg as dsg
+except ImportError:
+    dsg = None
+
 DEFAULT_HEADER_ORDER = ["tx", "ty", "tz", "qx", "qy", "qz", "qw"]
+
+_CSV_DTYPE = [("timestamp_ns", np.int64)] + [
+    (name, np.float64) for name in DEFAULT_HEADER_ORDER
+]
 
 
 def _check_file(filepath: PathLike) -> pathlib.Path:
@@ -118,10 +126,10 @@ class Trajectory:
         Requires a set of N poses and N timestamps (in nanoseconds)
 
         Args:
-            times (np.ndarray): N x 1 array of np.uint64 timestamps in nanoseconds
-            trajectory_array: N x 7 with columns x, y, z, qw, qx, qy, qz
+            times (np.ndarray): N timestamps in nanoseconds, stored as np.int64
+            poses (List[Pose]): N poses
         """
-        self._times = np.squeeze(np.array(times).astype(np.int64))
+        self._times = np.asarray(times, dtype=np.int64).reshape(-1)
         self._poses = poses
 
         N_times = self._times.size
@@ -137,7 +145,7 @@ class Trajectory:
     @property
     def poses(self):
         """Get the flattened trajectory poses."""
-        return np.array([x.flatten() for x in self._poses])
+        return np.array([x.flatten() for x in self._poses]).reshape(-1, 7)
 
     def __iter__(self):
         """Get an iterator over a trajectory."""
@@ -210,20 +218,21 @@ class Trajectory:
 
         return total_length
 
-    def dataframe(self, colnames=None):
-        """Get flat dataframe of trajectory."""
-        pose_df = pd.DataFrame(
-            self.poses,
-            columns=colnames if colnames is not None else DEFAULT_HEADER_ORDER,
-        )
-        pose_df.insert(0, "timestamp_ns", self._times)
-        return pose_df
+    def to_csv(self, filename, colnames=None):
+        """Save integer nanosecond timestamps and poses as CSV."""
+        columns = DEFAULT_HEADER_ORDER if colnames is None else colnames
+        if len(columns) != 7:
+            raise ValueError("Expected seven pose column names")
 
-    def to_csv(self, filename, **kwargs):
-        """Save the trajectory to the csv."""
+        records = np.empty(len(self), dtype=_CSV_DTYPE)
+        records["timestamp_ns"] = self._times
+        for name, values in zip(DEFAULT_HEADER_ORDER, self.poses.T):
+            records[name] = values
+
         filepath = pathlib.Path(filename).expanduser().absolute()
-        with filepath.open("w") as fout:
-            self.dataframe(**kwargs).to_csv(fout, index=False)
+        with filepath.open("w", newline="") as fout:
+            csv.writer(fout).writerow(["timestamp_ns", *columns])
+            np.savetxt(fout, records, delimiter=",", fmt=["%d"] + ["%.18g"] * 7)
 
     @classmethod
     def from_flattened(cls, times: np.ndarray, poses: np.ndarray):
@@ -241,15 +250,19 @@ class Trajectory:
         pose_cols: Optional[List[str]] = None,
     ):
         """Construct a trajectory from a saved csv file."""
-        with _check_file(filepath).open("r") as fin:
-            df = pd.read_csv(fin)
+        columns = DEFAULT_HEADER_ORDER if pose_cols is None else pose_cols
+        if len(columns) != 7:
+            raise ValueError("Expected seven pose column names")
 
-        if pose_cols is None:
-            pose_cols = DEFAULT_HEADER_ORDER
+        with _check_file(filepath).open("r", newline="") as fin:
+            header = next(csv.reader(fin))
+            usecols = [header.index(name) for name in [time_col, *columns]]
+            records = np.loadtxt(
+                fin, delimiter=",", dtype=_CSV_DTYPE, usecols=usecols, ndmin=1
+            )
 
-        poses = df[pose_cols].to_numpy()
-        pose_list = [Pose.from_flattened(x) for x in poses]
-        return cls(np.array(df[time_col].to_numpy(), dtype=np.int64), pose_list)
+        poses = np.column_stack([records[name] for name in DEFAULT_HEADER_ORDER])
+        return cls.from_flattened(records["timestamp_ns"], poses)
 
     @classmethod
     def interp(cls, pose_start, pose_end, num_intermediate, start_time_s=0.0, dt=0.2):
@@ -324,6 +337,9 @@ class Trajectory:
         filepath = pathlib.Path(filepath).expanduser().absolute()
         if not filepath.exists():
             return None
+
+        if dsg is None:
+            raise ImportError("Loading scene graph trajectories requires spark_dsg")
 
         G = dsg.SceneGraph.load(filepath)
         agents = G.get_layer(dsg.DsgLayers.AGENTS, agent_prefix)

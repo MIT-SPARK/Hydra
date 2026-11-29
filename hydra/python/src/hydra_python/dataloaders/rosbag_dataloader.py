@@ -4,8 +4,13 @@ import logging
 import pathlib
 
 import numpy as np
-from ianvs import get_image
-from ianvs.bag_reader import BagReader  # type: ignore
+
+try:
+    from ianvs import get_image
+    from ianvs.bag_reader import BagReader
+except ImportError:
+    get_image = None
+    BagReader = None
 
 from hydra_python.trajectory import Pose, Trajectory
 
@@ -120,6 +125,11 @@ class RosbagDataLoader:
 
     def __iter__(self):
         """Return the iterator object."""
+        if get_image is None:
+            raise ImportError(
+                "Reading ROS images requires ianvs and its ROS dependencies"
+            )
+
         topics = [self._rgb_topic] + self._other_topics
 
         abs_start_time = 0
