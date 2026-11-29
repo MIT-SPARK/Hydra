@@ -34,7 +34,7 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 
-#include <config_utilities/factory.h>
+#include <config_utilities/virtual_config.h>
 #include <spark_dsg/mesh.h>
 
 #include "hydra_visualizer/color/colormap_utilities.h"
@@ -77,11 +77,6 @@ struct UniformMeshColoring : public MeshColoring {
   spark_dsg::Color getVertexColor(const spark_dsg::Mesh&, size_t) const override {
     return config.color;
   }
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<MeshColoring, UniformMeshColoring, Config>(
-          "UniformMeshColoring");
 };
 
 void declare_config(UniformMeshColoring::Config& config);
@@ -100,10 +95,6 @@ struct SemanticMeshColoring : public MeshColoring {
 
  private:
   const visualizer::CategoricalColormap colormap_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<MeshColoring, SemanticMeshColoring, Config>(
-          "SemanticMeshColoring");
 };
 
 void declare_config(SemanticMeshColoring::Config& config);
@@ -127,10 +118,6 @@ struct FirstSeenMeshColoring : public MeshColoring {
  private:
   spark_dsg::Mesh::Timestamp min_;
   spark_dsg::Mesh::Timestamp max_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<MeshColoring, FirstSeenMeshColoring, Config>(
-          "FirstSeenMeshColoring");
 };
 
 void declare_config(FirstSeenMeshColoring::Config& config);
@@ -153,10 +140,6 @@ struct LastSeenMeshColoring : public MeshColoring {
  private:
   spark_dsg::Mesh::Timestamp min_;
   spark_dsg::Mesh::Timestamp max_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<MeshColoring, LastSeenMeshColoring, Config>(
-          "LastSeenMeshColoring");
 };
 
 void declare_config(LastSeenMeshColoring::Config& config);
@@ -178,10 +161,6 @@ struct SeenDurationMeshColoring : public MeshColoring {
 
  private:
   spark_dsg::Mesh::Timestamp max_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<MeshColoring, SeenDurationMeshColoring, Config>(
-          "SeenDurationMeshColoring");
 };
 
 void declare_config(SeenDurationMeshColoring::Config& config);

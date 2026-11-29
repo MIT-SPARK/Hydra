@@ -1,6 +1,7 @@
 #include "hydra_visualizer/plugins/mesh_point_plugin.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/parsing/yaml.h>
 
 #include "hydra_visualizer/color/colormap_utilities.h"
@@ -81,7 +82,14 @@ void declare_config(MeshPointPlugin::Config& config) {
 
 MeshPointPlugin::MeshPointPlugin(const Config& config, const std::string& ns)
     : ns_(ns),
-      config_(ns + "_mesh_point_plugin", config, [this]() { has_change_ = true; }) {}
+      config_(std::make_unique<config::DynamicConfig<Config>>(
+          ns + "_mesh_point_plugin", config, [this]() { has_change_ = true; })) {}
+
+MeshPointPlugin::~MeshPointPlugin() = default;
+
+MeshPointPlugin::MeshPointPlugin(MeshPointPlugin&&) = default;
+
+MeshPointPlugin& MeshPointPlugin::operator=(MeshPointPlugin&&) = default;
 
 void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
                            const visualizer::DrawingContext& info,
@@ -93,7 +101,7 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
     return;
   }
 
-  const auto config = config_.get();
+  const auto config = config_->get();
 
   Marker marker;
   marker.header = header;
@@ -133,7 +141,7 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
 }
 
 YAML::Node MeshPointPlugin::dumpConfig() const {
-  auto root = config::toYaml(config_.get());
+  auto root = config::toYaml(config_->get());
   root["type"] = "MeshPointPlugin";
   return root;
 }

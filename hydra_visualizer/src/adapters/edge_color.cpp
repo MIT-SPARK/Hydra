@@ -35,6 +35,7 @@
 #include "hydra_visualizer/adapters/edge_color.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <spark_dsg/edge_attributes.h>
 #include <spark_dsg/node_symbol.h>
@@ -43,6 +44,9 @@
 
 namespace hydra {
 namespace {
+
+const auto edge_weight_functor_registration =
+    config::Registration<EdgeValueFunctor, EdgeWeightFunctor>("weight");
 
 #define REGISTER_COLOR_ADAPTER(adapter)                                           \
   static const auto adapter##registration =                                       \

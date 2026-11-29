@@ -102,13 +102,6 @@ class TraversabilityVisualizer : public places::TraversabilityPlaceExtractor::Si
   spark_dsg::Color debugColor(float value) const;
 
   void onConfigUpdate();
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<places::TraversabilityPlaceExtractor::Sink,
-                                     TraversabilityVisualizer,
-                                     Config,
-                                     RobotConfig>("TraversabilityVisualizer");
 };
 
 void declare_config(TraversabilityVisualizer::Config& config);

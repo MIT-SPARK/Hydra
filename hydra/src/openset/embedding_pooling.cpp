@@ -1,8 +1,24 @@
 #include "hydra/openset/embedding_pooling.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 
 namespace hydra {
+
+namespace {
+
+const auto mean_pooling_registration =
+    config::RegistrationWithConfig<FeaturePooling, MeanPooling, MeanPooling::Config>(
+        "mean");
+const auto weighted_mean_pooling_registration =
+    config::RegistrationWithConfig<FeaturePooling,
+                                   WeightedMeanPooling,
+                                   WeightedMeanPooling::Config>("weighted_mean");
+const auto max_pooling_registration =
+    config::RegistrationWithConfig<FeaturePooling, MaxPooling, MaxPooling::Config>(
+        "max");
+
+}  // namespace
 
 void declare_config(MeanPooling::Config&) { config::name("MeanPooling::Config"); }
 

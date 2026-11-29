@@ -33,7 +33,6 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/factory.h>
 #include <spark_dsg/traversability_boundary.h>
 
 #include "hydra/backend/deformation_interpolator.h"

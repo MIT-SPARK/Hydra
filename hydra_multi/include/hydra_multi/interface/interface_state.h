@@ -1,6 +1,5 @@
 #pragma once
 
-#include <config_utilities/factory.h>
 #include <hydra/common/message_queue.h>
 #include <spark_dsg/scene_graph.h>
 

@@ -1,6 +1,7 @@
 #include "hydra_multi/interface/unit_interface.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <hydra/utils/pgmo_mesh_traits.h>
@@ -11,6 +12,14 @@
 #include "hydra_multi/common/multi_global_info.h"
 
 namespace hydra_multi {
+
+namespace {
+
+const auto unit_interface_registration =
+    config::RegistrationWithConfig<UnitInterface, UnitInterface, UnitInterface::Config>(
+        "UnitInterface");
+
+}  // namespace
 
 void declare_config(UnitInterface::Config& config) {
   using namespace config;

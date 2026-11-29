@@ -1,6 +1,7 @@
 #include "hydra_multi/backend/module.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
 #include <hydra/backend/backend_utilities.h>

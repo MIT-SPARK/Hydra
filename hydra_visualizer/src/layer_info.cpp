@@ -35,6 +35,7 @@
 #include "hydra_visualizer/layer_info.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/parsing/yaml.h>
 #include <config_utilities/types/enum.h>
 #include <spark_dsg/node_attributes.h>
@@ -138,18 +139,25 @@ bool DrawingContext::valid(const Node& node) const {
 }
 
 LayerInfo::LayerInfo(const std::string& ns, const LayerConfig& config)
-    : config_(ns, config, [this]() { onConfigChange(); }) {
+    : config_(std::make_unique<config::DynamicConfig<LayerConfig>>(
+          ns, config, [this]() { onConfigChange(); })) {
   onConfigChange();
 }
+
+LayerInfo::~LayerInfo() = default;
+
+LayerInfo::LayerInfo(LayerInfo&&) = default;
+
+LayerInfo& LayerInfo::operator=(LayerInfo&&) = default;
 
 bool LayerInfo::hasChange() const { return has_change_; }
 
 void LayerInfo::clearChangeFlag() { has_change_ = false; }
 
-YAML::Node LayerInfo::dumpConfig() const { return config::toYaml(config_.get()); }
+YAML::Node LayerInfo::dumpConfig() const { return config::toYaml(config_->get()); }
 
 void LayerInfo::onConfigChange() {
-  const auto config = config_.get();
+  const auto config = config_->get();
 
   // TODO(nathan) make it so config changes don't override adapters
 
@@ -164,7 +172,7 @@ DrawingContext::Ptr LayerInfo::context(const SceneGraph& graph,
                                        LayerKey layer,
                                        double offset_size,
                                        bool collapse) const {
-  const auto config = config_.get();
+  const auto config = config_->get();
   if (!config.visualize) {
     return nullptr;
   }

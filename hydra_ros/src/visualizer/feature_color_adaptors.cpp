@@ -1,5 +1,7 @@
 #include "hydra_ros/visualizer/feature_color_adaptors.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
 #include <hydra/openset/embedding_distances.h>
