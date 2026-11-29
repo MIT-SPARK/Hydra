@@ -24,7 +24,7 @@ def make_pipeline(
     labelspace=None,
     log_to_file=False,
     output=None,
-    artifacts=None,
+    reliable_keyframes=False,
     log_max_bytes=0,
     log_max_files=3,
 ):
@@ -37,7 +37,6 @@ def make_pipeline(
                     "robot_id": robot_id,
                     "log_path": "" if path is None else str(path),
                     "log_to_file": log_to_file,
-                    "artifacts": {} if artifacts is None else artifacts,
                     "log_max_bytes": log_max_bytes,
                     "log_max_files": log_max_files,
                     "output": {} if output is None else output,
@@ -64,6 +63,7 @@ def make_pipeline(
                         "keyframe_selector": {
                             "type": "KeyframeSelector",
                             "log_keyframes": log_keyframes,
+                            "block_on_full_queue": reliable_keyframes,
                         },
                     },
                     "backend": {
@@ -86,11 +86,11 @@ def make_pipeline(
     return hydra.HydraPipeline(sensor, context, show_config=False), context
 
 
-def step(pipeline, label, stamp=1_000_000_000):
+def step(pipeline, label, stamp=1_000_000_000, translation=None):
     return pipeline.step(
         stamp,
         np.array([1.0, 0.0, 0.0, 0.0]),
-        np.zeros(3),
+        np.zeros(3) if translation is None else translation,
         np.full((48, 48, 3), 127, dtype=np.uint8),
         np.full((48, 48), 2.0, dtype=np.float32),
         np.full((48, 48), label, dtype=np.int32),
@@ -177,6 +177,8 @@ def test_save_override(tmp_path):
     assert not (override / "hydra.log").exists()
     assert (base / "frontend/keyframes/1000000000.zip").is_file()
     assert not (override / "frontend/keyframes").exists()
+    status = json.loads((override / "frontend/keyframe_status.json").read_text())
+    assert status == {"selected": 1, "written": 1}
     override_mesh = saved_mesh(override)
     pipeline.save()
     assert saved_mesh(base).num_vertices() == override_mesh.num_vertices()
@@ -328,68 +330,3 @@ def test_run_file_logging_respects_disabled_directory_allocation(tmp_path):
         make_pipeline(path, 0, 1, "wall", log_to_file=True, output={"allocate": False})
 
     assert not path.exists()
-
-
-def test_artifact_policy_before_input_and_context_reuse(tmp_path):
-    """Run policies control exports before input and survive context reuse."""
-    artifacts = {
-        "frontend_graph": False,
-        "graph_with_mesh": False,
-        "binary_graph": True,
-        "frontend_mesh": False,
-        "binary_mesh": True,
-        "deformation_graph": False,
-        "raw_timing": False,
-    }
-
-    first = tmp_path / "dataset"
-    pipeline, context = make_pipeline(
-        first, 0, 1, "wall", log_to_file=True, artifacts=artifacts
-    )
-    pipeline.stop()
-    pipeline.save()
-    del pipeline
-    assert (first / "backend/dsg.sparkdsg").exists()
-    assert not (first / "backend/dsg_with_mesh.json").exists()
-    assert not (first / "backend/deformation_graph.json").exists()
-    assert not (first / "timing").exists()
-    assert (first / "hydra.log").is_file()
-    assert (first / "timing_stats.csv").is_file()
-    assert (first / "backend/pgmo_status.csv").is_file()
-    assert (first / "backend/loop_closures.csv").is_file()
-
-    pipeline, _ = make_pipeline(tmp_path / "legacy", 0, 1, "wall")
-    pipeline.stop()
-    pipeline.save()
-    del pipeline
-    assert (tmp_path / "legacy/backend/dsg_with_mesh.json").exists()
-
-    sensor = hydra.make_camera(40.0, 40.0, 23.5, 23.5, 48, 48)
-    # A new parsing context supplies the component config, while output policy is
-    # retained by the previously constructed run context.
-    pipeline = hydra.HydraPipeline(sensor, context, show_config=False)
-    assert step(pipeline, 1)
-    assert step(pipeline, 1, 2_000_000_000)
-    pipeline.stop()
-    pipeline.save()
-    del pipeline
-    mesh = hydra.load_mesh_ply(str(first / "backend/mesh.ply"))
-    assert mesh.num_vertices() > 0
-    graph = dsg.DynamicSceneGraph.load(str(first / "backend/dsg.sparkdsg"))
-    assert graph.num_nodes() > 0
-    assert graph.mesh is None
-    graph.mesh = mesh
-    assert graph.mesh.num_vertices() == mesh.num_vertices()
-    assert not (first / "frontend/dsg.json").exists()
-    assert not (first / "frontend/mesh.ply").exists()
-    assert not (first / "backend/dsg_with_mesh.json").exists()
-
-
-def test_binary_mesh_policy_applies_to_frontend_and_backend(tmp_path):
-    pipeline, _ = make_pipeline(tmp_path, 0, 1, "wall", artifacts={"binary_mesh": True})
-    assert step(pipeline, 1)
-    pipeline.stop()
-    pipeline.save()
-    for directory in ("frontend", "backend"):
-        header = (tmp_path / directory / "mesh.ply").read_bytes()[:100]
-        assert b"format binary_little_endian" in header

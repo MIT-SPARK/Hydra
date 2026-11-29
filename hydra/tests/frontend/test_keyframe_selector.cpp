@@ -263,36 +263,39 @@ TEST(KeyframeSelector, SensorSuffixForSecondarySensors) {
 }
 
 TEST(KeyframeSelector, FlushOnDestruction) {
-  const auto temp = utils::TempDirectory::system_default("hydra-keyframes-", true);
-  const auto log_path = temp / "frontend/keyframes";
-  KeyframeSelector::Config config;
-  DistancePolicy::Config policy;
-  policy.min_pose_separation = 0.0;
-  policy.min_time_separation_s = 0.0;
-  config.keyframe_policy = config::VirtualConfig<KeyframePolicy>(policy);
-  config.log_keyframes = true;
-  config.max_queue_size = 0;
+  for (const auto queue_size : {0U, 1U}) {
+    const auto temp = utils::TempDirectory::system_default("hydra-keyframes-", true);
+    const auto log_path = temp / "frontend/keyframes";
+    KeyframeSelector::Config config;
+    DistancePolicy::Config policy;
+    policy.min_pose_separation = 0.0;
+    policy.min_time_separation_s = 0.0;
+    config.keyframe_policy = config::VirtualConfig<KeyframePolicy>(policy);
+    config.log_keyframes = true;
+    config.max_queue_size = queue_size;
+    config.block_on_full_queue = true;
 
-  const auto sensor = makeCamera();
-  auto dsg = test::makeSharedDsg();
-  FrontendOutput output(0, 0);
-  {
-    KeyframeSelector selector(config, makeContext(temp.path));
-    ActiveWindowOutput msg(makeInput(sensor, 1));
-    for (size_t i = 2; i <= 20; ++i) {
-      msg.sensor_data.push_back(makeInput(sensor, i));
+    const auto sensor = makeCamera();
+    auto dsg = test::makeSharedDsg();
+    FrontendOutput output(0, 0);
+    {
+      KeyframeSelector selector(config, makeContext(temp.path));
+      ActiveWindowOutput msg(makeInput(sensor, 1));
+      for (size_t i = 2; i <= 20; ++i) {
+        msg.sensor_data.push_back(makeInput(sensor, i));
+      }
+
+      selector.call(msg, *dsg, output, nullptr);
     }
 
-    selector.call(msg, *dsg, output, nullptr);
-  }
+    size_t num_files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(log_path)) {
+      EXPECT_EQ(entry.path().extension(), ".zip") << entry.path();
+      ++num_files;
+    }
 
-  size_t num_files = 0;
-  for (const auto& entry : std::filesystem::directory_iterator(log_path)) {
-    EXPECT_EQ(entry.path().extension(), ".zip") << entry.path();
-    ++num_files;
+    EXPECT_EQ(num_files, 20u);
   }
-
-  EXPECT_EQ(num_files, 20u);
 }
 
 struct KeyframeSelectorAccess : KeyframeSelector {
