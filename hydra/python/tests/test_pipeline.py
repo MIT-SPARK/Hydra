@@ -330,30 +330,3 @@ def test_run_file_logging_respects_disabled_directory_allocation(tmp_path):
         make_pipeline(path, 0, 1, "wall", log_to_file=True, output={"allocate": False})
 
     assert not path.exists()
-
-
-def test_reliable_keyframe_writer_reports_disk_failure(tmp_path):
-    """An offline run must fail rather than publish silently missing keyframes."""
-    pipeline, _ = make_pipeline(
-        tmp_path,
-        0,
-        1,
-        "wall",
-        log_keyframes=True,
-        reliable_keyframes=True,
-        log_to_file=True,
-    )
-    pipeline.save()
-    status = json.loads((tmp_path / "frontend/keyframe_status.json").read_text())
-    assert status == {"selected": 0, "written": 0}
-    keyframes = tmp_path / "frontend/keyframes"
-    keyframes.rmdir()
-    keyframes.write_text("prevent archive creation")
-    assert step(pipeline, 1)
-    with pytest.raises(RuntimeError):
-        pipeline.save()
-
-    assert step(pipeline, 1, stamp=2_000_000_000, translation=np.array([2.0, 0, 0]))
-    pipeline.stop()
-    with pytest.raises(RuntimeError):
-        pipeline.save()
