@@ -48,6 +48,7 @@ import json
 import logging
 import os
 import pathlib
+import sqlite3
 from collections import Counter
 from collections.abc import Iterable
 
@@ -581,7 +582,11 @@ class _Indexer:
                         write_jpeg(rgb, rec.color, self.opts["jpeg_quality"])
                     if rec.depth is not None and not (row and row[3]):
                         depth = base.with_name(base.name + "_depth.png")
-                        write_png16(depth, depth_to_mm(rec.depth))
+                        encoded = depth_to_mm(
+                            rec.depth,
+                            invalidate_overflow=self.opts["invalidate_depth_overflow"],
+                        )
+                        write_png16(depth, encoded)
                     fid = self.w.add_frame_ref(
                         sid,
                         ts,
@@ -960,6 +965,7 @@ def index(
     jpeg_quality: int = 90,
     link: str = "hardlink",
     final: bool = True,
+    invalidate_depth_overflow: bool = False,
 ) -> dict:
     """Build or update the image store of a run from its raw Hydra/Khronos logs.
 
@@ -993,6 +999,7 @@ def index(
             jpeg_quality=jpeg_quality,
             link=link,
             final=final,
+            invalidate_depth_overflow=invalidate_depth_overflow,
             signature=input_signature(inputs),
         )
 
@@ -1006,6 +1013,7 @@ def _index(
     jpeg_quality: int = 90,
     link: str = "hardlink",
     final: bool = True,
+    invalidate_depth_overflow: bool = False,
     signature: dict | None = None,
 ) -> dict:
     """:func:`index` for resolved inputs; the caller holds the store's index lock.
@@ -1020,6 +1028,7 @@ def _index(
         "max_anchor_dist_m": float(max_anchor_dist_m),
         "jpeg_quality": int(jpeg_quality),
         "link": link,
+        "invalidate_depth_overflow": invalidate_depth_overflow,
     }
     writer = ImageStoreWriter(inputs.store, robot_id)
     try:
@@ -1093,6 +1102,30 @@ def _stored_signature(store: pathlib.Path):
     return None if row is None else json.loads(row[0])
 
 
+def finalize_store(path):
+    """Checkpoint a closed store and disable automatic indexing before publication.
+
+    Close writers first. Explicit indexing remains possible; finalized stores are
+    intended to be published read-only, after raw archives have been removed.
+    """
+    store = pathlib.Path(path).expanduser().resolve()
+    database = store / DB_NAME
+    if not database.is_file():
+        raise FileNotFoundError(database)
+
+    with _locked(store):
+        with contextlib.closing(sqlite3.connect(database)) as conn:
+            status = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            if status[0]:
+                raise RuntimeError("Image store still has active database users")
+
+            conn.execute("PRAGMA journal_mode=DELETE")
+            count = conn.execute("SELECT count(*) FROM frames").fetchone()[0]
+
+        marker = {"version": 1, "frames": count}
+        (store / "finalized.json").write_text(json.dumps(marker) + "\n")
+
+
 def ensure_indexed(path) -> pathlib.Path | None:
     """If ``path`` is a run directory with raw logs (or the ``image_store`` directory of
     one) whose store is missing or out of date, (re)build it. Returns the store
@@ -1108,6 +1141,11 @@ def ensure_indexed(path) -> pathlib.Path | None:
     ``ImageStore.open``; pass ``index=False`` there to never write.
     """
     p = pathlib.Path(path).expanduser()
+    candidate = p.parent if p.suffix == ".sqlite" else p
+    for store in (candidate, candidate / STORE_DIR):
+        if (store / "finalized.json").is_file() and (store / DB_NAME).is_file():
+            return store
+
     if p.suffix == ".sqlite" or p.name == DB_NAME:
         p = p.parent
     if p.name == STORE_DIR and has_raw_inputs(p.parent):
@@ -1118,6 +1156,9 @@ def ensure_indexed(path) -> pathlib.Path | None:
         return None
     inputs = find_inputs(run, store=store)
     with _locked(store):
+        if (store / "finalized.json").is_file():
+            return store
+
         current = input_signature(inputs)
         if is_indexed(store) and _stored_signature(store) == current:
             return store
@@ -1138,6 +1179,7 @@ __all__ = [
     "parse_archive_name",
     "ensure_indexed",
     "find_inputs",
+    "finalize_store",
     "has_raw_inputs",
     "index",
     "infer_robot_id",

@@ -113,6 +113,18 @@ What it produces:
   `extracted`, `semantic_label`, every observation key; `mask_rle` a string or `null`).
   A malformed `track.json` is skipped with a warning (`tracks_failed`).
 
+## Finalizing a store
+
+After indexing and closing all writers, call `finalize_store(STORE_DIRECTORY)`
+from `hydra_python.image_store` before deleting raw archives or publishing a
+read-only copy. This checkpoints SQLite out of WAL mode and writes `finalized.json`.
+Opening a finalized store does not automatically re-index raw inputs, even if
+those inputs have changed or been removed. Explicit indexing remains available.
+
+`index(..., invalidate_depth_overflow=True)` invalidates retained depth above
+65.535 m, avoiding false surfaces at the uint16 limit. The default still saturates
+for existing callers. This affects stored depth images only.
+
 ## Reading
 
 ```python
