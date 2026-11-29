@@ -3,7 +3,8 @@ import json
 import numpy as np
 from conftest import AGENT0, AGENT1, OBJ_A, OBJ_C, make_T, rot_z
 from hydra_python.image_store import ImageStore
-from hydra_python.image_store.cli import main
+from hydra_python.image_store.export import export_store
+from hydra_python.image_store.poses import load_dsg
 
 
 def _dsg_json(path):
@@ -47,10 +48,9 @@ def test_export_layout(synthetic, tmp_path):
     w.close()
     dsg = _dsg_json(tmp_path / "dsg.json")
     out = tmp_path / "export"
-    assert (
-        main(["export", str(synthetic["dir"]), "--dsg", str(dsg), "--out", str(out)])
-        == 0
-    )
+    with ImageStore.open(synthetic["dir"]) as store:
+        export_store(store, out, load_dsg(dsg))
+
     assert sorted(p.name for p in out.iterdir()) == ["agents", "index.json", "objects"]
     assert sorted(p.name for p in (out / "objects").iterdir()) == ["O_1", "O_2"]
     assert sorted(p.name for p in (out / "agents").iterdir()) == ["a_0", "a_1"]
@@ -89,7 +89,9 @@ def test_export_layout(synthetic, tmp_path):
 
 def test_export_copy_and_kept_only(synthetic, tmp_path):
     out = tmp_path / "export"
-    main(["export", str(synthetic["dir"]), "--out", str(out), "--copy", "--kept-only"])
+    with ImageStore.open(synthetic["dir"]) as store:
+        export_store(store, out, copy=True, kept_only=True)
+
     assert not (out / "objects/O_3").exists()  # only an unkept observation
     meta = json.loads((out / "objects/O_1/100_meta.json").read_text())
     assert meta["pose_source"] == "odom"

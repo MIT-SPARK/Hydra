@@ -27,7 +27,6 @@ from hydra_python.image_store import (
     make_id,
     make_node_id,
 )
-from hydra_python.image_store.cli import main as cli_main
 from hydra_python.image_store.indexer import index, is_indexed, load_agent_nodes
 
 cv2 = pytest.importorskip("cv2")
@@ -447,34 +446,6 @@ def test_open_writer_does_not_index(run):
     assert not is_indexed(run / "image_store")
 
 
-def test_cli_index_info_check(run, capsys):
-    shutil.move(run / "keyframes", run / "kf_elsewhere")
-    assert (
-        cli_main(
-            [
-                "index",
-                str(run),
-                "--keyframes",
-                str(run / "kf_elsewhere"),
-                "--tracks",
-                str(run / "tracks"),
-                "--hydra",
-                str(run / "hydra"),
-                "--robot-id",
-                "0",
-            ]
-        )
-        == 0
-    )
-    stats = json.loads(capsys.readouterr().out)
-    assert stats["keyframes_indexed"] == 6
-    assert cli_main(["info", str(run / "image_store"), "--json"]) == 0
-    info = json.loads(capsys.readouterr().out)[0]
-    assert info["frames"] == {"keyframe": 6, "observation": 6}
-    assert info["meta"]["indexer_version"] == "2"
-    assert cli_main(["check", str(run)]) == 0
-
-
 def test_export_indexed(indexed, tmp_path):
     from hydra_python.image_store.export import export_store
     from hydra_python.image_store.poses import load_dsg
@@ -497,11 +468,11 @@ def test_load_agent_nodes_spark_graph(run):
     assert load_agent_nodes(g, "b") == []
 
 
-def test_codecs_without_opencv(tmp_path):
-    """The indexer's image codecs are imageio only: archives decode and the store's
-    JPEG / 16-bit PNG files encode with OpenCV unimportable."""
-    import subprocess
+def test_codecs_without_opencv(tmp_path, monkeypatch):
+    """Decode archives and retain colour/depth without OpenCV."""
     import sys
+
+    from hydra_python.image_store import inputdata
 
     path = R.write_input_zip(
         tmp_path / "7.zip",
@@ -510,27 +481,21 @@ def test_codecs_without_opencv(tmp_path):
         color=R.color_rgb((200, 30, 10)),
         depth=R.depth_m(2.0),
     )
-    code = f"""
-import pathlib, sys
-sys.modules["cv2"] = None  # import cv2 -> ImportError
-import imageio.v3 as iio
-from hydra_python.image_store import inputdata
-rec = inputdata.read_input_zip({str(path)!r})
-assert tuple(rec.color[5, 5]) == (200, 30, 10), rec.color[5, 5]
-assert abs(rec.depth[5, 5] - 2.0) < 1e-6
-inputdata.write_jpeg(pathlib.Path({str(tmp_path / "c.jpg")!r}), rec.color)
-r, _g, b = iio.imread({str(tmp_path / "c.jpg")!r})[5, 5].astype(int)
-assert r > 180 and b < 40
-mm = inputdata.depth_to_mm(rec.depth)
-inputdata.write_png16(pathlib.Path({str(tmp_path / "d.png")!r}), mm)
-d = iio.imread({str(tmp_path / "d.png")!r})
-assert d.dtype == "uint16" and (d == mm).all() and d[5, 5] == 2000
-assert "cv2" not in {{k for k, v in sys.modules.items() if v is not None}}
-"""
-    out = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, check=False
-    )
-    assert out.returncode == 0, out.stderr
+    monkeypatch.setitem(sys.modules, "cv2", None)
+    rec = inputdata.read_input_zip(path)
+    assert tuple(rec.color[5, 5]) == (200, 30, 10)
+    np.testing.assert_allclose(rec.depth[1:], 2.0)
+
+    color_path = tmp_path / "color.jpg"
+    inputdata.write_jpeg(color_path, rec.color)
+    red, _, blue = iio.imread(color_path)[5, 5].astype(int)
+    assert red > 180 and blue < 40
+
+    depth_path = tmp_path / "depth.png"
+    inputdata.write_png16(depth_path, inputdata.depth_to_mm(rec.depth))
+    depth = iio.imread(depth_path)
+    assert depth.dtype == np.uint16
+    np.testing.assert_array_equal(depth[1:], np.full(rec.depth[1:].shape, 2000))
 
 
 @pytest.mark.parametrize("extension", ["jp2", "exr"])

@@ -7,22 +7,27 @@ reference GVD is empty. Room overlap rows/columns follow sorted ground-truth and
 estimated room IDs. Evaluators do not modify the input graph.
 """
 
-from hydra_python._hydra_bindings.eval import (
-    PlaceEvaluator,
-    PlaceMetrics,
-    RoomEvaluator,
-    RoomEvaluatorConfig,
-    RoomGeometry,
-    RoomMetrics,
-    score_rooms,
-)
+from hydra_python import BINDINGS_ERROR
 
-__all__ = [
-    "PlaceEvaluator",
-    "PlaceMetrics",
-    "RoomEvaluator",
-    "RoomEvaluatorConfig",
-    "RoomGeometry",
-    "RoomMetrics",
-    "score_rooms",
-]
+__all__ = []
+
+if BINDINGS_ERROR is None:
+    from hydra_python._hydra_bindings.eval import (
+        PlaceEvaluator,
+        PlaceMetrics,
+        RoomEvaluator,
+        RoomEvaluatorConfig,
+        RoomGeometry,
+        RoomMetrics,
+        score_rooms,
+    )
+
+    __all__ = [
+        "PlaceEvaluator",
+        "PlaceMetrics",
+        "RoomEvaluator",
+        "RoomEvaluatorConfig",
+        "RoomGeometry",
+        "RoomMetrics",
+        "score_rooms",
+    ]

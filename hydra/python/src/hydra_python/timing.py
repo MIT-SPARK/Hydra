@@ -4,15 +4,25 @@ import logging
 import pathlib
 import re
 
-import matplotlib.pyplot as plt
 import numpy as np
-import seaborn as sns
+
+try:
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    import seaborn as sns
+except ImportError:
+    plt = pd = sns = None
 
 DEFAULT_COMPARE_KEYS = [
     "frontend/object_detection",
     "gvd/extract_graph",
     "backend/room_detection",
 ]
+
+
+def _require_plotting():
+    if plt is None or pd is None or sns is None:
+        raise ImportError("Timing plots require hydra_python[plot]")
 
 
 def _get_time_array_from_log(filename):
@@ -57,8 +67,6 @@ def _draw_realtime_threshold(ax, threshold, padding=0.022):
 
 
 def _get_longform_df(durations, key=None):
-    import pandas as pd
-
     names = []
     data = np.array([])
     matcher = re.compile(key) if key is not None else None
@@ -149,6 +157,7 @@ def show_timing_info(data, key_regex=None):
 
 def plot_durations(durations, keys):
     """Make a plot of durations."""
+    _require_plotting()
     sns.set()
     sns.set_style("whitegrid")
     sns.set_context("notebook")
@@ -171,6 +180,7 @@ def plot_durations(durations, keys):
 
 def plot_trends(durations, keys):
     """Make a plot of durations."""
+    _require_plotting()
     sns.set()
     sns.set_style("whitegrid")
     sns.set_context("notebook")
@@ -203,8 +213,7 @@ def plot_trends(durations, keys):
 
 def plot_comparison(results, keys, use_bars=False):
     """Plot timing comparison for different results directories."""
-    import pandas as pd
-
+    _require_plotting()
     sns.set()
     sns.set_style("whitegrid")
     sns.set_context("notebook")

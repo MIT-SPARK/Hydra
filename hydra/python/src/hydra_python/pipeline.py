@@ -38,14 +38,17 @@ import json
 import logging
 import pathlib
 
-from hydra_python._hydra_bindings import (
-    Camera,
-    CameraConfig,
-    ExtrinsicsConfig,
-    HydraPipeline,
-    RunContext,
-    init_config_context,
-)
+from hydra_python import BINDINGS_ERROR
+
+if BINDINGS_ERROR is None:
+    from hydra_python._hydra_bindings import (
+        Camera,
+        CameraConfig,
+        ExtrinsicsConfig,
+        HydraPipeline,
+        RunContext,
+        init_config_context,
+    )
 
 
 def get_config_path(dataset=None):
@@ -104,6 +107,11 @@ def make_camera(
     name="camera",
     extrinsics=None,
 ):
+    if BINDINGS_ERROR is not None:
+        raise ImportError(
+            "Camera construction requires the Hydra bindings"
+        ) from BINDINGS_ERROR
+
     config = CameraConfig()
     config.min_range = min_range
     config.max_range = max_range
@@ -127,6 +135,11 @@ def load_pipeline(
     zmq_url=None,
 ):
     """Load Hydra pipeline from configs."""
+    if BINDINGS_ERROR is not None:
+        raise ImportError(
+            "Pipeline construction requires the Hydra bindings"
+        ) from BINDINGS_ERROR
+
     args = load_configs(config_name, labelspace=labelspace, config_path=config_path)
     if output_path is not None:
         args.extend(
