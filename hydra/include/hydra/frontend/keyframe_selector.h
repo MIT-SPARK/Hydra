@@ -35,8 +35,10 @@
 #pragma once
 #include <config_utilities/virtual_config.h>
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -107,20 +109,19 @@ class KeyframeSelector : public GraphBuilderFunctor {
                                     spark_dsg::DsgLayers::MESH_PLACES};
     //! Output sinks and visualization
     std::vector<Sink::Factory> sinks;
-    //! Maximum number of active keyframes held in memory (0 = unbounded). Keyframes
-    //! only leave the active set when they leave the spatial window, so a stationary
-    //! robot with DistancePolicy::max_time_separation_s would otherwise grow it without
-    //! bound. The oldest are evicted first: to the archive used for feature assignment
-    //! when a feature selector is configured, else dropped (they are already queued for
-    //! saving).
+    //! Maximum active keyframes (0 = unbounded); oldest are archived or dropped
     size_t max_active_keyframes = 50;
     //! Save accepted keyframes under frontend/keyframes in the run log directory
     bool log_keyframes = false;
-    //! Images to keep in saved keyframes (color, color_mask, depth, range, labels,
-    //! instances, vertices, traversability, features)
+    /**
+     * Fields retained in archives: color, color_mask, depth, range, labels,
+     * instances, vertices, traversability, and features.
+     */
     std::vector<std::string> save_fields{"color", "depth"};
     //! Maximum number of keyframes waiting to be saved (0 = unbounded)
     size_t max_queue_size = 100;
+    //! Wait for disk writers instead of dropping frames when the queue is full
+    bool block_on_full_queue = false;
     //! Encoding of saved keyframes (EXR vertex maps are compressed by default)
     InputData::SaveOptions save_options{InputData::SaveOptions::FloatCompression::ZIP};
   } const config;
@@ -141,8 +142,7 @@ class KeyframeSelector : public GraphBuilderFunctor {
   //! Block until all queued keyframes are written to disk
   void flush();
 
-  //! Shallow copy of the input with only the requested images (and features) present;
-  //! kept images share their pixel buffers with the input
+  //! Copy requested fields, sharing their pixel buffers with the input
   static InputData::Ptr selectFields(const InputData& data,
                                      const std::vector<std::string>& fields);
 
@@ -178,10 +178,13 @@ class KeyframeSelector : public GraphBuilderFunctor {
   std::condition_variable save_cv_;
   std::deque<InputData::ConstPtr> save_queue_;
   bool saving_ = false;
+  std::exception_ptr save_error_;
+  std::atomic<size_t> selected_count_{0};
+  std::atomic<size_t> saved_count_{0};
   bool should_shutdown_ = false;
   std::filesystem::path log_path_;
   std::unique_ptr<std::thread> save_thread_;
-  //! Sensor whose keyframes are saved without a sensor suffix (the first one saved)
+  //! First saved sensor; its archive filenames have no sensor suffix
   std::optional<std::string> primary_sensor_;
 };
 

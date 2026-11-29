@@ -73,6 +73,7 @@ Robot IDs and coordinate frames live in `RobotConfig`, and labelspaces and outpu
 Calling `save()` on the pipeline uses the default output directory.
 `save(output)` overrides the destination for saved scene graphs (but will not move any runtime artifacts to the overriden directory).
 Configure `frontend.keyframe_selector` with `{type: KeyframeSelector, log_keyframes: true}` to write accepted keyframes to `<log_path>/frontend/keyframes` during processing.
+Set `block_on_full_queue: true` in this configuration to wait for disk writers instead of dropping keyframes when the queue is full.
 
 Set `log_to_file: true` to retain `hydra.log` in the output directory.
 `log_max_bytes` bounds each log file and `log_max_files` controls the number of rotated backups.
