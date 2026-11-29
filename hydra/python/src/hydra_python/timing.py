@@ -11,7 +11,9 @@ try:
     import pandas as pd
     import seaborn as sns
 except ImportError:
-    plt = pd = sns = None
+    plt = None
+    pd = None
+    sns = None
 
 DEFAULT_COMPARE_KEYS = [
     "frontend/object_detection",

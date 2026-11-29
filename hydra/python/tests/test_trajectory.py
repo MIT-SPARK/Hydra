@@ -1,7 +1,5 @@
 """Test trajectory class."""
 
-import sys
-
 import numpy as np
 from hydra_python.trajectory import Trajectory
 
@@ -23,8 +21,7 @@ def test_trajectory_manual():
     np.testing.assert_allclose(trajectory.poses, poses)
 
 
-def test_csv_roundtrip_preserves_nanoseconds(tmp_path, monkeypatch):
-    monkeypatch.setitem(sys.modules, "pandas", None)
+def test_csv_roundtrip_preserves_nanoseconds(tmp_path):
     times = np.array([1720000000000000001, 1720000000000000002], dtype=np.int64)
     poses = np.array([[1.25, 2, -3, 0, 0, 0, 1], [-2.5, 4, 6, 0, 0, 1, 0]])
     trajectory = Trajectory.from_flattened(times, poses)

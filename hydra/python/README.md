@@ -25,10 +25,7 @@ pip install /path/to/colcon_ws/src/hydra/hydra
 
 Without a Hydra build (CMake cannot find `hydra`), `pip install` installs only the pure-python parts and `import hydra_python` warns that the bindings are not built.
 
-Timing plots require `hydra_python[plot]`. Modules can be imported without the
-plotting extras; plotting functions report the missing dependencies when called.
-Trajectory CSV I/O uses NumPy and preserves integer nanosecond timestamps.
-`Trajectory.dataframe()` has been removed; use `times` and `poses` for array access.
+Install `hydra_python[plot]` to use the timing plots.
 
 ### Run configuration and output
 

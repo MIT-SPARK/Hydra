@@ -42,8 +42,6 @@ Representation (see README "Indexer"):
   a warning) the backend pose.
 """
 
-from __future__ import annotations
-
 import contextlib
 import dataclasses
 import json
@@ -576,7 +574,8 @@ class _Indexer:
                     sid = self.sensor_id(rec.sensor)
                     row = self._frame_row(sid, ts)
                     base = self.w.root / f"frames/r{self.robot}/{frame_stem(ts, sid)}"
-                    rgb = depth = None
+                    rgb = None
+                    depth = None
                     if rec.color is not None and not (row and row[2]):
                         rgb = base.with_name(base.name + "_rgb.jpg")
                         write_jpeg(rgb, rec.color, self.opts["jpeg_quality"])

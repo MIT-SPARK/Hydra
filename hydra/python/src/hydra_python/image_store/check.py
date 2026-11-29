@@ -1,7 +1,5 @@
 """Structural consistency checks of a store (``hydra image-store check``)."""
 
-from __future__ import annotations
-
 import os
 import pathlib
 

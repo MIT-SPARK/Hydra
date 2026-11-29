@@ -1,7 +1,5 @@
 """Dataloader that wraps a rosbag."""
 
-from __future__ import annotations
-
 import logging
 import pathlib
 
@@ -11,7 +9,8 @@ try:
     from ianvs import get_image
     from ianvs.bag_reader import BagReader
 except ImportError:
-    get_image = BagReader = None
+    get_image = None
+    BagReader = None
 
 from hydra_python.trajectory import Pose, Trajectory
 
