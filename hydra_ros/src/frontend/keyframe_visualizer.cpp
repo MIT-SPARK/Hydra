@@ -231,6 +231,10 @@ KeyframeVisualizer::KeyframeVisualizer(KeyframeVisualizer&&) = default;
 
 void KeyframeVisualizer::call(uint64_t timestamp_ns,
                               const KeyframeSelector::Keyframes& frames) const {
+  if (!config_) {
+    return;
+  }
+
   std_msgs::msg::Header header;
   header.frame_id = robot_.frames.odom;
   header.stamp = rclcpp::Time(timestamp_ns);

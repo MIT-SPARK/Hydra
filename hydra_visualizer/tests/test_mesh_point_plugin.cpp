@@ -36,6 +36,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 
 #include "hydra_visualizer/plugins/mesh_point_plugin.h"
 
@@ -57,6 +58,32 @@ TEST(MeshPointPlugin, AppliesDynamicConfigUntilDestruction) {
   }
 
   EXPECT_FALSE(server.hasConfig(key));
+}
+
+TEST(MeshPointPlugin, MoveConstructionTransfersRedrawCallback) {
+  config::DynamicConfigServer server;
+  MeshPointPlugin source(MeshPointPlugin::Config{}, "source");
+  MeshPointPlugin destination(std::move(source));
+
+  ASSERT_TRUE(
+      server.set("source_mesh_point_plugin", YAML::Load("{point_size: 0.3}")).empty());
+  EXPECT_TRUE(destination.hasChange());
+  EXPECT_FALSE(source.hasChange());
+}
+
+TEST(MeshPointPlugin, MoveAssignmentReplacesDynamicConfig) {
+  config::DynamicConfigServer server;
+  MeshPointPlugin destination(MeshPointPlugin::Config{}, "destination");
+  {
+    MeshPointPlugin source(MeshPointPlugin::Config{}, "source");
+    destination = std::move(source);
+  }
+
+  EXPECT_FALSE(server.hasConfig("destination_mesh_point_plugin"));
+  ASSERT_TRUE(server.hasConfig("source_mesh_point_plugin"));
+  ASSERT_TRUE(
+      server.set("source_mesh_point_plugin", YAML::Load("{point_size: 0.3}")).empty());
+  EXPECT_TRUE(destination.hasChange());
 }
 
 }  // namespace hydra
