@@ -51,6 +51,8 @@ void declare_config(RunContext::Config& config) {
   field<Path>(config.log_path, "log_path");
   field(config.log_to_file, "log_to_file");
   field(config.output, "output");
+  field(config.log_max_bytes, "log_max_bytes");
+  field(config.log_max_files, "log_max_files");
   field(config.labelspace, "labelspace");
   field(config.semantic_layers, "semantic_layers");
   field(config.graph, "graph");
@@ -69,7 +71,7 @@ void RunContext::activate() const {
   const auto directory = config.log_to_file
                              ? std::optional<std::string>{logs.path().string()}
                              : std::nullopt;
-  logging::setRunLogDirectory(directory);
+  logging::setRunLogDirectory(directory, config.log_max_bytes, config.log_max_files);
 }
 
 RobotPrefixConfig RunContext::robot_prefix() const { return config.robot.prefix(); }

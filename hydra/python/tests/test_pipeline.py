@@ -24,6 +24,8 @@ def make_pipeline(
     labelspace=None,
     log_to_file=False,
     output=None,
+    log_max_bytes=0,
+    log_max_files=3,
 ):
     hydra.init_config_context(
         [
@@ -34,6 +36,8 @@ def make_pipeline(
                     "robot_id": robot_id,
                     "log_path": "" if path is None else str(path),
                     "log_to_file": log_to_file,
+                    "log_max_bytes": log_max_bytes,
+                    "log_max_files": log_max_files,
                     "output": {} if output is None else output,
                     **(
                         {"default_num_threads": num_threads}
@@ -266,6 +270,8 @@ def test_run_log_file_follows_active_context_before_input(tmp_path):
         1,
         "wall",
         log_to_file=True,
+        log_max_bytes=5 * 1024**2,
+        log_max_files=1,
         output={
             "use_timestamp": True,
             "timestamp_format": "allocated",
