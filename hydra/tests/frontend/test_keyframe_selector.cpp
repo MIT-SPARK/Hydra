@@ -39,6 +39,8 @@
 #include <hydra/input/sensor_extrinsics.h>
 
 #include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 
 #include "hydra/utils/temp_path.h"
 #include "hydra_test/shared_dsg_fixture.h"
@@ -230,7 +232,7 @@ TEST(KeyframeSelector, SavesDescriptorsOnlyWhenRequested) {
   }
 }
 
-TEST(KeyframeSelector, SensorSuffixForSecondarySensors) {
+TEST(KeyframeSelector, SensorArchivesIgnoreRepeatedInputs) {
   const auto temp = utils::TempDirectory::system_default("hydra-keyframes-", true);
   const auto log_path = temp / "frontend/keyframes";
   const auto front = makeCamera("front");
@@ -242,6 +244,7 @@ TEST(KeyframeSelector, SensorSuffixForSecondarySensors) {
   policy.min_time_separation_s = 0.0;
   config.keyframe_policy = config::VirtualConfig<KeyframePolicy>(policy);
   config.log_keyframes = true;
+  config.max_active_keyframes = 1;
 
   auto dsg = test::makeSharedDsg();
   FrontendOutput output(0, 0);
@@ -251,9 +254,17 @@ TEST(KeyframeSelector, SensorSuffixForSecondarySensors) {
     msg.sensor_data.push_back(makeInput(rear, 10));  // same stamp, other sensor
     msg.sensor_data.push_back(makeInput(front, 20));
     selector.call(msg, *dsg, output, nullptr);
-    selector.flush();
+    ActiveWindowOutput repeated(makeInput(front, 20));
+    repeated.sensor_data.push_back(makeInput(rear, 10));
+    selector.call(repeated, *dsg, output, nullptr);
+    selector.save(DataDirectory(temp.path));
   }
 
+  std::ifstream status_file(temp / "frontend/keyframe_status.json");
+  nlohmann::json status;
+  status_file >> status;
+  EXPECT_EQ(status.at("selected"), 3);
+  EXPECT_EQ(status.at("written"), 3);
   EXPECT_TRUE(std::filesystem::exists(log_path / "10.zip"));
   EXPECT_TRUE(std::filesystem::exists(log_path / "10_rear_cam_1.zip"));
   EXPECT_TRUE(std::filesystem::exists(log_path / "20.zip"));

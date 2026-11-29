@@ -40,6 +40,7 @@
 #include <deque>
 #include <exception>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -169,6 +170,8 @@ class KeyframeSelector : public GraphBuilderFunctor {
   std::unique_ptr<KeyframePolicy> policy_;
   std::unique_ptr<FeatureSelector> feature_selector_;
 
+  //! Latest processed timestamp per sensor; repeated or stale inputs are ignored
+  std::map<std::string, uint64_t> latest_input_stamps_;
   std::list<InputData::ConstPtr> keyframes_;
   std::list<InputData::ConstPtr> to_archive_;
   mutable std::map<std::string, ActiveWindowTracker> active_window_;
