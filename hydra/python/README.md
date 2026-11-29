@@ -27,8 +27,7 @@ Without a Hydra build (CMake cannot find `hydra`), `pip install` installs only t
 
 ### Run configuration and output
 
-Python uses the same `config_utilities` file merging, inline overrides, and
-substitutions as the ROS node:
+Python uses the same `config_utilities` arguments for configuration as the ROS node:
 
 ```python
 import hydra_python as hydra
@@ -46,8 +45,7 @@ pipeline.stop()  # drain pending work; stop(force=True) discards remaining work
 pipeline.save()
 ```
 
-For a labelspace generated from a segmentation model, populate a `Labelspace`
-and pass it when constructing the context:
+For a labelspace generated from a segmentation model, populate a `Labelspace` and pass it when constructing the context:
 
 ```python
 labels = hydra.Labelspace()
@@ -60,36 +58,22 @@ context = hydra.RunContext(labelspace=labels)
 pipeline = hydra.HydraPipeline(sensor, context)
 ```
 
-This overrides the parsed labelspace and copies its values into the run. Later
-changes to `labels` do not change the context. Other settings still come from
-`config_utilities`, and the supplied labelspace is included in the saved config.
+Each `init_config_context()` replaces the previous parsing context.
+Construct a new context and pipeline for a dataset with different settings or a different labelspace.
 
-Each `init_config_context()` replaces the previous parsing context. Construct a
-new context and pipeline for a dataset with different settings or a different
-labelspace. Only one pipeline executes at a time. Construct a new pipeline for
-each run; pipelines do not provide a reset operation.
+> :warning:**Warning**<br>
+> Only one pipeline can execute at a time in a process.
 
-`RunSettings` holds process defaults such as verbosity, thread counts, and timing
-options. A new context inherits the current defaults; explicit configuration
-overrides them. Constructing a pipeline restores the defaults captured by its
-context. Robot IDs and coordinate frames live in `RobotConfig`, and labelspaces
-and output paths belong to each `RunContext`; these do not carry over to the next
-dataset. Existing YAML keys (`default_num_threads`, `robot_id`, `map_frame`, etc.)
-remain at the root of the rendered configuration.
+`RunSettings` holds process defaults such as verbosity, thread counts, and timing options.
+Constructing a pipeline restores the defaults captured by its context.
+Robot IDs and coordinate frames live in `RobotConfig`, and labelspaces and output paths belong to each `RunContext`.
 
-The run's `log_path` is created before modules are constructed. `save()` uses that
-directory; `save(output)` overrides the destination for saved artifacts without
-changing the run's configured directory. With an empty `log_path`, default saving
-and startup logging are disabled, but an explicit save destination still works.
-Configure `frontend.keyframe_selector` with
-`{type: KeyframeSelector, log_keyframes: true}` to write accepted keyframes to
-`<log_path>/frontend/keyframes` during processing. A later save override does not
-relocate those streamed archives.
+Calling `save()` on the pipeline uses the default output directory.
+`save(output)` overrides the destination for saved scene graphs (but will not move any runtime artifacts to the overriden directory).
+Configure `frontend.keyframe_selector` with `{type: KeyframeSelector, log_keyframes: true}` to write accepted keyframes to `<log_path>/frontend/keyframes` during processing.
 
-Set `log_to_file: true` to retain `hydra.log` in the allocated run directory.
-`log_max_bytes` bounds each log file and `log_max_files` controls the number of
-rotated backups. A zero byte limit preserves unlimited logging. These settings
-belong to the run context and follow it when a context is reused.
+Set `log_to_file: true` to retain `hydra.log` in the output directory.
+`log_max_bytes` bounds each log file and `log_max_files` controls the number of rotated backups.
 
 ### Image store
 

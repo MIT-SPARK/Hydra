@@ -132,8 +132,10 @@ void setLogDirectory(const std::string& directory, const std::string& stderr_lev
 }
 
 void setRunLogDirectory(const std::optional<std::string>& directory,
-                        size_t max_bytes,
-                        size_t max_files) {
+                        size_t max_size,
+                        size_t max_logs) {
+  using spdlog::sinks::basic_file_sink_mt;
+  using spdlog::sinks::rotating_file_sink_mt;
   if (!directory && !runFileSink()) {
     return;
   }
@@ -145,11 +147,10 @@ void setRunLogDirectory(const std::optional<std::string>& directory,
     }
 
     const auto file = std::filesystem::path(*directory) / "hydra.log";
-    if (max_bytes) {
-      next = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-          file.string(), max_bytes, max_files);
+    if (max_size) {
+      next = std::make_shared<rotating_file_sink_mt>(file.string(), max_size, max_logs);
     } else {
-      next = std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string());
+      next = std::make_shared<basic_file_sink_mt>(file.string());
     }
 
     next->set_pattern(kLogPattern);
