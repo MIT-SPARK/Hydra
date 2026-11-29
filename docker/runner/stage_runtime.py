@@ -35,8 +35,14 @@ def main():
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
 
-    pending = list(packages.rglob("*.so"))
-    seen, closure = set(), {}
+    plugin = args.install / "khronos/lib/libkhronos.so"
+    if not plugin.is_file():
+        raise RuntimeError(f"Missing Khronos plugin: {plugin}")
+
+    shutil.copy2(plugin, libraries / plugin.name, follow_symlinks=True)
+    pending = [plugin, *packages.rglob("*.so")]
+    seen = set()
+    closure = {plugin.name: str(plugin)}
     while pending:
         binary = pending.pop()
         real = binary.resolve()

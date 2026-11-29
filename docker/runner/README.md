@@ -1,6 +1,6 @@
 # Minimal Python runner image
 
-The runtime contains Hydra's native dependency closure and runtime tools, without
+The runtime contains Hydra, the Khronos plugin, and their native dependencies, without
 ROS nodes, development tools, source trees, or build caches. Build the core image
 once; add Habitat or model dependencies only where needed.
 
@@ -36,9 +36,9 @@ running on shared compute.
 
 ## Core image
 
-Build from the workspace containing the intended Hydra and Kimera-PGMO checkouts.
+Build from the workspace containing the intended Hydra, Khronos, and native dependency checkouts.
 `prepare_context.py` snapshots
-only their native dependency chain and records commit/content identities. Existing
+their native dependency chain, including small_gicp, and records commit/content identities. Existing
 workspace build settings are preserved; examples and tests are disabled in this
 container build. Debug sections are stripped from runtime libraries.
 
@@ -72,6 +72,25 @@ The entrypoint is `hydra`; use `--entrypoint /opt/hydra/venv/bin/python` with Po
 for other Python tools, or invoke that interpreter directly through Apptainer.
 Use `/opt/hydra/python/hydra_python/config` for the installed Hydra YAML files.
 The venv is relocated during construction, so invoke pip through `python -m pip`.
+
+### Khronos active window
+
+Load `khronos` through `hydra_python.external_plugins("khronos")` before constructing
+and running a pipeline with this configuration:
+
+```yaml
+active_window:
+  type: ActiveWindow
+  min_output_separation: 0.0
+  detach_object_extraction: false
+  volumetric_map: {with_semantics: true}
+  projective_integrator:
+    semantic_integrator: {type: MLESemanticIntegrator}
+```
+
+Keep the plugin loaded until the pipeline and any graphs containing Khronos
+attributes have been released. The library lives at `/opt/hydra/lib/libkhronos.so`;
+ROS is not needed at runtime.
 
 In nested environments without a systemd user session, Podman may need
 `--cgroup-manager=cgroupfs` and `run --cgroups=disabled`. Builds can use

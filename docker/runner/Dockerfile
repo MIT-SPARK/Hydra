@@ -15,7 +15,7 @@ RUN apt-get update && rosdep update --rosdistro jazzy \
     && rm -rf /var/lib/apt/lists/*
 COPY src/ src/
 COPY colcon_defaults.yaml sources.json stage_runtime.py requirements.txt ./
-RUN ["/bin/bash", "-o", "pipefail", "-c", "source /opt/ros/jazzy/setup.bash && colcon build --packages-up-to hydra --parallel-workers 2"]
+RUN ["/bin/bash", "-o", "pipefail", "-c", "source /opt/ros/jazzy/setup.bash && colcon build --packages-up-to khronos --parallel-workers 2"]
 RUN ["/bin/bash", "-o", "pipefail", "-c", "source install/setup.bash && python3 stage_runtime.py install /runtime"]
 RUN python3 -m venv /runtime/venv \
     && /runtime/venv/bin/pip install --no-cache-dir -r requirements.txt \

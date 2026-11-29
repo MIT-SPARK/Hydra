@@ -13,10 +13,12 @@ import yaml
 SOURCES = (
     "config_utilities/config_utilities",
     "hydra/hydra",
+    "khronos/khronos",
     "kimera_pgmo/kimera_pgmo",
     "kimera_rpgo",
     "pose_graph_tools/pose_graph_tools",
     "spatial_hash",
+    "small_gicp",
     "spark_dsg",
     "teaser_plusplus",
 )
@@ -58,7 +60,11 @@ def main():
 
     defaults = yaml.safe_load((args.workspace / "colcon_defaults.yaml").read_text())
     defaults["build"]["cmake-args"].extend(
-        ["-DBUILD_TESTING=OFF", "-DSPARK_DSG_BUILD_EXAMPLES=OFF"]
+        [
+            "-DBUILD_TESTING=OFF",
+            "-DSPARK_DSG_BUILD_EXAMPLES=OFF",
+            "-DBUILD_WITH_MARCH_NATIVE=OFF",
+        ]
     )
     (args.output / "colcon_defaults.yaml").write_text(yaml.safe_dump(defaults))
     recipe = Path(__file__).parent
