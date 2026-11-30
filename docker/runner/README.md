@@ -65,6 +65,8 @@ driver libraries through Apptainer `--nv` or Podman CDI.
 with CUDA 12.8 PyTorch, YOLOE, and Transformers for SigLIP2. These GPU dependencies
 make it substantially larger than the core image. Weights stay on read-only
 external mounts. Model adapters and their configuration are supplied by callers.
+Ultralytics writes settings beneath `/tmp`; set `YOLO_CONFIG_DIR` to an existing
+writable parent directory to relocate them.
 Build this on a Habitat runner for rendering and prediction in one process.
 Wheelhouses are mounted during installation so compressed wheels do not remain
 in runtime layers. Both builds record resolved package versions; retain their
