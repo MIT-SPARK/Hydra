@@ -36,11 +36,11 @@ running on shared compute.
 
 ## Core image
 
-Build from the workspace containing the intended Hydra, Khronos, and native dependency checkouts.
-`prepare_context.py` snapshots
-their native dependency chain, including small_gicp, and records commit/content identities. Existing
-workspace build settings are preserved; examples and tests are disabled in this
-container build. Debug sections are stripped from runtime libraries.
+Build from the workspace containing the intended Hydra, Khronos, and native
+dependency checkouts. `prepare_context.py` snapshots their native dependency
+chain, including small_gicp, and records commit/content identities. Workspace
+build settings are preserved; examples, tests, and CPU-specific optimization are
+disabled in this container build. Debug sections are stripped from runtime libraries.
 
 ```bash
 python3 src/hydra/docker/runner/prepare_context.py "$PWD" /tmp/hydra-runner-context
@@ -88,9 +88,11 @@ active_window:
     semantic_integrator: {type: MLESemanticIntegrator}
 ```
 
-Keep the plugin loaded until the pipeline and any graphs containing Khronos
-attributes have been released. The library lives at `/opt/hydra/lib/libkhronos.so`;
-ROS is not needed at runtime.
+Load Khronos once per worker process and keep the context open around all pipeline
+runs. Native factory registrations currently do not support unloading and
+reloading the plugin safely. Release pipelines and their graphs before closing
+the context. The library lives at `/opt/hydra/lib/libkhronos.so`; ROS is not needed
+at runtime.
 
 In nested environments without a systemd user session, Podman may need
 `--cgroup-manager=cgroupfs` and `run --cgroups=disabled`. Builds can use
