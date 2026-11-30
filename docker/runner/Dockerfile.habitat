@@ -15,7 +15,8 @@ RUN git init && git remote add origin https://github.com/facebookresearch/habita
     && git fetch --depth 1 origin "$HABITAT_REVISION" && git checkout FETCH_HEAD \
     && git submodule update --init --recursive --depth 1
 RUN python setup.py --headless --no-bullet --skip-install-magnum --no-update-submodules \
-    build_ext --build-temp /build --parallel "$BUILD_JOBS" bdist_wheel --dist-dir /wheels \
+    build_py build_ext --build-temp /build --parallel "$BUILD_JOBS" \
+    bdist_wheel --skip-build --dist-dir /wheels \
     && python -m pip wheel --no-deps --no-build-isolation \
        /build/deps/magnum-bindings/src/python --wheel-dir /wheels
 RUN python -m pip wheel --wheel-dir /wheels /wheels/*.whl \
