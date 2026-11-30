@@ -396,6 +396,18 @@ void KeyframeSelector::call(const ActiveWindowOutput& input,
 
   size_t num_added = 0;
   for (const auto& data : input.sensor_data) {
+    if (!data) {
+      continue;
+    }
+
+    const auto& sensor = data->getSensor().name;
+    const auto previous = latest_input_stamps_.find(sensor);
+    if (previous != latest_input_stamps_.end() &&
+        data->timestamp_ns <= previous->second) {
+      continue;
+    }
+
+    latest_input_stamps_[sensor] = data->timestamp_ns;
     std::string reason;
     if (policy_->shouldAdd(data, keyframes_, reason)) {
       keyframes_.push_back(data);

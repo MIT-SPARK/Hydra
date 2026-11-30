@@ -97,6 +97,7 @@ class PythonPipeline : public HydraPipeline {
   bool stepImpl(const InputData::Ptr& input);
 
   bool running_;
+  bool stopped_ = false;
   const size_t max_queue_size_;
   SensorInputPacket::Ptr last_input_;
   std::vector<std::unique_ptr<InputFilter>> filters_;
@@ -146,13 +147,27 @@ void PythonPipeline::init() {
 }
 
 void PythonPipeline::start() {
+  stopped_ = false;
   running_ = true;
   HydraPipeline::start();
 }
 
 void PythonPipeline::stop(bool force) {
+  if (stopped_) {
+    return;
+  }
+
+  if (!running_ && !force) {
+    // An active window may emit final output when it stops.
+    active_window_->stop(false);
+    while (frontend_->spinOnce()) {
+      backend_->step(false);
+    }
+  }
+
   HydraPipeline::stop(force);
   running_ = false;
+  stopped_ = true;
 }
 
 bool PythonPipeline::step(const std::shared_ptr<SensorInputPacket>& packet,
