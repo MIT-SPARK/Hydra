@@ -23,9 +23,9 @@ RUN python -m pip wheel --wheel-dir /wheels /wheels/*.whl \
     && git rev-parse HEAD > /wheels/habitat-revision.txt \
     && git submodule status --recursive > /wheels/habitat-submodules.txt
 RUN for file in /wheels/habitat*.whl /wheels/magnum*.whl; do \
-      python -m wheel unpack "$file" --dest /unpacked; done \
+      python -m wheel unpack "$file" --dest /unpacked || exit; done \
     && find /unpacked -name '*.so' -exec strip --strip-debug {} + \
-    && for package in /unpacked/*; do python -m wheel pack "$package" --dest-dir /wheels; done
+    && for package in /unpacked/*; do python -m wheel pack "$package" --dest-dir /wheels || exit; done
 
 FROM ${RUNNER_IMAGE}
 RUN apt-get update && apt-get install --no-install-recommends -y libegl1 libgl1 libopengl0 \
