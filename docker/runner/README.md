@@ -4,20 +4,21 @@ This image provides Hydra's Python tools and the Khronos library.
 
 ## Build
 
-Install Podman and Python 3 with PyYAML on the build machine.
-Run these commands from the workspace root, with Hydra, Khronos, and their
+Install [Podman](https://podman.io/docs/installation), Git, and Python 3 with
+PyYAML on the build machine.
+Run this command from the workspace root, with Hydra, Khronos, and their
 dependencies checked out under `src`.
-Choose a context path that does not already exist, and replace the two digest
-placeholders with the SHA256 digests of the base images.
 
 ```bash
-python3 src/hydra/docker/runner/prepare_context.py "$PWD" /tmp/hydra-runner-context
-podman build -t hydra-runner \
-  --build-arg BUILD_IMAGE=docker.io/library/ros:jazzy-ros-base@sha256:BUILD_IMAGE_DIGEST \
-  --build-arg RUNTIME_IMAGE=docker.io/library/ubuntu:24.04@sha256:RUNTIME_IMAGE_DIGEST \
-  --build-arg HYDRA_REVISION="$(git -C src/hydra rev-parse HEAD)" \
-  /tmp/hydra-runner-context
+src/hydra/docker/runner/build.sh "$PWD"
 ```
+
+The script selects the base images and Hydra commit automatically. Base-image
+tags such as `ubuntu:24.04` can change; a SHA256 digest identifies one exact image.
+The script resolves these digests to fix the base versions for each build.
+
+Additional arguments are passed to `podman build`, for example
+`src/hydra/docker/runner/build.sh "$PWD" --tag my-runner`.
 
 ## Run with Podman
 
