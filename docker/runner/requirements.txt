@@ -1,0 +1,11 @@
+click==8.1.8
+imageio==2.37.0
+numpy==1.26.4
+pillow==11.2.1
+PyYAML==6.0.2
+rich==14.0.0
+scipy==1.15.3
+opencv-python-headless==4.11.0.86
+markdown-it-py==3.0.0
+mdurl==0.1.2
+Pygments==2.19.1
