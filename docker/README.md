@@ -165,5 +165,5 @@ ros2 bag play /path/to/bag --clock --exclude-topics /tf_static
 > :grey_exclamation: **Note**</br>
 > The static tfs are included in the launch script for the `a1`, so you should exclude them when playing the bag.
 
-For a minimal Python runtime without ROS nodes or build tools, see
-[the runner image](runner/README.md).
+To build and run Hydra's Python tools in a container, see
+[the Python runner image](runner/README.md).
