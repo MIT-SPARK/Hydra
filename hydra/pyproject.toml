@@ -41,14 +41,8 @@ cmake.source-dir = "python"
 "hydra_python" = "python/src/hydra_python"
 "hydra_python/config" = "config"
 
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.format]
-skip-magic-trailing-comma = true
-
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F403"]
 
 [tool.ruff.lint.isort]
-split-on-trailing-comma = false
+split-on-trailing-comma = true

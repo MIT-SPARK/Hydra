@@ -47,9 +47,10 @@ def _make_habitat_config(scene, z_offset=0.0, agent_radius=0.1):
 
     camera_spec = sensor_specs[0]
     height, width = camera_spec.resolution
-    calibration = hydra.CameraConfig.from_hfov(width, height, float(camera_spec.hfov))
+    hfov = float(camera_spec.hfov)
+    camera = hydra.CameraConfig.from_hfov(width, height, hfov)
     camera_info = {
-        key: getattr(calibration, key) for key in ("fx", "fy", "cx", "cy", "width", "height")
+        key: getattr(camera, key) for key in ("fx", "fy", "cx", "cy", "width", "height")
     }
 
     agent_cfg = habitat_sim.agent.AgentConfiguration(
@@ -180,7 +181,9 @@ class HabitatInterface:
 
         try:
             scene = self.sim.semantic_scene
-            label_map = {_parse_instance(c.id): c.category.index() for c in scene.objects}
+            label_map = {
+                _parse_instance(c.id): c.category.index() for c in scene.objects
+            }
             name_map = {c.index(): c.name() for c in scene.categories}
             self._labelmap = LabelConverter.from_mapping(label_map, name_map)
             if reindex_labels:

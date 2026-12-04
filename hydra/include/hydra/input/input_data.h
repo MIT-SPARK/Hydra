@@ -108,7 +108,7 @@ struct InputData {
   //! Check if range value is in allowable sensor and data range
   bool inRange(float range_m) const;
 
-  //! Whether aligned depth contains an in-range observation with a valid label.
+  //! Whether camera depth contains a finite, in-range surface with a valid label.
   bool hasValidMeasurements(const Labelspace* labels = nullptr) const;
 
   /**

@@ -44,6 +44,7 @@
 #include <utility>
 
 #include "hydra/common/labelspace.h"
+#include "hydra/input/camera.h"
 #include "hydra/input/input_data_io.h"
 #include "hydra/utils/logging.h"
 
@@ -204,6 +205,16 @@ bool InputData::inRange(float range_m) const {
 }
 
 bool InputData::hasValidMeasurements(const Labelspace* labels) const {
+  if (depth_image.empty()) {
+    return false;
+  }
+
+  const auto camera = dynamic_cast<const Camera*>(&getSensor());
+  if (!camera || depth_image.cols != camera->getConfig().width ||
+      depth_image.rows != camera->getConfig().height) {
+    throw std::invalid_argument("Expected depth matching camera dimensions");
+  }
+
   if (!checkImageSizes(*this) ||
       (depth_image.type() != CV_32FC1 && depth_image.type() != CV_16UC1)) {
     throw std::invalid_argument("Expected aligned images and float or uint16 depth");
@@ -226,10 +237,24 @@ bool InputData::hasValidMeasurements(const Labelspace* labels) const {
       const auto depth = depth_image.type() == CV_32FC1
                              ? depth_image.at<float>(row, col)
                              : depth_image.at<uint16_t>(row, col) * 1.0e-3;
-      if (std::isfinite(depth) && inRange(depth) &&
-          (!labels || !labels->invalid_labels.count(label_image.at<int>(row, col)))) {
-        return true;
+      if (!std::isfinite(depth) || depth <= 0) {
+        continue;
       }
+
+      const auto range = camera->unprojectPixel(col, row, depth).norm();
+      if (!std::isfinite(range) || !inRange(range)) {
+        continue;
+      }
+
+      if (labels) {
+        const auto label = label_image.at<int>(row, col);
+        if (labels->invalid_labels.count(label) ||
+            camera->config.invalid_labels.count(label)) {
+          continue;
+        }
+      }
+
+      return true;
     }
   }
 

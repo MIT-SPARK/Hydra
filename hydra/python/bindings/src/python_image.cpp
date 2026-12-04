@@ -34,8 +34,11 @@
  * -------------------------------------------------------------------------- */
 #include "hydra/bindings/python_image.h"
 
+#include <config_utilities/validation.h>
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
+
+#include <stdexcept>
 
 #include "hydra/bindings/color_parser.h"
 #include "hydra/bindings/depth_parser.h"
@@ -124,6 +127,18 @@ cv::Mat getDepthImage(const PythonImage& img) { return getImage<DepthParser>(img
 cv::Mat getColorImage(const PythonImage& img) { return getImage<ColorParser>(img); }
 
 namespace python_image {
+namespace {
+
+template <typename Adapter>
+auto makeAdapter(const typename Adapter::Config& config) {
+  if (!config::isValid(config)) {
+    throw std::invalid_argument("Invalid input adapter configuration");
+  }
+
+  return std::make_unique<Adapter>(config);
+}
+
+}  // namespace
 
 // Keep OpenCV storage alive while Python holds a buffer view.
 struct CvImageWrapper {
@@ -286,19 +301,19 @@ void addBindings(py::module_& m) {
       .def_readwrite("distortion", &DepthImageRectifier::Config::distortion)
       .def_readwrite("target_T_source", &DepthImageRectifier::Config::target_T_source);
   py::class_<DepthImageRectifier, InputAdapter>(m, "DepthImageRectifier")
-      .def(py::init<const DepthImageRectifier::Config&>());
+      .def(py::init(&makeAdapter<DepthImageRectifier>));
   py::class_<ImageUndistorter::Config>(m, "ImageUndistorterConfig")
       .def(py::init<>())
       .def_readwrite("intrinsics", &ImageUndistorter::Config::intrinsics)
       .def_readwrite("distortion", &ImageUndistorter::Config::distortion);
   py::class_<ImageUndistorter, InputAdapter>(m, "ImageUndistorter")
-      .def(py::init<const ImageUndistorter::Config&>());
+      .def(py::init(&makeAdapter<ImageUndistorter>));
   py::class_<LabelRemapper::Config>(m, "LabelRemapperConfig")
       .def(py::init<>())
       .def_readwrite("mapping", &LabelRemapper::Config::mapping)
       .def_readwrite("default_label", &LabelRemapper::Config::default_label);
   py::class_<LabelRemapper, InputAdapter>(m, "LabelRemapper")
-      .def(py::init<const LabelRemapper::Config&>());
+      .def(py::init(&makeAdapter<LabelRemapper>));
 
   m.def("_get_color_image", [](const py::buffer& img) -> std::optional<CvImageWrapper> {
     const auto mat = getColorImage(img);

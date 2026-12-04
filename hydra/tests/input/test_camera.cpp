@@ -279,4 +279,34 @@ TEST(Camera, ValidMeasurementsRequireCoincidentDepthAndSemantics) {
   EXPECT_TRUE(data.hasValidMeasurements(&labels));
 }
 
+TEST(Camera, ScalesPrincipalPointsAtTheImageBoundary) {
+  auto config = createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2})->getConfig();
+  config.cx = 0;
+  config.cy = 0;
+  const Camera camera(config.scaled(1, 1), "scaled");
+  EXPECT_FLOAT_EQ(camera.getConfig().cx, -0.25f);
+  EXPECT_FLOAT_EQ(camera.getConfig().cy, -0.25f);
+  const auto ray = camera.unprojectPixel(0, 0, 2);
+  EXPECT_GT(ray.x(), 0);
+  EXPECT_GT(ray.y(), 0);
+}
+
+TEST(Camera, ValidMeasurementsUseRadialRangeAndSensorLabels) {
+  auto config = createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2})->getConfig();
+  config.invalid_labels = {1};
+  InputData data(std::make_shared<Camera>(config, "camera"));
+  EXPECT_FALSE(data.hasValidMeasurements());
+  data.depth_image = cv::Mat::zeros(2, 2, CV_32FC1);
+  data.depth_image.at<float>(0, 0) = 4;
+  EXPECT_FALSE(data.hasValidMeasurements());
+  data.depth_image.at<float>(1, 1) = 2;
+  EXPECT_TRUE(data.hasValidMeasurements());
+  data.label_image = cv::Mat::ones(2, 2, CV_32SC1);
+  Labelspace labels;
+  labels.total_labels = 3;
+  EXPECT_FALSE(data.hasValidMeasurements(&labels));
+  data.label_image.at<int>(1, 1) = 2;
+  EXPECT_TRUE(data.hasValidMeasurements(&labels));
+}
+
 }  // namespace hydra

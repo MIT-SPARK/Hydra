@@ -79,10 +79,6 @@ void checkCalibration(const Eigen::Matrix3d& intrinsics,
                          "distortion coefficients must be finite");
 }
 
-cv::Matx33d cameraMatrix(const Camera::Config& config) {
-  return {config.fx, 0, config.cx, 0, config.fy, config.cy, 0, 0, 1};
-}
-
 const Camera& outputCamera(const InputData& data) {
   const auto camera = dynamic_cast<const Camera*>(&data.getSensor());
   if (!camera) {
@@ -210,11 +206,13 @@ void ImageUndistorter::update(InputData& data) const {
   const auto& target = outputCamera(data).getConfig();
   cv::Mat intrinsic;
   cv::eigen2cv(config.intrinsics, intrinsic);
+  cv::Mat output_intrinsics;
+  cv::eigen2cv(target.intrinsics(), output_intrinsics);
   cv::Mat x, y;
   cv::initUndistortRectifyMap(intrinsic,
                               config.distortion,
                               cv::Mat(),
-                              cameraMatrix(target),
+                              output_intrinsics,
                               cv::Size(target.width, target.height),
                               CV_32FC1,
                               x,

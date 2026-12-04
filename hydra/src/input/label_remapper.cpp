@@ -84,6 +84,8 @@ void declare_config(LabelRemapper::Config& config) {
   field<Path::Absolute>(config.remap_path, "remap_path");
   field(config.default_label, "default_label");
   field(config.mapping, "mapping");
+  checkCondition(!config.remap_path.empty() || !config.mapping.empty(),
+                 "Provide remap_path or a nonempty mapping");
   if (!config.remap_path.empty()) {
     check<Path::Exists>(config.remap_path, "remap_path");
   }
@@ -104,7 +106,7 @@ LabelRemapper::LabelRemapper(const Config& config)
 }
 
 void LabelRemapper::update(InputData& data) const {
-  if (label_remapping_.empty() && !config.remap_path.empty()) {
+  if (label_remapping_.empty()) {
     return;
   }
 

@@ -77,12 +77,12 @@ void declare_config(Camera::Config& config) {
 
   check(config.width, GT, 0, "width");
   check(config.height, GT, 0, "height");
-  check(config.cx, GE, 0, "cx");
-  check(config.cy, GE, 0, "cy");
+  checkCondition(std::isfinite(config.cx), "cx must be finite");
+  checkCondition(std::isfinite(config.cy), "cy must be finite");
   check(config.fx, GT, 0, "fx");
   check(config.fy, GT, 0, "fy");
-  checkCondition(config.cx <= config.width, "param 'cx' is expected <= 'width'");
-  checkCondition(config.cy <= config.height, "param 'cy' is expected <= 'height'");
+  checkCondition(std::isfinite(config.fx), "fx must be finite");
+  checkCondition(std::isfinite(config.fy), "fy must be finite");
 }
 
 Camera::Config Camera::Config::fromHfov(int columns, int rows, double hfov_degrees) {

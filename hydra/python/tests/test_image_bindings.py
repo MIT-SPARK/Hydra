@@ -1,5 +1,6 @@
 """Test python image conversion."""
 
+import hydra_python as hydra
 import numpy as np
 import pytest
 from hydra_python._hydra_bindings import (
@@ -136,3 +137,18 @@ def test_unsqueeze_tensor():
         np.newaxis,
     ]
     assert (_get_color_image(valid_image) == expected).all()
+
+
+def test_inline_remapping_uses_default_for_missing_labels():
+    config = hydra.LabelRemapperConfig()
+    config.mapping = {1: 3}
+    config.default_label = 7
+    adapter = hydra.LabelRemapper(config)
+    labels = np.array([[1, 2], [2, 1]], dtype=np.int32)
+    result = adapter.apply(None, labels=labels)
+    assert np.array_equal(np.asarray(result["labels"]), [[3, 7], [7, 3]])
+
+
+def test_unconfigured_label_remapper_is_rejected():
+    with pytest.raises(ValueError, match="adapter configuration"):
+        hydra.LabelRemapper(hydra.LabelRemapperConfig())

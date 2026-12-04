@@ -37,10 +37,12 @@ sizes still fail validation. Do not apply adapters to finalized vertex/range
 images or configure them again for dataset readers that already apply them.
 
 Python can call `adapter.apply(camera, color=rgb, depth=depth, labels=labels)`
-before inference. Returned arrays own their storage independently of later calls.
+before inference. Use `np.asarray(result["depth"])` to view a returned image buffer;
+the view remains valid across later adapter calls.
 
 Python readers use the native `Camera` directly: `camera.scaled(width, height)`
 scales its calibration, and `project_points(camera, xyz, labels, target_T_source)`
 projects an N×3 point array with nearest-surface labels. The same projection is
 used by `DepthImageRectifier`. `LabelRemapper` also accepts an inline `mapping`
 instead of a `remap_path` file, with unmapped IDs assigned to `default_label`.
+Supply a nonempty `mapping` or a `remap_path`.
