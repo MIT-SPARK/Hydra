@@ -175,7 +175,10 @@ bool PythonPipeline::step(const std::shared_ptr<SensorInputPacket>& packet,
   auto input = std::make_shared<InputData>(sensor);
   input->timestamp_ns = packet->timestamp_ns;
   input->world_T_body = odom_T_body;
-  packet->fillInputData(*input);
+  if (!packet->fillInputData(*input)) {
+    return false;
+  }
+
   for (const auto& adapter : adapters_) {
     if (adapter) {
       adapter->update(*input);
@@ -244,6 +247,30 @@ void addBindings(pybind11::module_& m) {
            "show_config"_a = true)
       .def("start", &PythonPipeline::start)
       .def("stop", &PythonPipeline::stop, "force"_a = false)
+      .def(
+          "step",
+          [](PythonPipeline& pipeline,
+             uint64_t stamp,
+             const Eigen::Matrix4d& pose,
+             const py::buffer& rgb,
+             const py::buffer& depth,
+             const py::buffer& labels) {
+            const auto rotation = pose.topLeftCorner<3, 3>();
+            if (!pose.allFinite() || !rotation.isUnitary(1.0e-4) ||
+                std::abs(rotation.determinant() - 1.0) > 1.0e-4 ||
+                !pose.row(3).isApprox(Eigen::RowVector4d(0, 0, 0, 1))) {
+              throw std::invalid_argument("Expected a finite rigid body pose");
+            }
+
+            return pipeline.step(
+                std::make_shared<PythonImageInput>(stamp, rgb, depth, labels),
+                Eigen::Isometry3d(pose));
+          },
+          "timestamp_ns"_a,
+          "world_T_body"_a,
+          "rgb"_a,
+          "depth"_a,
+          "labels"_a)
       .def(
           "save",
           [](const PythonPipeline& pipeline, const std::optional<fs::path>& output) {

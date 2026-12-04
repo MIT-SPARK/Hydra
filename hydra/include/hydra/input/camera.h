@@ -47,6 +47,8 @@
 // purposes notwithstanding any copyright notation herein.
 #pragma once
 
+#include <utility>
+
 #include "hydra/input/input_data.h"
 #include "hydra/input/sensor.h"
 
@@ -71,6 +73,12 @@ class Camera : public Sensor {
     float fx = -1.0;
     /// Camera focal length (y-axis)
     float fy = -1.0;
+
+    //! Resize calibration while preserving pixel-center coordinates.
+    Config scaled(int width, int height) const;
+    Eigen::Matrix3d intrinsics() const;
+    //! Build square-pixel calibration from horizontal field of view in degrees.
+    static Config fromHfov(int width, int height, double hfov_degrees);
   };
 
   explicit Camera(const Config& config, const std::string& name);
@@ -98,6 +106,12 @@ class Camera : public Sensor {
                             float inflation_distance = 0.0f) const override;
 
   Eigen::Vector3f unprojectPixel(float u, float v, float z) const;
+
+  //! Project to nearest pixels, keeping the nearest depth and its optional label.
+  std::pair<cv::Mat, cv::Mat> projectPoints(
+      const cv::Mat& points,
+      const cv::Mat& labels = {},
+      const Eigen::Matrix4d& target_T_source = Eigen::Matrix4d::Identity()) const;
 
   cv::Mat computeVertexMap(const cv::Mat& depth_image,
                            const Eigen::Isometry3f* T_W_C = nullptr) const;

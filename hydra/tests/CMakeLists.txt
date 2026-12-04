@@ -34,6 +34,7 @@ add_executable(
   frontend/test_feature_selector.cpp
   frontend/test_keyframe_selector.cpp
   input/test_camera.cpp
+  input/test_image_adapters.cpp
   input/test_input_data_io.cpp
   input/test_lidar.cpp
   input/test_sensor.cpp

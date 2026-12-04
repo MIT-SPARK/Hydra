@@ -115,11 +115,11 @@ PYBIND11_MODULE(_hydra_bindings, m) {
   ::hydra::python::logging_utilities::addBindings(m);
   ::hydra::python::labelspace::addBindings(m);
   ::hydra::python::python_evaluation::addBindings(m);
+  ::hydra::python::python_sensors::addBindings(m);
   ::hydra::python::python_image::addBindings(m);
   ::hydra::python::python_pipeline::addBindings(m);
   ::hydra::python::python_reconstruction::addBindings(m);
   ::hydra::python::python_sensor_input::addBindings(m);
-  ::hydra::python::python_sensors::addBindings(m);
 
   py::class_<RunContext, std::shared_ptr<RunContext>>(m, "RunContext")
       .def(py::init([](const Labelspace* labelspace) {

@@ -43,6 +43,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "hydra/common/labelspace.h"
 #include "hydra/input/input_data_io.h"
 #include "hydra/utils/logging.h"
 
@@ -53,6 +54,27 @@ inline std::string showTypeInfo(const cv::Mat& mat) {
   std::stringstream ss;
   ss << "{depth: " << mat.depth() << ", channels: " << mat.channels() << "}";
   return ss.str();
+}
+
+bool checkImageSizes(const InputData& data) {
+  if (data.depth_image.empty()) {
+    return true;
+  }
+
+  const std::pair<const char*, const cv::Mat*> images[] = {
+      {"color", &data.color_image},
+      {"labels", &data.label_image},
+      {"instances", &data.instance_image},
+      {"traversability", &data.traversability_image},
+      {"color mask", &data.color_mask}};
+  for (const auto& [name, image] : images) {
+    if (!image->empty() && image->size() != data.depth_image.size()) {
+      HYDRA_LOG(ERROR, "{} dimensions do not match depth after input adapters", name);
+      return false;
+    }
+  }
+
+  return true;
 }
 
 bool convertDepth(InputData& data) {
@@ -181,7 +203,44 @@ bool InputData::inRange(float range_m) const {
          range_m <= max_range;
 }
 
+bool InputData::hasValidMeasurements(const Labelspace* labels) const {
+  if (!checkImageSizes(*this) ||
+      (depth_image.type() != CV_32FC1 && depth_image.type() != CV_16UC1)) {
+    throw std::invalid_argument("Expected aligned images and float or uint16 depth");
+  }
+
+  if (labels) {
+    if (label_image.empty() || label_image.type() != LabelMatType) {
+      throw std::invalid_argument("Expected int32 semantic labels");
+    }
+
+    double lower, upper;
+    cv::minMaxLoc(label_image, &lower, &upper);
+    if (lower < 0 || upper >= labels->total_labels) {
+      throw std::invalid_argument("Semantic label exceeds configured taxonomy");
+    }
+  }
+
+  for (int row = 0; row < depth_image.rows; ++row) {
+    for (int col = 0; col < depth_image.cols; ++col) {
+      const auto depth = depth_image.type() == CV_32FC1
+                             ? depth_image.at<float>(row, col)
+                             : depth_image.at<uint16_t>(row, col) * 1.0e-3;
+      if (std::isfinite(depth) && inRange(depth) &&
+          (!labels || !labels->invalid_labels.count(label_image.at<int>(row, col)))) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 bool InputData::finalize(bool vertices_in_world_frame, bool normalize_labels) {
+  if (!checkImageSizes(*this)) {
+    return false;
+  }
+
   if (!convertDepth(*this)) {
     HYDRA_LOG(ERROR, "Unable to normalize depth");
     return false;

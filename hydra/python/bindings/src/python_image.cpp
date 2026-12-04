@@ -34,11 +34,16 @@
  * -------------------------------------------------------------------------- */
 #include "hydra/bindings/python_image.h"
 
+#include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 
 #include "hydra/bindings/color_parser.h"
 #include "hydra/bindings/depth_parser.h"
 #include "hydra/bindings/label_parser.h"
+#include "hydra/common/labelspace.h"
+#include "hydra/input/camera.h"
+#include "hydra/input/image_adapters.h"
+#include "hydra/input/label_remapper.h"
 #include "hydra/utils/logging.h"
 
 namespace py = pybind11;
@@ -120,7 +125,7 @@ cv::Mat getColorImage(const PythonImage& img) { return getImage<ColorParser>(img
 
 namespace python_image {
 
-// binding for unit tests
+// Keep OpenCV storage alive while Python holds a buffer view.
 struct CvImageWrapper {
   explicit CvImageWrapper(const cv::Mat& img) : mat(img) {}
 
@@ -158,7 +163,6 @@ size_t getDims(const cv::Mat& img) {
   return img.channels() != 1 ? img.dims + 1 : img.dims;
 }
 
-// these bindings are directly for tests
 void addBindings(py::module_& m) {
   // GCOVR_EXCL_START
   py::class_<CvImageWrapper>(m, "_HydraImage", py::buffer_protocol())
@@ -197,6 +201,104 @@ void addBindings(py::module_& m) {
                                getStrideVector(img.mat));
       });
   // GCOVR_EXCL_STOP
+
+  using namespace pybind11::literals;
+  m.def(
+      "project_points",
+      [](const Camera& camera,
+         const Eigen::Matrix<float, Eigen::Dynamic, 3, Eigen::RowMajor>& points,
+         const Eigen::VectorXi& labels,
+         const Eigen::Matrix4d& target_T_source) {
+        const cv::Mat xyz(
+            points.rows(), 1, CV_32FC3, const_cast<float*>(points.data()));
+        const cv::Mat ids(labels.size(), 1, CV_32SC1, const_cast<int*>(labels.data()));
+        const auto [depth, projected] = camera.projectPoints(xyz, ids, target_T_source);
+        return py::make_tuple(
+            CvImageWrapper(depth),
+            projected.empty() ? py::none() : py::cast(CvImageWrapper(projected)));
+      },
+      "camera"_a,
+      "points"_a,
+      "labels"_a = Eigen::VectorXi(),
+      "target_T_source"_a = Eigen::Matrix4d::Identity().eval());
+  m.def(
+      "has_valid_measurements",
+      [](const Sensor::Ptr& sensor,
+         const py::buffer& depth,
+         const py::object& labels,
+         const Labelspace* labelspace) {
+        InputData data(sensor);
+        data.depth_image = getDepthImage(depth);
+        if (!labels.is_none()) {
+          data.label_image = getLabelImage(labels.cast<py::buffer>());
+        }
+
+        return data.hasValidMeasurements(labelspace);
+      },
+      "sensor"_a,
+      "depth"_a,
+      "labels"_a = py::none(),
+      "labelspace"_a = nullptr);
+  py::class_<InputAdapter>(m, "InputAdapter")
+      .def(
+          "apply",
+          [](const InputAdapter& adapter,
+             const Sensor::Ptr& sensor,
+             const py::object& color,
+             const py::object& depth,
+             const py::object& labels) {
+            InputData data(sensor);
+            if (!color.is_none()) {
+              data.color_image = getColorImage(color.cast<py::buffer>());
+            }
+
+            if (!depth.is_none()) {
+              data.depth_image = getDepthImage(depth.cast<py::buffer>());
+            }
+
+            if (!labels.is_none()) {
+              data.label_image = getLabelImage(labels.cast<py::buffer>());
+            }
+
+            adapter.update(data);
+            py::dict result;
+            if (!data.color_image.empty()) {
+              result["color"] = CvImageWrapper(data.color_image);
+            }
+
+            if (!data.depth_image.empty()) {
+              result["depth"] = CvImageWrapper(data.depth_image);
+            }
+
+            if (!data.label_image.empty()) {
+              result["labels"] = CvImageWrapper(data.label_image);
+            }
+
+            return result;
+          },
+          "sensor"_a,
+          "color"_a = py::none(),
+          "depth"_a = py::none(),
+          "labels"_a = py::none());
+  py::class_<DepthImageRectifier::Config>(m, "DepthImageRectifierConfig")
+      .def(py::init<>())
+      .def_readwrite("intrinsics", &DepthImageRectifier::Config::intrinsics)
+      .def_readwrite("distortion", &DepthImageRectifier::Config::distortion)
+      .def_readwrite("target_T_source", &DepthImageRectifier::Config::target_T_source);
+  py::class_<DepthImageRectifier, InputAdapter>(m, "DepthImageRectifier")
+      .def(py::init<const DepthImageRectifier::Config&>());
+  py::class_<ImageUndistorter::Config>(m, "ImageUndistorterConfig")
+      .def(py::init<>())
+      .def_readwrite("intrinsics", &ImageUndistorter::Config::intrinsics)
+      .def_readwrite("distortion", &ImageUndistorter::Config::distortion);
+  py::class_<ImageUndistorter, InputAdapter>(m, "ImageUndistorter")
+      .def(py::init<const ImageUndistorter::Config&>());
+  py::class_<LabelRemapper::Config>(m, "LabelRemapperConfig")
+      .def(py::init<>())
+      .def_readwrite("mapping", &LabelRemapper::Config::mapping)
+      .def_readwrite("default_label", &LabelRemapper::Config::default_label);
+  py::class_<LabelRemapper, InputAdapter>(m, "LabelRemapper")
+      .def(py::init<const LabelRemapper::Config&>());
 
   m.def("_get_color_image", [](const py::buffer& img) -> std::optional<CvImageWrapper> {
     const auto mat = getColorImage(img);

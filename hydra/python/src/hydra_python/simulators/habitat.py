@@ -24,6 +24,8 @@ def _make_sensor(sensor_type, width=640, height=480, hfov=90.0, z_offset=0.0):
 def _make_habitat_config(scene, z_offset=0.0, agent_radius=0.1):
     import habitat_sim
 
+    import hydra_python as hydra
+
     sim_cfg = habitat_sim.SimulatorConfiguration()
     path = scene.parent.parent
     json_path = path / "mp3d.scene_dataset_config.json"
@@ -45,14 +47,9 @@ def _make_habitat_config(scene, z_offset=0.0, agent_radius=0.1):
 
     camera_spec = sensor_specs[0]
     height, width = camera_spec.resolution
-    focal_length = width / (2.0 * np.tan(float(camera_spec.hfov) * np.pi / 360.0))
+    calibration = hydra.CameraConfig.from_hfov(width, height, float(camera_spec.hfov))
     camera_info = {
-        "fx": float(focal_length),
-        "fy": float(focal_length),
-        "cx": float(width / 2.0),
-        "cy": float(height / 2.0),
-        "width": int(width),
-        "height": int(height),
+        key: getattr(calibration, key) for key in ("fx", "fy", "cx", "cy", "width", "height")
     }
 
     agent_cfg = habitat_sim.agent.AgentConfiguration(
@@ -183,9 +180,7 @@ class HabitatInterface:
 
         try:
             scene = self.sim.semantic_scene
-            label_map = {
-                _parse_instance(c.id): c.category.index() for c in scene.objects
-            }
+            label_map = {_parse_instance(c.id): c.category.index() for c in scene.objects}
             name_map = {c.index(): c.name() for c in scene.categories}
             self._labelmap = LabelConverter.from_mapping(label_map, name_map)
             if reindex_labels:

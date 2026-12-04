@@ -80,23 +80,31 @@ static const auto reg =
 
 void declare_config(LabelRemapper::Config& config) {
   using namespace config;
-  name("ColormappedLabelsAdapter::Config");
+  name("LabelRemapper::Config");
   field<Path::Absolute>(config.remap_path, "remap_path");
   field(config.default_label, "default_label");
-  check<Path::Exists>(config.remap_path, "remap_path");
+  field(config.mapping, "mapping");
+  if (!config.remap_path.empty()) {
+    check<Path::Exists>(config.remap_path, "remap_path");
+  }
 }
 
 LabelRemapper::LabelRemapper(const Config& config)
     : config(config::checkValid(config)) {
-  const auto node = YAML::LoadFile(config.remap_path);
-  const auto remappings = node.as<std::vector<LabelRemapRow>>();
-  for (const auto& [sub, super] : remappings) {
+  if (!config.remap_path.empty()) {
+    const auto node = YAML::LoadFile(config.remap_path);
+    for (const auto& [sub, super] : node.as<std::vector<LabelRemapRow>>()) {
+      label_remapping_[sub] = super;
+    }
+  }
+
+  for (const auto& [sub, super] : config.mapping) {
     label_remapping_[sub] = super;
   }
 }
 
 void LabelRemapper::update(InputData& data) const {
-  if (label_remapping_.empty()) {
+  if (label_remapping_.empty() && !config.remap_path.empty()) {
     return;
   }
 

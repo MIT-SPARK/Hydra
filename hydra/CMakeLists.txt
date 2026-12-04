@@ -31,7 +31,7 @@ find_package(nanoflann REQUIRED)
 find_package(spatial_hash REQUIRED)
 find_package(spark_dsg REQUIRED)
 find_package(teaserpp REQUIRED)
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs calib3d)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBZIP REQUIRED IMPORTED_TARGET libzip)
 # we turn off PCL precompile internally to get around having vtk linked. Note: kdtree is

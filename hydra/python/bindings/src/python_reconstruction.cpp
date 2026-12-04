@@ -175,7 +175,9 @@ bool PythonReconstruction::stepImpl(const std::shared_ptr<SensorInputPacket>& pa
   auto data = std::make_shared<InputData>(sensor);
   data->timestamp_ns = packet->timestamp_ns;
   data->world_T_body = odom_T_body;
-  packet->fillInputData(*data);
+  if (!packet->fillInputData(*data)) {
+    return false;
+  }
 
   if (!module_->step(data)) {
     return false;
