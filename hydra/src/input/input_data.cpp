@@ -57,6 +57,24 @@ inline std::string showTypeInfo(const cv::Mat& mat) {
   return ss.str();
 }
 
+const Camera& depthCamera(const InputData& data) {
+  const auto camera = dynamic_cast<const Camera*>(&data.getSensor());
+  if (!camera) {
+    throw std::invalid_argument("Expected a camera depth sensor");
+  }
+
+  const auto& config = camera->getConfig();
+  if (data.depth_image.size() != cv::Size(config.width, config.height)) {
+    throw std::invalid_argument("Expected depth matching camera dimensions");
+  }
+
+  return *camera;
+}
+
+bool supportedDepthType(const cv::Mat& depth) {
+  return depth.type() == CV_32FC1 || depth.type() == CV_16UC1;
+}
+
 bool checkImageSizes(const InputData& data) {
   if (data.depth_image.empty()) {
     return true;
@@ -209,14 +227,8 @@ bool InputData::hasValidMeasurements(const Labelspace* labels) const {
     return false;
   }
 
-  const auto camera = dynamic_cast<const Camera*>(&getSensor());
-  if (!camera || depth_image.cols != camera->getConfig().width ||
-      depth_image.rows != camera->getConfig().height) {
-    throw std::invalid_argument("Expected depth matching camera dimensions");
-  }
-
-  if (!checkImageSizes(*this) ||
-      (depth_image.type() != CV_32FC1 && depth_image.type() != CV_16UC1)) {
+  const auto& camera = depthCamera(*this);
+  if (!checkImageSizes(*this) || !supportedDepthType(depth_image)) {
     throw std::invalid_argument("Expected aligned images and float or uint16 depth");
   }
 
@@ -241,7 +253,7 @@ bool InputData::hasValidMeasurements(const Labelspace* labels) const {
         continue;
       }
 
-      const auto range = camera->unprojectPixel(col, row, depth).norm();
+      const auto range = camera.unprojectPixel(col, row, depth).norm();
       if (!std::isfinite(range) || !inRange(range)) {
         continue;
       }
@@ -249,7 +261,7 @@ bool InputData::hasValidMeasurements(const Labelspace* labels) const {
       if (labels) {
         const auto label = label_image.at<int>(row, col);
         if (labels->invalid_labels.count(label) ||
-            camera->config.invalid_labels.count(label)) {
+            camera.config.invalid_labels.count(label)) {
           continue;
         }
       }

@@ -255,16 +255,9 @@ void addBindings(pybind11::module_& m) {
              const py::buffer& rgb,
              const py::buffer& depth,
              const py::buffer& labels) {
-            const auto rotation = pose.topLeftCorner<3, 3>();
-            if (!pose.allFinite() || !rotation.isUnitary(1.0e-4) ||
-                std::abs(rotation.determinant() - 1.0) > 1.0e-4 ||
-                !pose.row(3).isApprox(Eigen::RowVector4d(0, 0, 0, 1))) {
-              throw std::invalid_argument("Expected a finite rigid body pose");
-            }
-
             return pipeline.step(
                 std::make_shared<PythonImageInput>(stamp, rgb, depth, labels),
-                Eigen::Isometry3d(pose));
+                poseFromMatrix(pose));
           },
           "timestamp_ns"_a,
           "world_T_body"_a,

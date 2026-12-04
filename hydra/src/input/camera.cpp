@@ -62,6 +62,22 @@ static const auto registration =
     config::RegistrationWithConfig<Sensor, Camera, Camera::Config, std::string>(
         "camera");
 
+bool validDimensions(int width, int height) { return width > 0 && height > 0; }
+
+bool validHorizontalFov(double degrees) {
+  return std::isfinite(degrees) && degrees > 0 && degrees < 180;
+}
+
+bool validProjectionInput(const cv::Mat& points, const cv::Mat& labels) {
+  const auto matching_labels =
+      labels.type() == CV_32SC1 && labels.size() == points.size();
+  return points.type() == CV_32FC3 && (labels.empty() || matching_labels);
+}
+
+bool containsPixel(const Camera::Config& camera, double u, double v) {
+  return u > -0.5 && u < camera.width - 0.5 && v > -0.5 && v < camera.height - 0.5;
+}
+
 }  // namespace
 
 void declare_config(Camera::Config& config) {
@@ -86,8 +102,7 @@ void declare_config(Camera::Config& config) {
 }
 
 Camera::Config Camera::Config::fromHfov(int columns, int rows, double hfov_degrees) {
-  if (columns <= 0 || rows <= 0 || !std::isfinite(hfov_degrees) || hfov_degrees <= 0 ||
-      hfov_degrees >= 180) {
+  if (!validDimensions(columns, rows) || !validHorizontalFov(hfov_degrees)) {
     throw std::invalid_argument(
         "Expected positive camera dimensions and 0 < HFOV < 180");
   }
@@ -103,7 +118,7 @@ Camera::Config Camera::Config::fromHfov(int columns, int rows, double hfov_degre
 }
 
 Camera::Config Camera::Config::scaled(int columns, int rows) const {
-  if (columns <= 0 || rows <= 0 || width <= 0 || height <= 0) {
+  if (!validDimensions(columns, rows) || !validDimensions(width, height)) {
     throw std::invalid_argument("Camera dimensions must be positive");
   }
 
@@ -160,8 +175,7 @@ bool Camera::finalizeRepresentations(InputData& input, bool force_world_frame) c
     return true;
   }
 
-  if (input.depth_image.empty() || input.depth_image.cols != config_.width ||
-      input.depth_image.rows != config_.height) {
+  if (input.depth_image.size() != cv::Size(config_.width, config_.height)) {
     return false;
   }
 
@@ -241,13 +255,11 @@ Eigen::Vector3f Camera::unprojectPixel(float u, float v, float z) const {
       z * (u - config_.cx) / config_.fx, z * (v - config_.cy) / config_.fy, z);
 }
 
-std::pair<cv::Mat, cv::Mat> Camera::projectPoints(
+Camera::Projection Camera::projectPoints(
     const cv::Mat& points,
     const cv::Mat& labels,
-    const Eigen::Matrix4d& target_T_source) const {
-  if (points.type() != CV_32FC3 ||
-      (!labels.empty() &&
-       (labels.type() != CV_32SC1 || labels.size() != points.size()))) {
+    const Eigen::Isometry3d& target_T_source) const {
+  if (!validProjectionInput(points, labels)) {
     throw std::invalid_argument("Expected float XYZ points and matching int32 labels");
   }
 
@@ -258,16 +270,15 @@ std::pair<cv::Mat, cv::Mat> Camera::projectPoints(
   for (int row = 0; row < points.rows; ++row) {
     for (int col = 0; col < points.cols; ++col) {
       const auto& xyz = points.at<cv::Vec3f>(row, col);
-      const Eigen::Vector4d point =
-          target_T_source * Eigen::Vector4d(xyz[0], xyz[1], xyz[2], 1);
+      const Eigen::Vector3d point =
+          target_T_source * Eigen::Vector3d(xyz[0], xyz[1], xyz[2]);
       if (!point.allFinite() || point.z() <= 0) {
         continue;
       }
 
       const auto u = config_.fx * point.x() / point.z() + config_.cx;
       const auto v = config_.fy * point.y() / point.z() + config_.cy;
-      if (u <= -0.5 || u >= config_.width - 0.5 || v <= -0.5 ||
-          v >= config_.height - 0.5) {
+      if (!containsPixel(config_, u, v)) {
         continue;
       }
 

@@ -260,10 +260,10 @@ TEST(Camera, ProjectsNearestDepthAndCorrespondingLabels) {
                           cv::Vec3f(0, 0, -1),
                           cv::Vec3f(100, 0, 1));
   const cv::Mat labels = (cv::Mat_<int>(1, 4) << 9, 4, 8, 7);
-  const auto [depth, projected] = camera->projectPoints(points, labels);
-  EXPECT_EQ(cv::countNonZero(depth), 1);
-  EXPECT_FLOAT_EQ(depth.at<float>(2, 2), 2);
-  EXPECT_EQ(projected.at<int>(2, 2), 4);
+  const auto projection = camera->projectPoints(points, labels);
+  EXPECT_EQ(cv::countNonZero(projection.depth), 1);
+  EXPECT_FLOAT_EQ(projection.depth.at<float>(2, 2), 2);
+  EXPECT_EQ(projection.labels.at<int>(2, 2), 4);
 }
 
 TEST(Camera, ValidMeasurementsRequireCoincidentDepthAndSemantics) {

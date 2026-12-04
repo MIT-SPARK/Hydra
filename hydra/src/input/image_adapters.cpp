@@ -49,6 +49,7 @@
 #include <stdexcept>
 
 #include "hydra/input/camera.h"
+#include "hydra/utils/geometry_utilities.h"
 
 namespace hydra {
 namespace {
@@ -62,16 +63,25 @@ const auto image_registration =
                                    ImageUndistorter,
                                    ImageUndistorter::Config>("ImageUndistorter");
 
+bool isPinholeCalibration(const Eigen::Matrix3d& intrinsics) {
+  if (!intrinsics.allFinite() || intrinsics(0, 0) <= 0 || intrinsics(1, 1) <= 0) {
+    return false;
+  }
+
+  return intrinsics(0, 1) == 0 && intrinsics(1, 0) == 0 &&
+         intrinsics.row(2).isApprox(Eigen::RowVector3d(0, 0, 1));
+}
+
+bool supportedDistortionSize(size_t count) {
+  return count == 0 || count == 4 || count == 5 || count == 8 || count == 12 ||
+         count == 14;
+}
+
 void checkCalibration(const Eigen::Matrix3d& intrinsics,
                       const std::vector<double>& distortion) {
-  config::checkCondition(intrinsics.allFinite() && intrinsics(0, 0) > 0 &&
-                             intrinsics(1, 1) > 0 && intrinsics(0, 1) == 0 &&
-                             intrinsics(1, 0) == 0 &&
-                             intrinsics.row(2).isApprox(Eigen::RowVector3d(0, 0, 1)),
+  config::checkCondition(isPinholeCalibration(intrinsics),
                          "intrinsics must be a finite pinhole calibration");
-  const auto count = distortion.size();
-  config::checkCondition(count == 0 || count == 4 || count == 5 || count == 8 ||
-                             count == 12 || count == 14,
+  config::checkCondition(supportedDistortionSize(distortion.size()),
                          "distortion must have 0, 4, 5, 8, 12, or 14 coefficients");
   config::checkCondition(std::all_of(distortion.begin(),
                                      distortion.end(),
@@ -134,16 +144,10 @@ void declare_config(DepthImageRectifier::Config& config) {
   name("DepthImageRectifier");
   field(config.intrinsics, "intrinsics");
   field(config.distortion, "distortion");
-  field(config.target_T_source, "target_T_source");
+  field(config.target_T_source.matrix(), "target_T_source");
   checkCalibration(config.intrinsics, config.distortion);
-  const auto rotation = config.target_T_source.topLeftCorner<3, 3>();
-  checkCondition(
-      config.target_T_source.allFinite() &&
-          (rotation.transpose() * rotation)
-              .isApprox(Eigen::Matrix3d::Identity(), 1.0e-5) &&
-          std::abs(rotation.determinant() - 1.0) < 1.0e-5 &&
-          config.target_T_source.row(3).isApprox(Eigen::RowVector4d(0, 0, 0, 1)),
-      "target_T_source must be a finite rigid transform");
+  checkCondition(isRigidTransform(config.target_T_source),
+                 "target_T_source must be a finite rigid transform");
 }
 
 void declare_config(ImageUndistorter::Config& config) {
@@ -194,7 +198,7 @@ void DepthImageRectifier::update(InputData& data) const {
   }
 
   data.depth_image =
-      outputCamera(data).projectPoints(points, {}, config.target_T_source).first;
+      outputCamera(data).projectPoints(points, {}, config.target_T_source).depth;
 }
 
 ImageUndistorter::ImageUndistorter(const Config& config)

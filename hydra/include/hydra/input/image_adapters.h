@@ -34,7 +34,7 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 
-#include <Eigen/Core>
+#include <Eigen/Geometry>
 #include <vector>
 
 #include "hydra/input/input_adapter.h"
@@ -49,7 +49,7 @@ class DepthImageRectifier : public InputAdapter {
     //! OpenCV radial/tangential distortion; empty means pinhole.
     std::vector<double> distortion;
     //! Rigid transform from the depth camera to the output sensor frame.
-    Eigen::Matrix4d target_T_source = Eigen::Matrix4d::Identity();
+    Eigen::Isometry3d target_T_source = Eigen::Isometry3d::Identity();
   };
 
   explicit DepthImageRectifier(const Config& config);

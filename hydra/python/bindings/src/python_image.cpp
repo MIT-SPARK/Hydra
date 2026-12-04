@@ -43,6 +43,7 @@
 #include "hydra/bindings/color_parser.h"
 #include "hydra/bindings/depth_parser.h"
 #include "hydra/bindings/label_parser.h"
+#include "hydra/bindings/python_sensor_input.h"
 #include "hydra/common/labelspace.h"
 #include "hydra/input/camera.h"
 #include "hydra/input/image_adapters.h"
@@ -227,10 +228,12 @@ void addBindings(py::module_& m) {
         const cv::Mat xyz(
             points.rows(), 1, CV_32FC3, const_cast<float*>(points.data()));
         const cv::Mat ids(labels.size(), 1, CV_32SC1, const_cast<int*>(labels.data()));
-        const auto [depth, projected] = camera.projectPoints(xyz, ids, target_T_source);
-        return py::make_tuple(
-            CvImageWrapper(depth),
-            projected.empty() ? py::none() : py::cast(CvImageWrapper(projected)));
+        const auto projection =
+            camera.projectPoints(xyz, ids, poseFromMatrix(target_T_source));
+        return py::make_tuple(CvImageWrapper(projection.depth),
+                              projection.labels.empty()
+                                  ? py::none()
+                                  : py::cast(CvImageWrapper(projection.labels)));
       },
       "camera"_a,
       "points"_a,
@@ -299,7 +302,14 @@ void addBindings(py::module_& m) {
       .def(py::init<>())
       .def_readwrite("intrinsics", &DepthImageRectifier::Config::intrinsics)
       .def_readwrite("distortion", &DepthImageRectifier::Config::distortion)
-      .def_readwrite("target_T_source", &DepthImageRectifier::Config::target_T_source);
+      .def_property(
+          "target_T_source",
+          [](const DepthImageRectifier::Config& config) {
+            return config.target_T_source.matrix().eval();
+          },
+          [](DepthImageRectifier::Config& config, const Eigen::Matrix4d& matrix) {
+            config.target_T_source = poseFromMatrix(matrix);
+          });
   py::class_<DepthImageRectifier, InputAdapter>(m, "DepthImageRectifier")
       .def(py::init(&makeAdapter<DepthImageRectifier>));
   py::class_<ImageUndistorter::Config>(m, "ImageUndistorterConfig")

@@ -338,7 +338,13 @@ def test_input_adapter_rectifies_depth_before_keyframe_logging(tmp_path):
     from hydra_python.image_store.inputdata import read_input_zip
 
     intrinsics = [[20, 0, 11.75], [0, 20, 11.75], [0, 0, 1]]
-    adapter = {"type": "DepthImageRectifier", "intrinsics": intrinsics}
+    pose = np.eye(4)
+    pose[2, 3] = 2
+    adapter = {
+        "type": "DepthImageRectifier",
+        "intrinsics": intrinsics,
+        "target_T_source": pose.tolist(),
+    }
     pipeline, _ = make_pipeline(
         tmp_path, 0, 1, "wall", log_keyframes=True, adapters=[adapter]
     )
@@ -355,7 +361,7 @@ def test_input_adapter_rectifies_depth_before_keyframe_logging(tmp_path):
     record = read_input_zip(tmp_path / "frontend/keyframes/1000000000.zip")
     assert record.depth.shape == (48, 48)
     assert np.count_nonzero(record.depth) == 24 * 24
-    assert np.all(record.depth[::2, ::2] == 2.0)
+    assert np.all(record.depth[12:36, 12:36] == 4.0)
 
 
 def test_pose_matrix_is_preserved_in_keyframes(tmp_path):

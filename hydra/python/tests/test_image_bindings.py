@@ -152,3 +152,15 @@ def test_inline_remapping_uses_default_for_missing_labels():
 def test_unconfigured_label_remapper_is_rejected():
     with pytest.raises(ValueError, match="adapter configuration"):
         hydra.LabelRemapper(hydra.LabelRemapperConfig())
+
+
+def test_rectifier_applies_configured_pose():
+    camera = hydra.make_camera(1, 1, 0, 0, 2, 2)
+    config = hydra.DepthImageRectifierConfig()
+    pose = np.eye(4)
+    pose[2, 3] = 1
+    config.target_T_source = pose
+    adapter = hydra.DepthImageRectifier(config)
+    depth = np.ones((2, 2), dtype=np.float32)
+    result = adapter.apply(camera, depth=depth)
+    assert np.array_equal(np.asarray(result["depth"]), np.full((2, 2), 2))

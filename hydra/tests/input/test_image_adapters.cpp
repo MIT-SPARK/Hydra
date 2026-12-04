@@ -68,7 +68,7 @@ TEST(DepthImageRectifier, TransformsMetricDepthAndKeepsNearestSurface) {
   const auto original = data.depth_image;
   DepthImageRectifier::Config config;
   config.intrinsics << 1, 0, 1, 0, 1, 1, 0, 0, 1;
-  config.target_T_source(2, 3) = 1;
+  config.target_T_source.translation().z() = 1;
   DepthImageRectifier(config).update(data);
   ASSERT_EQ(data.depth_image.type(), CV_32FC1);
   EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
@@ -97,11 +97,10 @@ TEST(DepthImageRectifier, AcceptsCalibrationsStoredAtFloatPrecision) {
   data.depth_image.at<float>(1, 1) = 2;
   DepthImageRectifier::Config config;
   config.intrinsics << 1, 0, 1, 0, 1, 1, 0, 0, 1;
-  config.target_T_source.topLeftCorner<3, 3>() =
-      Eigen::AngleAxisd(0.4, Eigen::Vector3d::UnitY())
-          .toRotationMatrix()
-          .cast<float>()
-          .cast<double>();
+  config.target_T_source.linear() = Eigen::AngleAxisd(0.4, Eigen::Vector3d::UnitY())
+                                        .toRotationMatrix()
+                                        .cast<float>()
+                                        .cast<double>();
   DepthImageRectifier(config).update(data);
   EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
   EXPECT_NEAR(data.depth_image.at<float>(1, 2), 2 * std::cos(0.4), 1.0e-6);
