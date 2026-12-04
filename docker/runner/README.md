@@ -17,31 +17,27 @@ The script selects the base images and Hydra commit automatically. Base-image
 tags such as `ubuntu:24.04` can change; a SHA256 digest identifies one exact image.
 The script resolves these digests to fix the base versions for each build.
 
-Additional arguments are passed to `podman build`, for example
-`src/hydra/docker/runner/build.sh "$PWD" --tag my-runner`.
+Choose a target to add inference (YOLOE and SigLIP2), Habitat scene rendering,
+or both. Each command builds the core image and the requested layers, reusing
+cached build steps when available.
 
-## Build Habitat and inference images
-
-Build the core image first, then choose Habitat for scene rendering or inference
-for YOLOE and SigLIP2 support. Use the core image's ID to select that exact build:
-
-```bash
-cd src/hydra/docker/runner
-runner_image="$(podman image inspect --format '{{.Id}}' hydra-runner)"
-podman build -f Dockerfile.habitat -t hydra-runner-habitat \
-  --build-arg RUNNER_IMAGE="$runner_image" .
-podman build -f Dockerfile.inference -t hydra-runner-inference \
-  --build-arg RUNNER_IMAGE="$runner_image" .
-```
-
-To include both, build inference on the Habitat image:
+| Target | Resulting image | Capabilities |
+| --- | --- | --- |
+| `core` (default) | `hydra-runner` | Hydra and Khronos |
+| `inference` | `hydra-runner-inference` | Core + inference |
+| `habitat` | `hydra-runner-habitat` | Core + Habitat |
+| `all` | `hydra-runner-inference-habitat` | Core + inference + Habitat |
 
 ```bash
-habitat_image="$(podman image inspect --format '{{.Id}}' hydra-runner-habitat)"
-podman build -f Dockerfile.inference -t hydra-runner-habitat-inference \
-  --build-arg RUNNER_IMAGE="$habitat_image" \
-  --build-arg BUILD_IMAGE="$runner_image" .
+src/hydra/docker/runner/build.sh "$PWD" inference
+src/hydra/docker/runner/build.sh "$PWD" habitat
+src/hydra/docker/runner/build.sh "$PWD" all
 ```
+
+The `all` target adds Habitat on top of inference. Each layer uses the exact
+image built by the script. Additional arguments are passed to every
+`podman build`, for example `--jobs 4`. Add `--tag my-runner` to also give the
+resulting image a custom tag.
 
 ## Run with Podman
 
@@ -79,7 +75,7 @@ then select a GPU with `--device`:
 
 ```bash
 podman run --rm --userns=keep-id --device nvidia.com/gpu=0 \
-  hydra-runner-habitat-inference --help
+  hydra-runner-inference-habitat --help
 ```
 
 For Apptainer, export and convert the desired image as above, then add `--nv`
