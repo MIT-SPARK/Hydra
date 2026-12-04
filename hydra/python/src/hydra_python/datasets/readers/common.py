@@ -48,3 +48,26 @@ def remap_labels(labels, mapping):
     config.mapping = {int(key): int(value) for key, value in mapping.items()}
     config.default_label = 0
     return np.asarray(hydra.LabelRemapper(config).apply(None, labels=labels)["labels"])
+
+
+def rectify(rgb, depth, source, color_camera, distortion=(), labels=None):
+    if depth.shape != rgb.shape[:2]:
+        from PIL import Image
+
+        size = (rgb.shape[1], rgb.shape[0])
+        depth = np.asarray(
+            Image.fromarray(depth).resize(size, Image.Resampling.NEAREST)
+        )
+
+    config = hydra.ImageUndistorterConfig()
+    config.intrinsics = source.config.intrinsics
+    config.distortion = list(distortion)
+    config.remap_depth = True
+    images = hydra.ImageUndistorter(config).apply(
+        color_camera, color=rgb, depth=depth, labels=labels
+    )
+    return (
+        np.asarray(images["color"]),
+        np.asarray(images["depth"]),
+        None if labels is None else np.asarray(images["labels"]),
+    )
