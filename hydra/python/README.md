@@ -93,6 +93,11 @@ To preprocess images before inference, call `adapter.apply(camera, ...)` and use
 `hydra_python.image_store` indexes the image logs Hydra and Khronos write (keyframe archives, track logs) into an image store and reads it back; it does not need the compiled bindings.
 See [its README](src/hydra_python/image_store/README.md) and `hydra image-store --help`.
 
+### Dataset processing
+
+Use `hydra dataset` to run recorded scenes or Habitat trajectories and save graphs,
+meshes, and keyframes. See the [dataset runner guide](DATASETS.md).
+
 ### Running on MP3D Image Dataset
 
 Point Hydra at the scene(s) you want to run:

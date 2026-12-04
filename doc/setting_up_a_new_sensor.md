@@ -171,7 +171,8 @@ Depth may be float32 meters or uint16 millimeters. Rectification produces
 float32 depth in the color frame, keeping the nearest surface at each pixel and
 leaving holes at zero. Undistortion uses bilinear sampling for color and
 nearest-neighbor sampling for labels and masks, which must share the source
-color calibration.
+color calibration. Set `ImageUndistorter.remap_depth: true` only when depth
+already shares that calibration and needs the same image remapping.
 
 #### Configuring the Active Window and Reconstruction
 

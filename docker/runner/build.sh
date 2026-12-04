@@ -70,10 +70,12 @@ podman build --tag hydra-runner \
 core_image=$(cat "$context_root/core.id")
 runner_image=$core_image
 if [[ $target == inference || $target == all ]]; then
+    cp -a "$script_dir" "$context_root/inference"
+    cp -a "$workspace/src/semantic_inference/semantic_inference" "$context_root/inference/semantic_inference"
     podman build --file "$script_dir/Dockerfile.inference" --tag hydra-runner-inference \
         --build-arg "RUNNER_IMAGE=$core_image" \
         --build-arg "BUILD_IMAGE=$core_image" \
-        "$@" --iidfile "$context_root/inference.id" "$script_dir"
+        "$@" --iidfile "$context_root/inference.id" "$context_root/inference"
     runner_image=$(cat "$context_root/inference.id")
 fi
 

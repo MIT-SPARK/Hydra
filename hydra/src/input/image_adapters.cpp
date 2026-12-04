@@ -103,14 +103,16 @@ void requireUnfinalized(const InputData& data) {
   }
 }
 
-void requireColorAlignment(const InputData& data) {
+void requireColorAlignment(const InputData& data, bool include_depth) {
+  const auto depth = include_depth ? &data.depth_image : nullptr;
   std::optional<cv::Size> size;
   for (const auto image : {&data.color_image,
                            &data.color_mask,
                            &data.label_image,
                            &data.instance_image,
-                           &data.traversability_image}) {
-    if (image->empty()) {
+                           &data.traversability_image,
+                           depth}) {
+    if (!image || image->empty()) {
       continue;
     }
 
@@ -199,6 +201,7 @@ void declare_config(ImageUndistorter::Config& config) {
   name("ImageUndistorter");
   field(config.intrinsics, "intrinsics");
   field(config.distortion, "distortion");
+  field(config.remap_depth, "remap_depth");
   checkCalibration(config.intrinsics, config.distortion);
 }
 
@@ -233,7 +236,7 @@ ImageUndistorter::ImageUndistorter(const Config& config)
 
 void ImageUndistorter::update(InputData& data) const {
   requireUnfinalized(data);
-  requireColorAlignment(data);
+  requireColorAlignment(data, config.remap_depth);
   const auto& target = colorCamera(data).getConfig();
   cv::Mat intrinsic;
   cv::eigen2cv(config.intrinsics, intrinsic);
@@ -254,7 +257,11 @@ void ImageUndistorter::update(InputData& data) const {
   const auto instances = remapImage(data.instance_image, x, y, cv::INTER_NEAREST);
   const auto traversability =
       remapImage(data.traversability_image, x, y, cv::INTER_NEAREST);
+  const auto depth = config.remap_depth
+                         ? remapImage(data.depth_image, x, y, cv::INTER_NEAREST)
+                         : data.depth_image;
   data.color_image = color;
+  data.depth_image = depth;
   data.color_mask = mask;
   data.label_image = labels;
   data.instance_image = instances;
