@@ -36,6 +36,30 @@ def read_task(manifest, index):
     return task
 
 
+def scene_variants(scene):
+    """Resolve scene paths and optional Habitat trajectories."""
+    if scene.dataset in ("hm3d", "mp3d"):
+        from hydra_python.datasets.readers.habitat import resolve_trajectories
+
+        pattern = "*.basis.glb" if scene.dataset == "hm3d" else "*.glb"
+        meshes = [p for p in scene.root.glob(pattern) if ".semantic." not in p.name]
+        scene.options["mesh"] = str(meshes[0])
+        trajectory = dict(scene.options.get("trajectory", {}))
+        if "poses" in trajectory:
+            trajectory["poses"] = trajectory["poses"].format(scene_id=scene.scene_id)
+            scene.options["trajectory"] = trajectory
+
+        scenes = resolve_trajectories(scene)
+    else:
+        scenes = [scene]
+
+    if scene.options.get("labels"):
+        labels = Path(scene.options["labels"].format(scene_id=scene.scene_id))
+        scene.options["labels"] = str(labels.resolve())
+
+    return scenes
+
+
 def load_pipeline_settings(settings):
     if not isinstance(settings, list):
         return settings
@@ -57,22 +81,21 @@ def plan(config):
             if dataset.get("scenes") and scene.scene_id not in dataset["scenes"]:
                 continue
 
-            if scene.options.get("labels"):
-                labels = Path(scene.options["labels"].format(scene_id=scene.scene_id))
-                scene.options["labels"] = str(labels.resolve())
+            for resolved in scene_variants(scene):
+                for info in settings.get("semantics", [{"type": "annotations"}]):
+                    if info["type"] not in ("annotations", "yoloe"):
+                        raise ValueError("Semantics type must be annotations or yoloe")
 
-            for info in settings.get("semantics", [{"type": "annotations"}]):
-                if info["type"] not in ("annotations", "yoloe"):
-                    raise ValueError("Semantics type must be annotations or yoloe")
-
-                task = {
-                    "scene": asdict(scene),
-                    "hydra": pipeline,
-                    "semantics": info,
-                    "labelspace": info.get("labelspace", settings.get("labelspace")),
-                }
-                task["task_id"] = task_id(task)
-                yield task
+                    task = {
+                        "scene": asdict(resolved),
+                        "hydra": pipeline,
+                        "semantics": info,
+                        "labelspace": info.get(
+                            "labelspace", settings.get("labelspace")
+                        ),
+                    }
+                    task["task_id"] = task_id(task)
+                    yield task
 
 
 def merge(target, source):

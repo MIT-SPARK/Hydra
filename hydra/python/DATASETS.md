@@ -55,11 +55,16 @@ available at the same locations on the worker. Re-plan after changing settings.
 | Dataset type | Expected input |
 | --- | --- |
 | `scannet`, `scannet200` | Scene folders containing `.sens`; optional aligned labels in `options.labels/<frame-index>.png`. |
+| `scannetpp` | Extracted iPhone depth in `iphone/depth` and `iphone/nerfstudio/transforms.json`, with RGB paths relative to the transforms file. |
+| `3rscan` | Scene folders with `sequence.zip` or extracted `sequence/`; optional aligned semantic PNGs in `options.labels`. |
+| `arkitscenes` | `lowres_depth`, `lowres_wide`, `lowres_wide_intrinsics`, `lowres_wide.traj`, and optional confidence maps. |
+| `hm3d`, `mp3d` | Habitat meshes, navigation data, and `options.dataset_config` pointing to the scene-dataset JSON. |
 | `prepared` | Scene folders containing the `scene.json` format below. |
 
-Readers normalize images to one pinhole camera using the
-[native input adapters](../../doc/setting_up_a_new_sensor.md#unaligned-or-distorted-images). External semantic PNGs must
-already match that camera; ScanNet labels use the native color calibration.
+Readers align depth and color to one pinhole camera using the
+[native input adapters](../../doc/setting_up_a_new_sensor.md#unaligned-or-distorted-images).
+External semantic PNGs must match their source color images; readers apply the
+same color remapping to labels.
 
 Prepared scenes use optical-camera-to-world poses, a gravity-aligned world with
 Z up, and image paths relative to `scene.json`:
@@ -94,6 +99,16 @@ semantics:
 The `model` fields are semantic_inference's YOLOE settings. Hydra uses its
 `InstanceSegmenter` with tracking disabled and maps categories to `label_ids`;
 zero remains unknown. Set the run's labelspace to contain those IDs.
+
+## Habitat
+
+Habitat planning needs the Habitat image and a GPU. Set
+`options.trajectory: {type: seeded, seed: 42, fps: 5, max_frames: 100}` to generate
+routes. Map Habitat categories with `options.category_mapping: {floor: 1, chair: 2}`.
+
+Supplied trajectories use one flattened 4×4 sensor pose per line:
+`options.trajectory: {type: supplied, poses: /poses/scene.txt, convention: world-optical}`.
+Use `convention: habitat-camera` for Habitat axes, or `type: hovsg` for HOV-SG exports.
 
 ## Khronos
 

@@ -18,7 +18,7 @@ def cli():
 
 
 @cli.command("discover")
-@click.argument("dataset", type=click.Choice(list(READERS)))
+@click.argument("dataset", type=click.Choice([*READERS, "hm3d", "mp3d"]))
 @click.argument("root", type=click.Path(exists=True, path_type=Path))
 def discover_command(dataset, root):
     """Print one scene specification per line."""
