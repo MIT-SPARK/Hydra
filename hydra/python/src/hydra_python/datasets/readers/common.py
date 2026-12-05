@@ -8,10 +8,10 @@ import numpy as np
 import hydra_python as hydra
 
 
-def camera_from_matrix(matrix, width, height):
-    return hydra.make_camera(
-        matrix[0, 0], matrix[1, 1], matrix[0, 2], matrix[1, 2], int(width), int(height)
-    )
+def camera_from_matrix(K, width, height):
+    width = int(width)
+    height = int(height)
+    return hydra.make_camera(K[0, 0], K[1, 1], K[0, 2], K[1, 2], width, height)
 
 
 def labels_for(scene, frame_id):
