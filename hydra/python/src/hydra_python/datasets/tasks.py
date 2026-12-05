@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from .readers import discover
+from hydra_python.datasets.readers import discover
 
 
 def task_id(task):

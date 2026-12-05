@@ -5,8 +5,12 @@ import zlib
 import imageio.v3 as iio
 import numpy as np
 
-from ..types import Frame
-from .common import align_depth, camera_from_matrix, labels_for
+from hydra_python.datasets.readers.common import (
+    align_depth,
+    camera_from_matrix,
+    labels_for,
+)
+from hydra_python.datasets.types import Frame
 
 
 class ScanNetReader:

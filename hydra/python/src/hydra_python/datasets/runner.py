@@ -10,10 +10,10 @@ import time
 from contextlib import nullcontext
 from pathlib import Path
 
-from .artifacts import publish, validate_result, write_json
-from .models import YoloePredictor, semantic_labels
-from .readers import open_scene
-from .types import SceneSpec
+from hydra_python.datasets.artifacts import publish, validate_result, write_json
+from hydra_python.datasets.models import YoloePredictor, semantic_labels
+from hydra_python.datasets.readers import open_scene
+from hydra_python.datasets.types import SceneSpec
 
 
 def pipeline_config(task, staging):

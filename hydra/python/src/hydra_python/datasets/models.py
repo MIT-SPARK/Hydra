@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .readers.common import remap_labels
+from hydra_python.datasets.readers.common import remap_labels
 
 
 class YoloePredictor:

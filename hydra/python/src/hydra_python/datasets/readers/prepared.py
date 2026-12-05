@@ -4,8 +4,7 @@ import imageio.v3 as iio
 import numpy as np
 
 import hydra_python as hydra
-
-from ..types import Frame
+from hydra_python.datasets.types import Frame
 
 
 class PreparedReader:

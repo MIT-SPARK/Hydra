@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from ..types import SceneSpec
-from .prepared import PreparedReader
-from .scannet import ScanNetReader
+from hydra_python.datasets.readers.prepared import PreparedReader
+from hydra_python.datasets.readers.scannet import ScanNetReader
+from hydra_python.datasets.types import SceneSpec
 
 READERS = {
     "prepared": PreparedReader,

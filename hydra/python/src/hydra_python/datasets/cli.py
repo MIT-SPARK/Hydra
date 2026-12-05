@@ -8,8 +8,8 @@ from pathlib import Path
 import click
 import yaml
 
-from .readers import READERS, discover
-from .tasks import plan, read_task
+from hydra_python.datasets.readers import READERS, discover
+from hydra_python.datasets.tasks import plan, read_task
 
 
 @click.group(name="dataset")
@@ -54,7 +54,7 @@ def plan_command(config, output):
 @click.option("--scratch", type=click.Path(path_type=Path))
 def run_command(manifest, index, output, scratch):
     """Execute exactly one task; completed, validated tasks are skipped."""
-    from .runner import run_task
+    from hydra_python.datasets.runner import run_task
 
     def interrupt(signum, _frame):
         raise InterruptedError(f"Worker interrupted by signal {signum}")
@@ -72,7 +72,7 @@ def run_command(manifest, index, output, scratch):
 @click.argument("result", type=click.Path(exists=True, path_type=Path))
 def validate_command(result):
     """Check the saved graph, mesh, and keyframes."""
-    from .artifacts import validate_result
+    from hydra_python.datasets.artifacts import validate_result
 
     click.echo(json.dumps(validate_result(result), indent=2))
 
@@ -84,7 +84,7 @@ def validate_command(result):
 @click.option("--device", default="cuda:0", show_default=True)
 def features_command(result, model, output, device):
     """Encode retained keyframes with a local SigLIP2 model snapshot."""
-    from .features import encode_keyframes
+    from hydra_python.datasets.features import encode_keyframes
 
     encode_keyframes(result, model, output, device)
     click.echo(str(output))

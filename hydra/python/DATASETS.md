@@ -112,5 +112,3 @@ For optional SigLIP2 keyframe features, mount a local model snapshot and run:
 hydra dataset features /results/TASK_ID --model /weights/siglip2-base-patch16-224 \
   --output /features/TASK_ID
 ```
-
-Use the [Slurm worker](../../infrastructure/slurm/README.md) for job arrays.

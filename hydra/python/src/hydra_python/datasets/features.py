@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .artifacts import validate_result, write_json
+from hydra_python.datasets.artifacts import validate_result, write_json
 
 
 def encode_keyframes(result, model_path, output, device="cuda:0"):
