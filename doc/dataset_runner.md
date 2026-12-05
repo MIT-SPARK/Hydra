@@ -70,11 +70,16 @@ set it when the recording has no timestamps.
 | Dataset type | Expected input |
 | --- | --- |
 | `scannet`, `scannet200` | Scene folders containing `.sens`; optional semantic PNGs at `options.labels/<frame-index>.png`. |
+| `scannetpp` | Extracted iPhone depth in `iphone/depth` and `iphone/nerfstudio/transforms.json`, with RGB paths relative to the transforms file. |
+| `3rscan` | Scene folders with `sequence.zip` or extracted `sequence/`; optional semantic PNGs in `options.labels`. |
+| `arkitscenes` | `lowres_depth`, `lowres_wide`, `lowres_wide_intrinsics`, `lowres_wide.traj`, and optional confidence maps. |
+| `hm3d`, `mp3d` | Habitat meshes, navigation data, and `options.dataset_config` pointing to the scene-dataset JSON. |
 | `prepared` | Scene folders containing `scene.json`, as below. |
 
 Readers align depth and color using the
 [input adapters](setting_up_a_new_sensor.md#unaligned-or-distorted-images).
-ScanNet semantic PNGs must match its color camera.
+External semantic PNGs must match their source color images; readers apply the
+same color remapping to labels.
 
 For already aligned RGB-D data, use `prepared` with image paths relative to
 `scene.json`, depth scaled to meters by `depth_scale`, and optical-camera-to-world
@@ -109,6 +114,23 @@ semantics:
 
 Each prompt maps to the corresponding `label_ids` entry in the run's labelspace;
 0 is unknown. The `model` fields use semantic_inference's YOLOE settings.
+
+## Habitat trajectories
+
+Use the Habitat image and a GPU for both planning and running. Add these dataset
+options to generate a route and map semantic categories to your labelspace:
+
+```yaml
+options:
+  dataset_config: /datasets/habitat/scene_dataset_config.json
+  category_mapping: {floor: 1, chair: 2}
+  trajectory: {type: seeded, seed: 42, fps: 5, max_frames: 100}
+```
+
+For supplied poses, use
+`trajectory: {type: supplied, poses: /poses/scene.txt, convention: world-optical}`.
+The pose file contains one flattened 4×4 sensor pose per line. Use
+`convention: habitat-camera` for Habitat axes, or `type: hovsg` for HOV-SG exports.
 
 ## Khronos
 
