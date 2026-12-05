@@ -51,8 +51,6 @@
 #include <config_utilities/factory.h>
 #include <config_utilities/parsing/yaml.h>
 
-#include <stdexcept>
-
 #include "hydra/utils/logging.h"
 
 namespace hydra {
@@ -61,12 +59,6 @@ namespace {
 static const auto registration =
     config::RegistrationWithConfig<Sensor, Camera, Camera::Config, std::string>(
         "camera");
-
-bool validDimensions(int width, int height) { return width > 0 && height > 0; }
-
-bool validHorizontalFov(double degrees) {
-  return std::isfinite(degrees) && degrees > 0 && degrees < 180;
-}
 
 }  // namespace
 
@@ -89,39 +81,6 @@ void declare_config(Camera::Config& config) {
   check(config.fy, GT, 0, "fy");
   checkCondition(std::isfinite(config.fx), "fx must be finite");
   checkCondition(std::isfinite(config.fy), "fy must be finite");
-}
-
-Camera::Config Camera::Config::fromHfov(int columns, int rows, double hfov_degrees) {
-  if (!validDimensions(columns, rows) || !validHorizontalFov(hfov_degrees)) {
-    throw std::invalid_argument(
-        "Expected positive camera dimensions and 0 < HFOV < 180");
-  }
-
-  Config result;
-  result.width = columns;
-  result.height = rows;
-  result.cx = columns / 2.0f;
-  result.cy = rows / 2.0f;
-  result.fx = columns / (2.0 * std::tan(hfov_degrees * M_PI / 360.0));
-  result.fy = result.fx;
-  return result;
-}
-
-Camera::Config Camera::Config::scaled(int columns, int rows) const {
-  if (!validDimensions(columns, rows) || !validDimensions(width, height)) {
-    throw std::invalid_argument("Camera dimensions must be positive");
-  }
-
-  auto result = *this;
-  const auto sx = static_cast<float>(columns) / width;
-  const auto sy = static_cast<float>(rows) / height;
-  result.width = columns;
-  result.height = rows;
-  result.fx *= sx;
-  result.fy *= sy;
-  result.cx = (cx + 0.5f) * sx - 0.5f;
-  result.cy = (cy + 0.5f) * sy - 0.5f;
-  return result;
 }
 
 Eigen::Matrix3d Camera::Config::intrinsics() const {

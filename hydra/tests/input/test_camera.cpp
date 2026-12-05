@@ -242,17 +242,6 @@ TEST(Camera, RangeImageFromPointsCorrect) {
   EXPECT_NEAR(max_range, std::sqrt(3.0) * points.rows * points.cols, 1.0e-6);
 }
 
-TEST(Camera, ScaledCalibrationPreservesPixelCenters) {
-  EXPECT_FLOAT_EQ(Camera::Config::fromHfov(640, 480, 90).fx, 320);
-  const auto camera = createCamera(60.0, 90.0, {1.0, 5.0});
-  const auto config = camera->getConfig().scaled(320, 120);
-  EXPECT_FLOAT_EQ(config.fx, camera->getConfig().fx / 2);
-  EXPECT_FLOAT_EQ(config.fy, camera->getConfig().fy / 4);
-  EXPECT_FLOAT_EQ(config.cx, 159.75f);
-  EXPECT_FLOAT_EQ(config.cy, 59.625f);
-  EXPECT_DOUBLE_EQ(config.intrinsics()(2, 2), 1);
-}
-
 TEST(Camera, ValidMeasurementsRequireCoincidentDepthAndSemantics) {
   InputData data(createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2}));
   data.depth_image = (cv::Mat_<float>(2, 2) << 0, 2, 6, 2);
@@ -264,18 +253,6 @@ TEST(Camera, ValidMeasurementsRequireCoincidentDepthAndSemantics) {
   EXPECT_FALSE(data.hasValidMeasurements(&labels));
   data.label_image.at<int>(1, 1) = 1;
   EXPECT_TRUE(data.hasValidMeasurements(&labels));
-}
-
-TEST(Camera, ScalesPrincipalPointsAtTheImageBoundary) {
-  auto config = createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2})->getConfig();
-  config.cx = 0;
-  config.cy = 0;
-  const Camera camera(config.scaled(1, 1), "scaled");
-  EXPECT_FLOAT_EQ(camera.getConfig().cx, -0.25f);
-  EXPECT_FLOAT_EQ(camera.getConfig().cy, -0.25f);
-  const auto ray = camera.unprojectPixel(0, 0, 2);
-  EXPECT_GT(ray.x(), 0);
-  EXPECT_GT(ray.y(), 0);
 }
 
 TEST(Camera, ValidMeasurementsUseRadialRangeAndSensorLabels) {

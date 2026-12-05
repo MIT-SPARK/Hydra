@@ -76,8 +76,6 @@ void addBindings(pybind11::module_& m) {
       .def_readwrite("cy", &Camera::Config::cy)
       .def_readwrite("fx", &Camera::Config::fx)
       .def_readwrite("fy", &Camera::Config::fy)
-      .def("scaled", &Camera::Config::scaled)
-      .def_static("from_hfov", &Camera::Config::fromHfov)
       .def_property_readonly("intrinsics", &Camera::Config::intrinsics);
 
   py::class_<Lidar::Config, Sensor::Config>(m, "LidarConfig")
@@ -113,11 +111,6 @@ void addBindings(pybind11::module_& m) {
 
   py::class_<Camera, std::shared_ptr<Camera>>(m, "Camera", sensor)
       .def(py::init<const Camera::Config&, const std::string&>())
-      .def("scaled",
-           [](const Camera& camera, int width, int height) {
-             return std::make_shared<Camera>(camera.getConfig().scaled(width, height),
-                                             camera.name);
-           })
       .def_property_readonly("config",
                              [](const Camera& camera) { return camera.getConfig(); });
 

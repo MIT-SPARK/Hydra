@@ -24,8 +24,6 @@ def _make_sensor(sensor_type, width=640, height=480, hfov=90.0, z_offset=0.0):
 def _make_habitat_config(scene, z_offset=0.0, agent_radius=0.1):
     import habitat_sim
 
-    import hydra_python as hydra
-
     sim_cfg = habitat_sim.SimulatorConfiguration()
     path = scene.parent.parent
     json_path = path / "mp3d.scene_dataset_config.json"
@@ -47,10 +45,14 @@ def _make_habitat_config(scene, z_offset=0.0, agent_radius=0.1):
 
     camera_spec = sensor_specs[0]
     height, width = camera_spec.resolution
-    hfov = float(camera_spec.hfov)
-    camera = hydra.CameraConfig.from_hfov(width, height, hfov)
+    focal_length = width / (2.0 * np.tan(float(camera_spec.hfov) * np.pi / 360.0))
     camera_info = {
-        key: getattr(camera, key) for key in ("fx", "fy", "cx", "cy", "width", "height")
+        "fx": float(focal_length),
+        "fy": float(focal_length),
+        "cx": float(width / 2.0),
+        "cy": float(height / 2.0),
+        "width": int(width),
+        "height": int(height),
     }
 
     agent_cfg = habitat_sim.agent.AgentConfiguration(

@@ -72,11 +72,7 @@ class Camera : public Sensor {
     /// Camera focal length (y-axis)
     float fy = -1.0;
 
-    //! Resize calibration while preserving pixel-center coordinates.
-    Config scaled(int width, int height) const;
     Eigen::Matrix3d intrinsics() const;
-    //! Build square-pixel calibration from horizontal field of view in degrees.
-    static Config fromHfov(int width, int height, double hfov_degrees);
   };
 
   explicit Camera(const Config& config, const std::string& name);
