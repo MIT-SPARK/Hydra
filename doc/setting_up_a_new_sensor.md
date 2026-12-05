@@ -143,6 +143,36 @@ input:
 
 In this case, we've specified a single closed set RGB-D camera (under the name `camera`), which reads intrinsic and extrinsic information from ROS (the intrinsics from a `sensor_msgs/msg/CameraInfo` message and the extrinsics from TF).
 
+##### Unaligned or distorted images
+
+Use `DepthImageRectifier` to align a separate depth camera with the color camera,
+and `ImageUndistorter` for distorted color images. Configure only the adapters
+your input needs under `input.inputs.camera.receiver.adapters`, and use the
+color camera's output calibration for Hydra's sensor:
+
+```yaml
+adapters:
+  - type: DepthImageRectifier
+    intrinsics: [[250, 0, 159.5], [0, 250, 119.5], [0, 0, 1]]
+    distortion: []
+    color_T_depth: [[1, 0, 0, 0.02], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+  - type: ImageUndistorter
+    intrinsics: [[500, 0, 319.5], [0, 500, 239.5], [0, 0, 1]]
+    distortion: [0.05, -0.01, 0, 0, 0]
+```
+
+Each `intrinsics` matrix describes that adapter's source image, in pixels.
+`color_T_depth` maps depth-camera coordinates into color-camera coordinates, with
+translation in meters; a valid, non-identity transform is required. `distortion`
+uses OpenCV's radial/tangential order (`k1, k2, p1, p2, k3, ...`); use `[]` for
+pinhole images. Fisheye models are not supported.
+
+Depth may be float32 meters or uint16 millimeters. Rectification produces
+float32 depth in the color frame, keeping the nearest surface at each pixel and
+leaving holes at zero. Undistortion uses bilinear sampling for color and
+nearest-neighbor sampling for labels and masks, which must share the source
+color calibration.
+
 #### Configuring the Active Window and Reconstruction
 
 This block sets up the size of the active window (an 8 meter spatial radius) and the resolution of the underlying voxel grid (10 centimeters):

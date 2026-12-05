@@ -80,6 +80,14 @@ Set `block_on_full_queue: true` in this configuration to wait for disk writers i
 Set `log_to_file: true` to retain `hydra.log` in the output directory.
 `log_max_bytes` bounds each log file and `log_max_files` controls the number of rotated backups.
 
+### Input adapters
+
+For unaligned depth or distorted color, use the camera adapters described in the
+[sensor guide](../../doc/setting_up_a_new_sensor.md#unaligned-or-distorted-images).
+Place their `adapters` list at the top level of the Python pipeline configuration.
+To preprocess images before inference, call `adapter.apply(camera, ...)` and use
+`np.asarray(result["depth"])` or `np.asarray(result["color"])` to read the result.
+
 ### Image store
 
 `hydra_python.image_store` indexes the image logs Hydra and Khronos write (keyframe archives, track logs) into an image store and reads it back; it does not need the compiled bindings.
