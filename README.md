@@ -185,6 +185,8 @@ ros2 run ianvs play_rosbag path/to/rosbag --clock
 
 See [here](hydra/python/README.md) for information
 
+To process recorded datasets without ROS, see the [dataset runner guide](doc/dataset_runner.md).
+
 ## Filing Issues
 
 Please understand that this is research code maintained by busy graduate students, **which comes with some caveats**:

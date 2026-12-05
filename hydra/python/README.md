@@ -101,7 +101,7 @@ See [its README](src/hydra_python/image_store/README.md) and `hydra image-store 
 ### Dataset processing
 
 Use `hydra dataset` to run recorded scenes or Habitat trajectories and save graphs,
-meshes, and keyframes. See the [dataset runner guide](DATASETS.md).
+meshes, and keyframes. See the [dataset runner guide](../../doc/dataset_runner.md).
 
 ### Running on MP3D Image Dataset
 
