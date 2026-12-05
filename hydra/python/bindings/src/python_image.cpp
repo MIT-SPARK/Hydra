@@ -45,7 +45,6 @@
 #include "hydra/bindings/label_parser.h"
 #include "hydra/bindings/python_sensor_input.h"
 #include "hydra/common/labelspace.h"
-#include "hydra/input/camera.h"
 #include "hydra/input/image_adapters.h"
 #include "hydra/input/label_remapper.h"
 #include "hydra/utils/logging.h"
@@ -220,26 +219,6 @@ void addBindings(py::module_& m) {
 
   using namespace pybind11::literals;
   m.def(
-      "project_points",
-      [](const Camera& camera,
-         const Eigen::Matrix<float, Eigen::Dynamic, 3, Eigen::RowMajor>& points,
-         const Eigen::VectorXi& labels,
-         const Eigen::Matrix4d& target_T_source) {
-        const cv::Mat xyz(
-            points.rows(), 1, CV_32FC3, const_cast<float*>(points.data()));
-        const cv::Mat ids(labels.size(), 1, CV_32SC1, const_cast<int*>(labels.data()));
-        const auto projection =
-            camera.projectPoints(xyz, ids, poseFromMatrix(target_T_source));
-        return py::make_tuple(CvImageWrapper(projection.depth),
-                              projection.labels.empty()
-                                  ? py::none()
-                                  : py::cast(CvImageWrapper(projection.labels)));
-      },
-      "camera"_a,
-      "points"_a,
-      "labels"_a = Eigen::VectorXi(),
-      "target_T_source"_a = Eigen::Matrix4d::Identity().eval());
-  m.def(
       "has_valid_measurements",
       [](const Sensor::Ptr& sensor,
          const py::buffer& depth,
@@ -303,12 +282,12 @@ void addBindings(py::module_& m) {
       .def_readwrite("intrinsics", &DepthImageRectifier::Config::intrinsics)
       .def_readwrite("distortion", &DepthImageRectifier::Config::distortion)
       .def_property(
-          "target_T_source",
+          "color_T_depth",
           [](const DepthImageRectifier::Config& config) {
-            return config.target_T_source.matrix().eval();
+            return config.color_T_depth.matrix().eval();
           },
           [](DepthImageRectifier::Config& config, const Eigen::Matrix4d& matrix) {
-            config.target_T_source = poseFromMatrix(matrix);
+            config.color_T_depth = poseFromMatrix(matrix);
           });
   py::class_<DepthImageRectifier, InputAdapter>(m, "DepthImageRectifier")
       .def(py::init(&makeAdapter<DepthImageRectifier>));

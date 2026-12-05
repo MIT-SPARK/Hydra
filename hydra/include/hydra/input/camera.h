@@ -105,17 +105,6 @@ class Camera : public Sensor {
 
   Eigen::Vector3f unprojectPixel(float u, float v, float z) const;
 
-  struct Projection {
-    cv::Mat depth;
-    cv::Mat labels;
-  };
-
-  //! Project to nearest pixels, keeping the nearest depth and its optional label.
-  Projection projectPoints(
-      const cv::Mat& points,
-      const cv::Mat& labels = {},
-      const Eigen::Isometry3d& target_T_source = Eigen::Isometry3d::Identity()) const;
-
   cv::Mat computeVertexMap(const cv::Mat& depth_image,
                            const Eigen::Isometry3f* T_W_C = nullptr) const;
 

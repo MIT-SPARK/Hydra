@@ -159,8 +159,14 @@ def test_rectifier_applies_configured_pose():
     config = hydra.DepthImageRectifierConfig()
     pose = np.eye(4)
     pose[2, 3] = 1
-    config.target_T_source = pose
+    config.color_T_depth = pose
     adapter = hydra.DepthImageRectifier(config)
     depth = np.ones((2, 2), dtype=np.float32)
     result = adapter.apply(camera, depth=depth)
     assert np.array_equal(np.asarray(result["depth"]), np.full((2, 2), 2))
+
+
+def test_depth_rectifier_requires_depth_to_color_extrinsics():
+    config = hydra.DepthImageRectifierConfig()
+    with pytest.raises(ValueError, match="adapter configuration"):
+        hydra.DepthImageRectifier(config)

@@ -68,16 +68,6 @@ bool validHorizontalFov(double degrees) {
   return std::isfinite(degrees) && degrees > 0 && degrees < 180;
 }
 
-bool validProjectionInput(const cv::Mat& points, const cv::Mat& labels) {
-  const auto matching_labels =
-      labels.type() == CV_32SC1 && labels.size() == points.size();
-  return points.type() == CV_32FC3 && (labels.empty() || matching_labels);
-}
-
-bool containsPixel(const Camera::Config& camera, double u, double v) {
-  return u > -0.5 && u < camera.width - 0.5 && v > -0.5 && v < camera.height - 0.5;
-}
-
 }  // namespace
 
 void declare_config(Camera::Config& config) {
@@ -253,50 +243,6 @@ bool Camera::pointIsInViewFrustum(const Eigen::Vector3f& point_C,
 Eigen::Vector3f Camera::unprojectPixel(float u, float v, float z) const {
   return Eigen::Vector3f(
       z * (u - config_.cx) / config_.fx, z * (v - config_.cy) / config_.fy, z);
-}
-
-Camera::Projection Camera::projectPoints(
-    const cv::Mat& points,
-    const cv::Mat& labels,
-    const Eigen::Isometry3d& target_T_source) const {
-  if (!validProjectionInput(points, labels)) {
-    throw std::invalid_argument("Expected float XYZ points and matching int32 labels");
-  }
-
-  auto depth = cv::Mat(config_.height, config_.width, CV_32FC1, cv::Scalar(0));
-  auto projected =
-      labels.empty() ? cv::Mat()
-                     : cv::Mat(config_.height, config_.width, CV_32SC1, cv::Scalar(0));
-  for (int row = 0; row < points.rows; ++row) {
-    for (int col = 0; col < points.cols; ++col) {
-      const auto& xyz = points.at<cv::Vec3f>(row, col);
-      const Eigen::Vector3d point =
-          target_T_source * Eigen::Vector3d(xyz[0], xyz[1], xyz[2]);
-      if (!point.allFinite() || point.z() <= 0) {
-        continue;
-      }
-
-      const auto u = config_.fx * point.x() / point.z() + config_.cx;
-      const auto v = config_.fy * point.y() / point.z() + config_.cy;
-      if (!containsPixel(config_, u, v)) {
-        continue;
-      }
-
-      const auto x = static_cast<int>(std::round(u));
-      const auto y = static_cast<int>(std::round(v));
-      auto& nearest = depth.at<float>(y, x);
-      if (nearest != 0 && nearest <= point.z()) {
-        continue;
-      }
-
-      nearest = point.z();
-      if (!labels.empty()) {
-        projected.at<int32_t>(y, x) = labels.at<int32_t>(row, col);
-      }
-    }
-  }
-
-  return {depth, projected};
 }
 
 cv::Mat Camera::computeVertexMap(const cv::Mat& depth_image,

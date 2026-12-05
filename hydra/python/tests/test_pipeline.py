@@ -343,7 +343,7 @@ def test_input_adapter_rectifies_depth_before_keyframe_logging(tmp_path):
     adapter = {
         "type": "DepthImageRectifier",
         "intrinsics": intrinsics,
-        "target_T_source": pose.tolist(),
+        "color_T_depth": pose.tolist(),
     }
     pipeline, _ = make_pipeline(
         tmp_path, 0, 1, "wall", log_keyframes=True, adapters=[adapter]

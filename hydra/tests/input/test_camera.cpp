@@ -253,19 +253,6 @@ TEST(Camera, ScaledCalibrationPreservesPixelCenters) {
   EXPECT_DOUBLE_EQ(config.intrinsics()(2, 2), 1);
 }
 
-TEST(Camera, ProjectsNearestDepthAndCorrespondingLabels) {
-  const auto camera = createCamera(90.0, 90.0, {0.1, 5.0}, {4, 4});
-  const cv::Mat points = (cv::Mat_<cv::Vec3f>(1, 4) << cv::Vec3f(0, 0, 4),
-                          cv::Vec3f(0, 0, 2),
-                          cv::Vec3f(0, 0, -1),
-                          cv::Vec3f(100, 0, 1));
-  const cv::Mat labels = (cv::Mat_<int>(1, 4) << 9, 4, 8, 7);
-  const auto projection = camera->projectPoints(points, labels);
-  EXPECT_EQ(cv::countNonZero(projection.depth), 1);
-  EXPECT_FLOAT_EQ(projection.depth.at<float>(2, 2), 2);
-  EXPECT_EQ(projection.labels.at<int>(2, 2), 4);
-}
-
 TEST(Camera, ValidMeasurementsRequireCoincidentDepthAndSemantics) {
   InputData data(createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2}));
   data.depth_image = (cv::Mat_<float>(2, 2) << 0, 2, 6, 2);

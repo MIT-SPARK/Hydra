@@ -48,8 +48,8 @@ class DepthImageRectifier : public InputAdapter {
     Eigen::Matrix3d intrinsics = Eigen::Matrix3d::Identity();
     //! OpenCV radial/tangential distortion; empty means pinhole.
     std::vector<double> distortion;
-    //! Rigid transform from the depth camera to the output sensor frame.
-    Eigen::Isometry3d target_T_source = Eigen::Isometry3d::Identity();
+    //! Required rigid transform from the depth frame to the color frame.
+    Eigen::Isometry3d color_T_depth = Eigen::Isometry3d::Identity();
   };
 
   explicit DepthImageRectifier(const Config& config);

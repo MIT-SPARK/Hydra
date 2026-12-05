@@ -68,12 +68,27 @@ TEST(DepthImageRectifier, TransformsMetricDepthAndKeepsNearestSurface) {
   const auto original = data.depth_image;
   DepthImageRectifier::Config config;
   config.intrinsics << 1, 0, 1, 0, 1, 1, 0, 0, 1;
-  config.target_T_source.translation().z() = 1;
+  config.color_T_depth.translation().z() = 1;
   DepthImageRectifier(config).update(data);
   ASSERT_EQ(data.depth_image.type(), CV_32FC1);
   EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
   EXPECT_FLOAT_EQ(data.depth_image.at<float>(1, 2), 3);
   EXPECT_EQ(original.at<uint16_t>(1, 0), 4000);
+}
+
+TEST(DepthImageRectifier, RejectsPointsBehindOutputCameraOrOutsideImage) {
+  InputData data(makeCamera());
+  data.depth_image = cv::Mat::zeros(3, 4, CV_32FC1);
+  data.depth_image.at<float>(1, 0) = 1;
+  data.depth_image.at<float>(1, 1) = 2;
+  data.depth_image.at<float>(1, 2) = 0.5;
+  data.depth_image.at<float>(1, 3) = 2;
+  DepthImageRectifier::Config config;
+  config.intrinsics << 1, 0, 1, 0, 1, 1, 0, 0, 1;
+  config.color_T_depth.translation().z() = -1;
+  DepthImageRectifier(config).update(data);
+  EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
+  EXPECT_FLOAT_EQ(data.depth_image.at<float>(1, 2), 1);
 }
 
 TEST(DepthImageRectifier, UndistortsRaysAndExcludesInvalidDepth) {
@@ -86,9 +101,10 @@ TEST(DepthImageRectifier, UndistortsRaysAndExcludesInvalidDepth) {
   DepthImageRectifier::Config config;
   config.intrinsics << 8, 0, 2, 0, 1, 1, 0, 0, 1;
   config.distortion = {1, 0, 0, 0};
+  config.color_T_depth.translation().z() = 1;
   DepthImageRectifier(config).update(data);
   EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
-  EXPECT_FLOAT_EQ(data.depth_image.at<float>(1, 6), 2);
+  EXPECT_FLOAT_EQ(data.depth_image.at<float>(1, 5), 3);
 }
 
 TEST(DepthImageRectifier, AcceptsCalibrationsStoredAtFloatPrecision) {
@@ -97,10 +113,10 @@ TEST(DepthImageRectifier, AcceptsCalibrationsStoredAtFloatPrecision) {
   data.depth_image.at<float>(1, 1) = 2;
   DepthImageRectifier::Config config;
   config.intrinsics << 1, 0, 1, 0, 1, 1, 0, 0, 1;
-  config.target_T_source.linear() = Eigen::AngleAxisd(0.4, Eigen::Vector3d::UnitY())
-                                        .toRotationMatrix()
-                                        .cast<float>()
-                                        .cast<double>();
+  config.color_T_depth.linear() = Eigen::AngleAxisd(0.4, Eigen::Vector3d::UnitY())
+                                      .toRotationMatrix()
+                                      .cast<float>()
+                                      .cast<double>();
   DepthImageRectifier(config).update(data);
   EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
   EXPECT_NEAR(data.depth_image.at<float>(1, 2), 2 * std::cos(0.4), 1.0e-6);
@@ -150,6 +166,7 @@ TEST(ImageAdapters, RectifiesBeforeFinalizationAndUsesEachOutputCalibration) {
   EXPECT_FALSE(data.finalize(false, false));
   DepthImageRectifier::Config config;
   config.intrinsics << 1, 0, 1, 0, 1, 1, 0, 0, 1;
+  config.color_T_depth.translation().z() = 1;
   const DepthImageRectifier adapter(config);
   adapter.update(data);
   EXPECT_TRUE(data.finalize(false, false));
@@ -160,7 +177,7 @@ TEST(ImageAdapters, RectifiesBeforeFinalizationAndUsesEachOutputCalibration) {
   second.depth_image = packet.depth;
   adapter.update(second);
   EXPECT_EQ(second.depth_image.size(), cv::Size(7, 3));
-  EXPECT_FLOAT_EQ(second.depth_image.at<float>(1, 3), 1);
+  EXPECT_FLOAT_EQ(second.depth_image.at<float>(1, 3), 2);
 }
 
 }  // namespace hydra

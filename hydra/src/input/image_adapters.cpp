@@ -41,7 +41,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/core/eigen.hpp>
 #include <opencv2/imgproc.hpp>
@@ -89,7 +88,7 @@ void checkCalibration(const Eigen::Matrix3d& intrinsics,
                          "distortion coefficients must be finite");
 }
 
-const Camera& outputCamera(const InputData& data) {
+const Camera& colorCamera(const InputData& data) {
   const auto camera = dynamic_cast<const Camera*>(&data.getSensor());
   if (!camera) {
     throw std::invalid_argument("Image adapters require a camera output sensor");
@@ -124,6 +123,49 @@ void requireColorAlignment(const InputData& data) {
   }
 }
 
+bool containsPixel(const Camera::Config& camera, double u, double v) {
+  return u > -0.5 && u < camera.width - 0.5 && v > -0.5 && v < camera.height - 0.5;
+}
+
+cv::Mat reprojectDepth(const cv::Mat& depth,
+                       const std::vector<cv::Point2d>& depth_rays,
+                       const Camera::Config& color_camera,
+                       const Eigen::Isometry3d& color_T_depth) {
+  cv::Mat output(color_camera.height, color_camera.width, CV_32FC1, cv::Scalar(0));
+  const auto in_meters = depth.type() == CV_32FC1;
+  for (int row = 0; row < depth.rows; ++row) {
+    for (int col = 0; col < depth.cols; ++col) {
+      const auto z =
+          in_meters ? depth.at<float>(row, col) : depth.at<uint16_t>(row, col) * 1.0e-3;
+      if (!std::isfinite(z) || z <= 0) {
+        continue;
+      }
+
+      const auto& ray = depth_rays[row * depth.cols + col];
+      const Eigen::Vector3d p_depth(ray.x * z, ray.y * z, z);
+      const Eigen::Vector3d p_color = color_T_depth * p_depth;
+      if (!p_color.allFinite() || p_color.z() <= 0) {
+        continue;
+      }
+
+      const auto u = color_camera.fx * p_color.x() / p_color.z() + color_camera.cx;
+      const auto v = color_camera.fy * p_color.y() / p_color.z() + color_camera.cy;
+      if (!containsPixel(color_camera, u, v)) {
+        continue;
+      }
+
+      const auto x = static_cast<int>(std::round(u));
+      const auto y = static_cast<int>(std::round(v));
+      auto& nearest = output.at<float>(y, x);
+      if (nearest == 0 || p_color.z() < nearest) {
+        nearest = p_color.z();
+      }
+    }
+  }
+
+  return output;
+}
+
 cv::Mat remapImage(const cv::Mat& image,
                    const cv::Mat& x,
                    const cv::Mat& y,
@@ -144,10 +186,12 @@ void declare_config(DepthImageRectifier::Config& config) {
   name("DepthImageRectifier");
   field(config.intrinsics, "intrinsics");
   field(config.distortion, "distortion");
-  field(config.target_T_source.matrix(), "target_T_source");
+  field(config.color_T_depth.matrix(), "color_T_depth");
   checkCalibration(config.intrinsics, config.distortion);
-  checkCondition(isRigidTransform(config.target_T_source),
-                 "target_T_source must be a finite rigid transform");
+  checkCondition(isRigidTransform(config.color_T_depth),
+                 "color_T_depth must be a finite rigid transform");
+  checkCondition(!config.color_T_depth.matrix().isIdentity(0),
+                 "color_T_depth must be non-identity");
 }
 
 void declare_config(ImageUndistorter::Config& config) {
@@ -180,25 +224,8 @@ void DepthImageRectifier::update(InputData& data) const {
   cv::eigen2cv(config.intrinsics, intrinsic);
   std::vector<cv::Point2d> rays;
   cv::undistortPoints(pixels, rays, intrinsic, config.distortion);
-  cv::Mat points(data.depth_image.size(),
-                 CV_32FC3,
-                 cv::Scalar::all(std::numeric_limits<float>::quiet_NaN()));
-  for (int row = 0; row < data.depth_image.rows; ++row) {
-    for (int col = 0; col < data.depth_image.cols; ++col) {
-      const auto depth = data.depth_image.type() == CV_32FC1
-                             ? data.depth_image.at<float>(row, col)
-                             : data.depth_image.at<uint16_t>(row, col) * 1.0e-3;
-      if (!std::isfinite(depth) || depth <= 0) {
-        continue;
-      }
-
-      const auto& ray = rays[row * data.depth_image.cols + col];
-      points.at<cv::Vec3f>(row, col) = cv::Vec3f(ray.x * depth, ray.y * depth, depth);
-    }
-  }
-
-  data.depth_image =
-      outputCamera(data).projectPoints(points, {}, config.target_T_source).depth;
+  data.depth_image = reprojectDepth(
+      data.depth_image, rays, colorCamera(data).getConfig(), config.color_T_depth);
 }
 
 ImageUndistorter::ImageUndistorter(const Config& config)
@@ -207,7 +234,7 @@ ImageUndistorter::ImageUndistorter(const Config& config)
 void ImageUndistorter::update(InputData& data) const {
   requireUnfinalized(data);
   requireColorAlignment(data);
-  const auto& target = outputCamera(data).getConfig();
+  const auto& target = colorCamera(data).getConfig();
   cv::Mat intrinsic;
   cv::eigen2cv(config.intrinsics, intrinsic);
   cv::Mat output_intrinsics;
