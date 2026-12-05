@@ -6,9 +6,9 @@ from the image logs Hydra and Khronos write (`FORMAT.md`). Image files sit next 
 index and are referenced by relative path.
 
 It needs neither the compiled bindings nor OpenCV: dependencies are `numpy`, `PyYAML`,
-`imageio` and `click` (all hydra_python dependencies); `spark_dsg` is optional (pose
-lookups from a `DynamicSceneGraph`). Without the bindings `import hydra_python` warns
-(`BindingsNotBuiltWarning`) and this subpackage works as usual, so either
+`imageio[tifffile]` and `click` (all hydra_python dependencies); `spark_dsg` is optional
+(pose lookups from a `DynamicSceneGraph`). Without the bindings `import hydra_python`
+warns (`BindingsNotBuiltWarning`) and this subpackage works as usual, so either
 
 - source a colcon workspace that built Hydra with `HYDRA_ENABLE_PYTHON=ON`, or
 - `pip install hydra/` (builds the bindings when CMake finds Hydra, else installs the
