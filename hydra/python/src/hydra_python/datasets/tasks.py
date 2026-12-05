@@ -15,11 +15,8 @@ def task_id(task):
     payload = {key: value for key, value in task.items() if key != "task_id"}
     # YAML permits integer mapping keys; manifests represent object keys as strings.
     payload = json.loads(json.dumps(payload, allow_nan=False))
-    return hashlib.sha256(
-        json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode()
-    ).hexdigest()
+    normed = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(normed.encode()).hexdigest()
 
 
 def read_task(manifest, index):
@@ -54,30 +51,25 @@ def plan(config):
     for dataset in config["datasets"]:
         settings = {**config, **dataset}
         pipeline = load_pipeline_settings(settings.get("hydra", {}))
-        for scene in discover(
-            dataset["type"], dataset["root"], options=dataset.get("options")
-        ):
+        dtype = dataset["type"]
+        droot = dataset["root"]
+        for scene in discover(dtype, droot, options=dataset.get("options")):
             if dataset.get("scenes") and scene.scene_id not in dataset["scenes"]:
                 continue
 
             if scene.options.get("labels"):
-                scene.options["labels"] = str(
-                    Path(
-                        scene.options["labels"].format(scene_id=scene.scene_id)
-                    ).resolve()
-                )
+                labels = Path(scene.options["labels"].format(scene_id=scene.scene_id))
+                scene.options["labels"] = str(labels.resolve())
 
-            for semantic in settings.get("semantics", [{"type": "annotations"}]):
-                if semantic["type"] not in ("annotations", "yoloe"):
+            for info in settings.get("semantics", [{"type": "annotations"}]):
+                if info["type"] not in ("annotations", "yoloe"):
                     raise ValueError("Semantics type must be annotations or yoloe")
 
                 task = {
                     "scene": asdict(scene),
                     "hydra": pipeline,
-                    "semantics": semantic,
-                    "labelspace": semantic.get(
-                        "labelspace", settings.get("labelspace")
-                    ),
+                    "semantics": info,
+                    "labelspace": info.get("labelspace", settings.get("labelspace")),
                 }
                 task["task_id"] = task_id(task)
                 yield task
