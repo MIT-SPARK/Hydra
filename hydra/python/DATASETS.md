@@ -78,7 +78,7 @@ semantics:
       text_prompt: [floor, wall, chair]
       confidence_threshold: 0.25
     label_ids: [1, 2, 3]
-    device: cuda:0
+    device: cuda
 ```
 
 The `model` fields are semantic_inference's YOLOE settings. Hydra uses its

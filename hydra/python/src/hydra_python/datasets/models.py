@@ -18,7 +18,7 @@ class YoloePredictor:
         self.model = InstanceSegmenter.construct(
             instance_model={**config["model"], "type": "yoloe"},
             use_instance_tracker=False,
-        ).to(config.get("device", "cuda:0"))
+        ).to(config.get("device", "cuda"))
         self.model.eval()
 
     def __call__(self, rgb):
