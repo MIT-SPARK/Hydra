@@ -31,12 +31,7 @@ def pipeline_config(task, staging):
         "default_num_threads", int(os.environ.get("SLURM_CPUS_PER_TASK", "4"))
     )
     config.setdefault("default_verbosity", 0)
-    # Process every selected input synchronously.
-    config.setdefault("active_window", {}).update(
-        {"min_output_separation": 0.0, "detach_object_extraction": False}
-        if config.get("active_window", {}).get("type") == "ActiveWindow"
-        else {"full_update_separation_s": 0.0}
-    )
+    config.setdefault("active_window", {}).setdefault("max_input_queue_size", 5)
     config.setdefault("frontend", {}).update(
         save_graph_mode="JSON", save_mesh_mode="NONE"
     )
@@ -183,7 +178,11 @@ def _run_pipeline(task, staging, reader, context):
         calibration.min_range = scene.options.get("min_range_m", 0.1)
         calibration.max_range = scene.options.get("max_range_m", 5.0)
         sensor = hydra.Camera(calibration, scene.scene_id)
-        pipeline = hydra.HydraPipeline(sensor, context, show_config=False)
+        capacity = task["hydra"].get("active_window", {}).get("max_input_queue_size", 5)
+        pipeline = hydra.HydraPipeline(
+            sensor, context, max_queue_size=capacity, show_config=False
+        )
+        pipeline.start()
         processed = _feed_frames(task, pipeline, reader, sensor, context.labelspace)
         pipeline.stop()
         pipeline.save()

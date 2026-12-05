@@ -6,9 +6,10 @@ import hydra_python as hydra
 import imageio.v3 as iio
 import numpy as np
 import pytest
+import yaml
 from hydra_python.datasets.artifacts import validate_result
 from hydra_python.datasets.readers import PreparedReader
-from hydra_python.datasets.runner import run_task
+from hydra_python.datasets.runner import pipeline_config, run_task
 from hydra_python.datasets.tasks import plan, read_task, task_id
 from hydra_python.datasets.types import SceneSpec
 from hydra_python.image_store import ImageStore
@@ -116,7 +117,7 @@ def test_worker_skips_unusable_frames(tmp_path):
         *metadata["frames"],
     ]
     for index, row in enumerate(metadata["frames"]):
-        row["timestamp_ns"] = index * 100_000_000
+        row["timestamp_ns"] = index * 1_000_000_000
 
     (scene / "scene.json").write_text(json.dumps(metadata))
     config = settings(scene.parent)
@@ -228,3 +229,38 @@ def test_dataset_specific_settings_do_not_share_taxonomies(tmp_path):
     assert tasks[1]["hydra"] == {"default_verbosity": 2}
     assert "active_window" in tasks[0]["hydra"]
     assert config["labelspace"]["total_semantic_labels"] == 2
+
+
+def test_worker_preserves_khronos_output_settings(tmp_path):
+    active_window = {
+        "type": "ActiveWindow",
+        "min_output_separation": 0.75,
+        "detach_object_extraction": True,
+    }
+    task = {"hydra": {"active_window": active_window}, "labelspace": {}}
+    config = pipeline_config(task, tmp_path)
+    assert config["active_window"] == {**active_window, "max_input_queue_size": 5}
+
+
+@pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
+def test_worker_drains_bounded_input_queue_at_configured_output_rate(tmp_path):
+    scene = scene_fixture(tmp_path / "inputs")
+    metadata = json.loads((scene / "scene.json").read_text())
+    first = metadata["frames"][0]
+    metadata["frames"] = [
+        {**first, "id": str(i), "timestamp_ns": i * 1_000_000_000} for i in range(1, 10)
+    ]
+    (scene / "scene.json").write_text(json.dumps(metadata))
+    config = settings(scene.parent)
+    config["hydra"]["active_window"].update(
+        max_input_queue_size=1, full_update_separation_s=2.0
+    )
+    output = run_task(next(plan(config)), tmp_path / "output", tmp_path / "scratch")
+    assert validate_result(output)["frames_processed"] == 9
+    with ImageStore.open(output) as store:
+        stamps = [frame.timestamp_ns for frame in store.frames()]
+
+    assert stamps == [i * 1_000_000_000 for i in (1, 3, 5, 7, 9)]
+    saved = yaml.safe_load((output / "hydra_config.yaml").read_text())
+    assert saved["active_window"]["full_update_separation_s"] == 2.0
+    assert saved["active_window"]["max_input_queue_size"] == 1

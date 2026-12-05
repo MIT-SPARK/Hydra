@@ -41,11 +41,16 @@ hydra.init_config_context([
     "--config-utilities-yaml", "{robot_id: 0, log_path: /tmp/hydra-run}",
 ])
 context = hydra.RunContext()
-pipeline = hydra.HydraPipeline(sensor, context)
+pipeline = hydra.HydraPipeline(sensor, context, max_queue_size=5)
+pipeline.start()
 # pipeline.step(timestamp_ns, odom_R_body_wxyz, odom_t_body, rgb, depth, labels)
 pipeline.stop()  # drain pending work; stop(force=True) discards remaining work
 pipeline.save()
 ```
+
+After `start()`, `step()` returns whether the input was queued and blocks while
+the bounded input queue is full. Image buffers are copied before submission.
+Without `start()`, `step()` processes the input synchronously.
 
 For a labelspace generated from a segmentation model, populate a `Labelspace` and pass it when constructing the context:
 

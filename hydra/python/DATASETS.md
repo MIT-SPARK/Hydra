@@ -36,6 +36,16 @@ Hydra settings accept an inline mapping or an ordered list of YAML files. Set
 `hydra.default_num_threads` for threads (default: Slurm CPU allocation or four) and
 `hydra.frontend.keyframe_selector` for keyframe selection.
 
+The worker runs Hydra's modules in parallel and submits input as fast as the
+bounded input queue allows. `hydra.active_window.max_input_queue_size` sets its
+capacity (default: five frames; zero disables the limit). Submission blocks when
+it is full. The worker drains the pipeline before saving.
+
+Configure the active window's output interval in Hydra: `full_update_separation_s`
+for reconstruction or `min_output_separation` for Khronos. The worker preserves
+these settings, so frontend/backend updates and retained keyframes can be less
+frequent than input frames.
+
 `stride` samples recorded frames; `max_frames` limits usable frames. ScanNet
 recordings without timestamps need an explicit `fps`. Paths in a manifest must be
 available at the same locations on the worker. Re-plan after changing settings.

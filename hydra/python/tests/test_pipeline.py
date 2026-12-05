@@ -142,6 +142,7 @@ def test_sequential_labelspaces(tmp_path, python_labelspace):
         assert context.robot_id == robot_id
         assert context.labelspace.total_labels == expected_total
         assert context.labelspace.label_names == {label: expected_name}
+        pipeline.start()
         assert step(pipeline, label)
         assert step(pipeline, label, 2_000_000_000)
         pipeline.stop()
@@ -190,7 +191,7 @@ def test_threaded_run_and_explicit_output(tmp_path):
     """Draining a threaded run saves its mesh even without a base log directory."""
     pipeline, _ = make_pipeline(None, 1, 2, "wall", log_keyframes=True)
     pipeline.start()
-    step(pipeline, 2)
+    assert step(pipeline, 2)
     pipeline.stop()
     pipeline.save()
     pipeline.save(tmp_path)
@@ -252,8 +253,9 @@ def test_file_logging_and_save_before_input(tmp_path):
     hydra.set_log_directory(logs)
     pipeline, _ = make_pipeline(output, 0, 2, "empty")
     assert marker.read_text() == "preserve"
-    pipeline.save()
+    pipeline.start()
     pipeline.stop()
+    pipeline.save()
     assert (output / "hydra_config.yaml").is_file()
     assert marker.read_text() == "preserve"
     hydra.set_log_to_stderr()

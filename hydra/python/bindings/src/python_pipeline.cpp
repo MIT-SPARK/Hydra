@@ -199,8 +199,7 @@ bool PythonPipeline::step(const std::shared_ptr<SensorInputPacket>& packet,
   last_input_ = packet;
 
   if (running_) {
-    active_window_->queue()->push(input, true);
-    return false;
+    return active_window_->queue()->push(input, true);
   }
 
   return stepImpl(input);
@@ -245,8 +244,11 @@ void addBindings(pybind11::module_& m) {
            "context"_a,
            "max_queue_size"_a = 5,
            "show_config"_a = true)
-      .def("start", &PythonPipeline::start)
-      .def("stop", &PythonPipeline::stop, "force"_a = false)
+      .def("start", &PythonPipeline::start, py::call_guard<py::gil_scoped_release>())
+      .def("stop",
+           &PythonPipeline::stop,
+           "force"_a = false,
+           py::call_guard<py::gil_scoped_release>())
       .def(
           "step",
           [](PythonPipeline& pipeline,
@@ -255,9 +257,11 @@ void addBindings(pybind11::module_& m) {
              const py::buffer& rgb,
              const py::buffer& depth,
              const py::buffer& labels) {
-            return pipeline.step(
-                std::make_shared<PythonImageInput>(stamp, rgb, depth, labels),
-                poseFromMatrix(pose));
+            const auto world_T_body = poseFromMatrix(pose);
+            const auto packet =
+                std::make_shared<PythonImageInput>(stamp, rgb, depth, labels);
+            py::gil_scoped_release release;
+            return pipeline.step(packet, world_T_body);
           },
           "timestamp_ns"_a,
           "world_T_body"_a,
@@ -289,6 +293,7 @@ void addBindings(pybind11::module_& m) {
             auto packet = std::make_shared<PythonImageInput>(stamp, rgb, depth);
             packet->input_feature = feature;
 
+            py::gil_scoped_release release;
             return pipeline.step(packet, pose);
           },
           "timestamp_ns"_a,
@@ -312,6 +317,7 @@ void addBindings(pybind11::module_& m) {
             auto packet = std::make_shared<PythonImageInput>(stamp, rgb, depth, labels);
             packet->input_feature = feature;
 
+            py::gil_scoped_release release;
             return pipeline.step(packet, pose);
           },
           "timestamp_ns"_a,
