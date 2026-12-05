@@ -7,7 +7,7 @@ index and are referenced by relative path.
 
 It needs neither the compiled bindings nor OpenCV: dependencies are `numpy`, `PyYAML`,
 `imageio[tifffile]` and `click` (all hydra_python dependencies); `spark_dsg` is optional
-(pose lookups from a `DynamicSceneGraph`). Without the bindings `import hydra_python`
+(pose lookups from a `SceneGraph`). Without the bindings `import hydra_python`
 warns (`BindingsNotBuiltWarning`) and this subpackage works as usual, so either
 
 - source a colcon workspace that built Hydra with `HYDRA_ENABLE_PYTHON=ON`, or

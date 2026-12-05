@@ -105,10 +105,3 @@ graph = load_result('/results/TASK_ID')
 with ImageStore.open('/results/TASK_ID') as images:
     frames = list(images.frames())
 ```
-
-For optional SigLIP2 keyframe features, mount a local model snapshot and run:
-
-```bash
-hydra dataset features /results/TASK_ID --model /weights/siglip2-base-patch16-224 \
-  --output /features/TASK_ID
-```

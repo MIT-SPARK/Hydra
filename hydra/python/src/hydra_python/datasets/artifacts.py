@@ -16,7 +16,7 @@ def load_result(directory):
     import hydra_python as hydra
 
     directory = Path(directory)
-    graph = spark_dsg.DynamicSceneGraph.load(str(directory / "backend/dsg.sparkdsg"))
+    graph = spark_dsg.SceneGraph.load(str(directory / "backend/dsg.sparkdsg"))
     graph.mesh = hydra.load_mesh_ply(str(directory / "backend/mesh.ply"))
 
     return graph

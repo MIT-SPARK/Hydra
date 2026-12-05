@@ -72,7 +72,7 @@ def _spark_lookup(graph) -> PoseLookup:
 def as_pose_lookup(source) -> PoseLookup | None:
     """Normalize a pose source.
 
-    Accepts ``None``, a spark_dsg ``DynamicSceneGraph``, a :class:`JsonDsg`, a mapping
+    Accepts ``None``, a spark_dsg ``SceneGraph``, a :class:`JsonDsg`, a mapping
     ``node_id -> 4x4`` or a callable ``node_id -> 4x4 | None``. A missing node must map
     to ``None`` (callables may also raise ``KeyError``).
     """
@@ -108,4 +108,4 @@ def load_dsg(path: str | pathlib.Path):
         return JsonDsg.load(path)
     import spark_dsg  # optional dependency
 
-    return spark_dsg.DynamicSceneGraph.load(str(path))
+    return spark_dsg.SceneGraph.load(str(path))

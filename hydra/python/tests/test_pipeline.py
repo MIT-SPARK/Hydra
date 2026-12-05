@@ -100,7 +100,7 @@ def step(pipeline, label, stamp=1_000_000_000, translation=None):
 
 
 def saved_mesh(path):
-    graph = dsg.DynamicSceneGraph.load(str(path / "frontend/dsg_with_mesh.json"))
+    graph = dsg.SceneGraph.load(str(path / "frontend/dsg_with_mesh.json"))
     mesh = graph.mesh
     assert mesh is not None
     assert mesh.num_vertices() > 0
@@ -146,7 +146,7 @@ def test_sequential_labelspaces(tmp_path, python_labelspace):
         assert step(pipeline, label, 2_000_000_000)
         pipeline.stop()
         pipeline.save(path)
-        graph = dsg.DynamicSceneGraph.load(str(path / "frontend/dsg_with_mesh.json"))
+        graph = dsg.SceneGraph.load(str(path / "frontend/dsg_with_mesh.json"))
         agents = list(graph.get_layer(2, ord("a") + robot_id).nodes)
         assert agents
         assert {node.id.category for node in agents} == {chr(ord("a") + robot_id)}

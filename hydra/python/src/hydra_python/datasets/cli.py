@@ -75,16 +75,3 @@ def validate_command(result):
     from hydra_python.datasets.artifacts import validate_result
 
     click.echo(json.dumps(validate_result(result), indent=2))
-
-
-@cli.command("features")
-@click.argument("result", type=click.Path(exists=True, path_type=Path))
-@click.option("--model", required=True, type=click.Path(exists=True, path_type=Path))
-@click.option("--output", "-o", required=True, type=click.Path(path_type=Path))
-@click.option("--device", default="cuda:0", show_default=True)
-def features_command(result, model, output, device):
-    """Encode retained keyframes with a local SigLIP2 model snapshot."""
-    from hydra_python.datasets.features import encode_keyframes
-
-    encode_keyframes(result, model, output, device)
-    click.echo(str(output))
