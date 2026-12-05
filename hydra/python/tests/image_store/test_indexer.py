@@ -469,7 +469,7 @@ def test_export_indexed(indexed, tmp_path):
 
 def test_load_agent_nodes_spark_graph(run):
     sd = pytest.importorskip("spark_dsg")
-    g = sd.DynamicSceneGraph.load(str(run / "hydra/backend/dsg.json"))
+    g = sd.SceneGraph.load(str(run / "hydra/backend/dsg.json"))
     nodes = load_agent_nodes(g, "a")
     assert [n.node_id for n in nodes] == A
     assert [n.timestamp_ns for n in nodes] == [ts(t) for t in (1, 2, 3, 4)]
@@ -759,7 +759,7 @@ def test_real_cpp_artifacts(tmp_path):
 def test_binary_backend_merge_metadata(run):
     sd = pytest.importorskip("spark_dsg")
     path = run / "hydra/backend/dsg.json"
-    graph = sd.DynamicSceneGraph.load(str(path))
+    graph = sd.SceneGraph.load(str(path))
     binary = path.with_suffix(".sparkdsg")
     graph.save(str(binary))
     stats = index(run, dsg=binary)

@@ -143,6 +143,19 @@ TEST(ImageUndistorter, UsesLinearColorAndNearestCategoricalSampling) {
   EXPECT_EQ(data.label_image.at<int32_t>(1, 4), 0);
 }
 
+TEST(ImageUndistorter, RemapsRegisteredDepthWithoutInterpolatingSurfaces) {
+  InputData data(makeCamera(5, 2));
+  data.depth_image = cv::Mat::zeros(3, 5, CV_32FC1);
+  data.depth_image.at<float>(1, 3) = 2;
+  ImageUndistorter::Config config;
+  config.intrinsics << 2, 0, 2, 0, 1, 1, 0, 0, 1;
+  config.distortion = {1, 0, 0, 0};
+  config.remap_depth = true;
+  ImageUndistorter(config).update(data);
+  EXPECT_EQ(cv::countNonZero(data.depth_image), 1);
+  EXPECT_FLOAT_EQ(data.depth_image.at<float>(1, 3), 2);
+}
+
 TEST(ImageUndistorter, RejectsMismatchedSourceFieldsWithoutChangingImages) {
   InputData data(makeCamera(5, 2));
   data.color_image = cv::Mat(3, 5, CV_8UC3, cv::Scalar(120, 0, 0));

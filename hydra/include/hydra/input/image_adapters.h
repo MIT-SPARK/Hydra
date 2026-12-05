@@ -65,6 +65,8 @@ class ImageUndistorter : public InputAdapter {
     Eigen::Matrix3d intrinsics = Eigen::Matrix3d::Identity();
     //! OpenCV radial/tangential distortion; empty means pinhole.
     std::vector<double> distortion;
+    //! Remap depth when it shares the source color calibration.
+    bool remap_depth = false;
   };
 
   explicit ImageUndistorter(const Config& config);

@@ -33,6 +33,6 @@ To reattach a separately saved mesh in Python:
 import hydra_python as hydra
 import spark_dsg
 
-graph = spark_dsg.DynamicSceneGraph.load("backend/dsg.sparkdsg")
+graph = spark_dsg.SceneGraph.load("backend/dsg.sparkdsg")
 graph.mesh = hydra.load_mesh_ply("backend/mesh.ply")
 ```

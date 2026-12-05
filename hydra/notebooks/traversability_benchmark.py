@@ -49,7 +49,7 @@ STEP = 0.05
 def load_graph(run_dir, which="backend"):
     """Load the saved scene graph (without mesh) from a Hydra output directory."""
     path = pathlib.Path(run_dir).expanduser() / which / "dsg.json"
-    return spark_dsg.DynamicSceneGraph.load(str(path))
+    return spark_dsg.SceneGraph.load(str(path))
 
 
 def num_components(G, layer=spark_dsg.DsgLayers.TRAVERSABILITY):

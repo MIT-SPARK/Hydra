@@ -41,11 +41,16 @@ hydra.init_config_context([
     "--config-utilities-yaml", "{robot_id: 0, log_path: /tmp/hydra-run}",
 ])
 context = hydra.RunContext()
-pipeline = hydra.HydraPipeline(sensor, context)
+pipeline = hydra.HydraPipeline(sensor, context, max_queue_size=5)
+pipeline.start()
 # pipeline.step(timestamp_ns, odom_R_body_wxyz, odom_t_body, rgb, depth, labels)
 pipeline.stop()  # drain pending work; stop(force=True) discards remaining work
 pipeline.save()
 ```
+
+After `start()`, `step()` returns whether the input was queued and blocks while
+the bounded input queue is full. Image buffers are copied before submission.
+Without `start()`, `step()` processes the input synchronously.
 
 For a labelspace generated from a segmentation model, populate a `Labelspace` and pass it when constructing the context:
 
@@ -92,6 +97,11 @@ To preprocess images before inference, call `adapter.apply(camera, ...)` and use
 
 `hydra_python.image_store` indexes the image logs Hydra and Khronos write (keyframe archives, track logs) into an image store and reads it back; it does not need the compiled bindings.
 See [its README](src/hydra_python/image_store/README.md) and `hydra image-store --help`.
+
+### Dataset processing
+
+Use `hydra dataset` to run recorded scenes or Habitat trajectories and save graphs,
+meshes, and keyframes. See the [dataset runner guide](DATASETS.md).
 
 ### Running on MP3D Image Dataset
 
