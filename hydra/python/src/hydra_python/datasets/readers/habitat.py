@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from hydra_python.datasets.readers.common import remap_labels
 from hydra_python.datasets.types import Frame
+from hydra_python.simulators.habitat import HabitatInterface
 
 # Habitat: Y up, camera -Z forward. Hydra: Z up, optical camera +Z forward.
 WORLD_T_HABITAT = np.array(
@@ -22,88 +22,40 @@ def optical_pose(habitat_T_camera):
 
 class HabitatReader:
     def __init__(self, scene):
-        import habitat_sim
-
         import hydra_python as hydra
 
         self.scene = scene
         opts = scene.options
-        trajectory = opts.get("trajectory", {"type": "seeded"})
-        reference = trajectory["type"] == "hovsg"
-        width = opts.get("width", 1080 if reference else 640)
-        height = opts.get("height", 720 if reference else 480)
-        hfov = opts.get("hfov", 90.0)
-        if min(width, height) <= 0 or not 0 < hfov < 180:
-            raise ValueError("Expected positive dimensions and 0 < HFOV < 180")
-
-        focal = width / (2 * np.tan(np.deg2rad(hfov) / 2))
-        self.camera = hydra.make_camera(
-            focal, focal, width / 2, height / 2, width, height
+        reference = opts.get("trajectory", {}).get("type") == "hovsg"
+        self.interface = HabitatInterface(
+            opts["mesh"],
+            dataset_config=Path(opts["dataset_config"]).resolve(),
+            width=opts.get("width", 1080 if reference else 640),
+            height=opts.get("height", 720 if reference else 480),
+            hfov=opts.get("hfov", 90.0),
+            gpu_device_id=opts.get("gpu_device_id", 0),
+            enable_physics=False,
+            semantic_mapping=opts.get("semantic_mapping", {}),
+            category_mapping=opts.get("category_mapping"),
         )
-        sim = habitat_sim.SimulatorConfiguration()
-        sim.scene_id = str(Path(opts["mesh"]).resolve())
-        sim.scene_dataset_config_file = str(Path(opts["dataset_config"]).resolve())
-        sim.enable_physics = False
-        sim.gpu_device_id = opts.get("gpu_device_id", 0)
-        specs = []
-        for name, kind in [
-            ("rgb", habitat_sim.SensorType.COLOR),
-            ("depth", habitat_sim.SensorType.DEPTH),
-            ("semantic", habitat_sim.SensorType.SEMANTIC),
-        ]:
-            spec = habitat_sim.CameraSensorSpec()
-            spec.uuid = name
-            spec.sensor_type = kind
-            spec.resolution = [height, width]
-            spec.hfov = hfov
-            spec.position = [0.0, 0.0, 0.0]
-            specs.append(spec)
-
-        agent = habitat_sim.agent.AgentConfiguration()
-        agent.sensor_specifications = specs
-        self.sim = habitat_sim.Simulator(habitat_sim.Configuration(sim, [agent]))
-        self.label_mapping = dict(opts.get("semantic_mapping", {}))
-        if opts.get("category_mapping"):
-            for obj in self.sim.semantic_scene.objects:
-                if obj is not None:
-                    label = opts["category_mapping"].get(obj.category.name(), 0)
-                    self.label_mapping[int(obj.id.rsplit("_", 1)[-1])] = label
+        self.camera = hydra.make_camera(**self.interface.sensor)
 
     def close(self):
-        self.sim.close()
+        self.interface.close()
 
     def __iter__(self):
-        import habitat_sim
-        import quaternion
-
         opts = self.scene.options
-        poses = opts["resolved_trajectory"]
         fps = opts.get("trajectory", {}).get("fps", 5.0)
-        for index, raw in enumerate(poses):
+        for index, raw in enumerate(opts["resolved_trajectory"]):
             pose = np.asarray(raw, dtype=float)
-            state = habitat_sim.AgentState()
-            # Set absolute sensor poses, as HOV-SG does; do not add sensor height twice.
-            for name in ("rgb", "depth", "semantic"):
-                sensor = habitat_sim.SixDOFPose()
-                sensor.position = pose[:3, 3]
-                sensor.rotation = quaternion.from_rotation_matrix(pose[:3, :3])
-                state.sensor_states[name] = sensor
-
-            self.sim.get_agent(0).set_state(
-                state, reset_sensors=False, infer_sensor_states=False
-            )
-            obs = self.sim.get_sensor_observations()
-            labels = None
-            if self.label_mapping:
-                labels = remap_labels(obs["semantic"], self.label_mapping)
-
+            self.interface.set_sensor_pose(pose)
             yield Frame(
                 str(index),
                 round(index * 1e9 / fps),
                 optical_pose(pose),
-                np.asarray(obs["rgb"][..., :3]).copy(),
-                np.asarray(obs["depth"], np.float32).copy(),
-                labels,
+                self.interface.rgb.copy(),
+                np.array(self.interface.depth, dtype=np.float32),
+                self.interface.labels,
             )
 
 
@@ -250,7 +202,7 @@ def resolve_trajectories(scene):
 
     reader = HabitatReader(scene)
     try:
-        nav = reader.sim.pathfinder
+        nav = reader.interface.sim.pathfinder
         if not nav.is_loaded:
             raise ValueError("Scene has no loaded navigation mesh")
 

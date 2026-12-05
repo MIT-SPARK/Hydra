@@ -3,6 +3,7 @@
 import numpy as np
 from hydra_python.datasets.readers.habitat import optical_pose, sample_path
 from hydra_python.datasets.types import SceneSpec
+from hydra_python.simulators.habitat import LabelConverter
 
 
 def test_habitat_optical_convention():
@@ -41,3 +42,9 @@ def test_hovsg_import_keeps_absolute_sensor_pose_order(tmp_path):
     )
     resolved = next(resolve_trajectories(scene))
     assert np.array_equal(resolved.options["resolved_trajectory"], poses)
+
+
+def test_instance_mapping_preserves_large_ids_and_unknown_labels():
+    converter = LabelConverter.from_mapping({2: 40000})
+    labels = np.array([[-1, 0, 2, 3]], dtype=np.int32)
+    assert np.array_equal(converter(labels), [[0, 0, 40000, 0]])

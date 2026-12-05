@@ -80,13 +80,22 @@ def test_arkit_inverse_pose_and_confidence(tmp_path):
     assert frame.world_T_body[0, 3] == -1
     assert frame.depth.tolist() == [[0.0, 2.0], [2.0, 2.0]]
 
-    # Real videos have 60 Hz depth but sparser poses, and may start before tracking.
+
+def test_arkit_interpolation_preserves_rotation_and_tracking_gaps(tmp_path):
+    intrinsics = tmp_path / "lowres_wide_intrinsics"
+    intrinsics.mkdir()
+    (intrinsics / "scene_1.000.pincam").write_text("2 2 1 1 0.5 0.5")
     (tmp_path / "lowres_wide.traj").write_text(
-        "0.9 0 0 0 0 0 0\n1.1 0 0 0 2 0 0\n1.5 0 0 0 3 0 0\n"
+        f"0.9 0 0 0 0 0 0\n1.1 0 0 {-np.pi / 2} 0 2 0\n1.5 0 0 0 3 0 0\n"
     )
     reader = ARKitReader(SceneSpec("arkitscenes", str(tmp_path), "scene"))
-    frame = next(iter(reader))
-    assert np.allclose(frame.world_T_body[:3, 3], [-1, 0, 0])
+    pose = reader.pose_at(1.0)
+    assert np.allclose(pose[:3, 3], [1, 0, 0])
+    diagonal = np.sqrt(0.5)
+    assert np.allclose(
+        pose[:3, :3], [[diagonal, -diagonal, 0], [diagonal, diagonal, 0], [0, 0, 1]]
+    )
+    assert np.allclose(reader.pose_at(0.9000005), np.eye(4))
     assert reader.pose_at(0.8) is None
     assert reader.pose_at(1.6) is None
     assert reader.pose_at(1.3) is None

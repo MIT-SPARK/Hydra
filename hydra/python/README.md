@@ -177,6 +177,11 @@ timestamp_ns,tx,ty,tz,qw,qx,qy,qz
 
 Set up habitat via [conda](https://github.com/facebookresearch/habitat-sim#installation) first, and then pip install Hydra into that environment.
 
+For direct simulator access, `HabitatInterface` accepts `dataset_config`, `width`,
+`height`, `hfov`, and `gpu_device_id` as keyword arguments. Use `set_sensor_pose()`
+to render an absolute camera pose in Habitat coordinates, and `close()` when done.
+For dataset processing, see the [runner guide](../../doc/dataset_runner.md#habitat-trajectories).
+
 **For Nathan:** Incus requires configuring EGL. Make the file `usr/share/glvnd/egl_vendor.d/10_nvidia.json` containing (see [here](https://github.com/facebookresearch/habitat-sim/issues/1671)):
 ```
 {

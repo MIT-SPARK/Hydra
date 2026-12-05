@@ -21,21 +21,35 @@ def _make_sensor(sensor_type, width=640, height=480, hfov=90.0, z_offset=0.0):
     return spec
 
 
-def _make_habitat_config(scene, z_offset=0.0, agent_radius=0.1):
+def _make_habitat_config(
+    scene,
+    z_offset=0.0,
+    agent_radius=0.1,
+    *,
+    dataset_config=None,
+    width=640,
+    height=480,
+    hfov=90.0,
+    gpu_device_id=0,
+    enable_physics=True,
+):
     import habitat_sim
+
+    if min(width, height) <= 0 or not 0 < hfov < 180:
+        raise ValueError("Expected positive dimensions and 0 < HFOV < 180")
 
     sim_cfg = habitat_sim.SimulatorConfiguration()
     path = scene.parent.parent
     json_path = path / "mp3d.scene_dataset_config.json"
-    sim_cfg.scene_dataset_config_file = str(json_path)
+    sim_cfg.scene_dataset_config_file = str(dataset_config or json_path)
     sim_cfg.create_renderer = False
-    sim_cfg.gpu_device_id = 0
+    sim_cfg.gpu_device_id = gpu_device_id
     sim_cfg.scene_id = str(scene)
-    sim_cfg.enable_physics = True
+    sim_cfg.enable_physics = enable_physics
     sim_cfg.allow_sliding = False
 
     sensor_specs = [
-        _make_sensor(x, z_offset=z_offset)
+        _make_sensor(x, width, height, hfov, z_offset)
         for x in [
             habitat_sim.SensorType.COLOR,
             habitat_sim.SensorType.DEPTH,
@@ -107,7 +121,7 @@ def _camera_point_from_habitat(p_ah, z_offset=1.5):
 class LabelConverter:
     """Converter between one label space and another labels."""
 
-    def __init__(self, index_array, names):
+    def __init__(self, index_array, names, unknown=0):
         """
         Construct a converter between one label space and another.
 
@@ -117,10 +131,14 @@ class LabelConverter:
         """
         self._index_array = index_array
         self._names = names
+        self._unknown = unknown
 
     def __call__(self, labels):
         """Convert original label image to new label image."""
-        return np.take(self._index_array, labels, mode="raise")
+        result = np.full(labels.shape, self._unknown, dtype=np.int32)
+        valid = (labels >= 0) & (labels < len(self._index_array))
+        result[valid] = self._index_array[labels[valid]]
+        return result
 
     def reindex(self, remap):
         """Combine two converters."""
@@ -132,7 +150,7 @@ class LabelConverter:
         max_category = np.max(remapped_array)
         remapped_names = [self.name(remap.get(x, x)) for x in range(max_category)]
         remapped_array = np.array(remapped_array, dtype=self._index_array.dtype)
-        return LabelConverter(remapped_array, remapped_names)
+        return LabelConverter(remapped_array, remapped_names, self._unknown)
 
     def name(self, idx):
         """Get name for category."""
@@ -154,7 +172,7 @@ class LabelConverter:
             unknown (int): Default label
         """
         N_sublabels = max(sublabel_to_label) + 1
-        label_map = unknown * np.ones(N_sublabels, dtype=np.int16)
+        label_map = np.full(N_sublabels, unknown, dtype=np.int32)
         for sublabel, label in sublabel_to_label.items():
             label_map[sublabel] = label if label >= 0 else unknown
 
@@ -162,43 +180,92 @@ class LabelConverter:
         name_mapping = name_mapping if name_mapping is not None else {}
         max_category = np.max(label_map)
         names = [name_mapping.get(x, "unknown") for x in range(max_category)]
-        return cls(label_map, names)
+        return cls(label_map, names, unknown)
 
 
 class HabitatInterface:
     """Class handling interfacing with habitat."""
 
-    def __init__(self, scene: Union[str, pathlib.Path], reindex_labels=True):
+    def __init__(
+        self,
+        scene: Union[str, pathlib.Path],
+        reindex_labels=True,
+        *,
+        semantic_mapping=None,
+        category_mapping=None,
+        **settings,
+    ):
         """Initialize the simulator."""
         import habitat_sim
 
         self._scene = pathlib.Path(scene).expanduser().resolve()
-        config, camera_info = _make_habitat_config(self._scene)
+        config, camera_info = _make_habitat_config(self._scene, **settings)
         self._camera_info = camera_info
         self._sim = habitat_sim.Simulator(config)
 
-        def _parse_instance(obj_id):
-            parts = obj_id.split("_")
-            return int(parts[-1])
-
         try:
-            scene = self.sim.semantic_scene
-            label_map = {
-                _parse_instance(c.id): c.category.index() for c in scene.objects
-            }
-            name_map = {c.index(): c.name() for c in scene.categories}
-            self._labelmap = LabelConverter.from_mapping(label_map, name_map)
-            if reindex_labels:
-                self._labelmap = self._labelmap.reindex(self.mpcat_to_ade)
-        except Exception as e:
-            print(f"Loading label conversion failed: {e}")
-            self._labelmap = None
+            self._configure_labels(reindex_labels, semantic_mapping, category_mapping)
+        except Exception:
+            self._sim.close()
+            raise
 
         self._obs = None
         self._labels = None
         self._color_name = str(habitat_sim.SensorType.COLOR)
         self._depth_name = str(habitat_sim.SensorType.DEPTH)
         self._label_name = str(habitat_sim.SensorType.SEMANTIC)
+
+    def _configure_labels(self, reindex, mapping, categories):
+        if mapping is not None or categories is not None:
+            label_map = {int(k): int(v) for k, v in (mapping or {}).items()}
+            if categories:
+                for obj in self.sim.semantic_scene.objects:
+                    if obj is not None:
+                        index = int(obj.id.rsplit("_", 1)[-1])
+                        label_map[index] = categories.get(obj.category.name(), 0)
+
+            self._labelmap = (
+                LabelConverter.from_mapping(label_map) if label_map else None
+            )
+            self._raw_labels = False
+            return
+
+        self._raw_labels = True
+        try:
+            scene = self.sim.semantic_scene
+            label_map = {
+                int(c.id.rsplit("_", 1)[-1]): c.category.index()
+                for c in scene.objects
+                if c is not None
+            }
+            name_map = {c.index(): c.name() for c in scene.categories}
+            self._labelmap = LabelConverter.from_mapping(label_map, name_map)
+            if reindex:
+                self._labelmap = self._labelmap.reindex(self.mpcat_to_ade)
+        except Exception as e:
+            print(f"Loading label conversion failed: {e}")
+            self._labelmap = None
+
+    def close(self):
+        self._sim.close()
+
+    def set_sensor_pose(self, habitat_T_camera):
+        """Render an absolute sensor pose in Habitat coordinates."""
+        import habitat_sim
+        import quaternion
+
+        state = habitat_sim.AgentState()
+        for name in (self._color_name, self._depth_name, self._label_name):
+            sensor = habitat_sim.SixDOFPose()
+            sensor.position = habitat_T_camera[:3, 3]
+            sensor.rotation = quaternion.from_rotation_matrix(habitat_T_camera[:3, :3])
+            state.sensor_states[name] = sensor
+
+        self._sim.get_agent(0).set_state(
+            state, reset_sensors=False, infer_sensor_states=False
+        )
+        self._obs = self._sim.get_sensor_observations()
+        self._labels = None
 
     @property
     def sim(self):
@@ -267,9 +334,9 @@ class HabitatInterface:
 
         instances = self._obs.get(self._label_name)
         if instances is None or self._labelmap is None:
-            return instances
+            return instances if self._raw_labels else None
 
-        self._labels = self._labelmap(instances).astype(np.int32)
+        self._labels = self._labelmap(instances)
         return self._labels
 
     @property
