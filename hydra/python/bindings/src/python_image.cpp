@@ -294,7 +294,8 @@ void addBindings(py::module_& m) {
   py::class_<ImageUndistorter::Config>(m, "ImageUndistorterConfig")
       .def(py::init<>())
       .def_readwrite("intrinsics", &ImageUndistorter::Config::intrinsics)
-      .def_readwrite("distortion", &ImageUndistorter::Config::distortion);
+      .def_readwrite("distortion", &ImageUndistorter::Config::distortion)
+      .def_readwrite("remap_depth", &ImageUndistorter::Config::remap_depth);
   py::class_<ImageUndistorter, InputAdapter>(m, "ImageUndistorter")
       .def(py::init(&makeAdapter<ImageUndistorter>));
   py::class_<LabelRemapper::Config>(m, "LabelRemapperConfig")

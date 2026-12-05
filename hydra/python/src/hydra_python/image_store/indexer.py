@@ -241,7 +241,7 @@ def load_agent_nodes(source, prefix: str | None = None) -> list[AgentNode]:
         else:
             import spark_dsg
 
-            nodes = _agents_from_spark(spark_dsg.DynamicSceneGraph.load(str(path)))
+            nodes = _agents_from_spark(spark_dsg.SceneGraph.load(str(path)))
     elif isinstance(source, JsonDsg):
         nodes = _agents_from_json({"nodes": list(source.nodes.values())})
     elif isinstance(source, list):
@@ -263,7 +263,7 @@ def dsg_node_ids(source) -> set[int]:
             return {int(n["id"]) for n in json.load(f).get("nodes", [])}
     import spark_dsg
 
-    graph = spark_dsg.DynamicSceneGraph.load(str(path))
+    graph = spark_dsg.SceneGraph.load(str(path))
     return {int(n.id.value) for n in graph.nodes}
 
 

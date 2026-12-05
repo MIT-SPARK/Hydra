@@ -326,7 +326,7 @@ def write_dsg(path, agents, objects=(), prefix="a"):
     except ImportError:
         sd = None
     if sd is not None:
-        g = sd.DynamicSceneGraph()
+        g = sd.SceneGraph()
         for idx, ts, T in agents:
             a = sd.AgentNodeAttributes()
             a.position = np.asarray(T, float)[:3, 3]

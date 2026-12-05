@@ -21,6 +21,8 @@ Choose a target to add inference (YOLOE and SigLIP2), Habitat scene rendering,
 or both. Each command builds the core image and the requested layers, reusing
 cached build steps when available.
 
+Inference targets also require `semantic_inference` checked out under `src`.
+
 | Target | Resulting image | Capabilities |
 | --- | --- | --- |
 | `core` (default) | `hydra-runner` | Hydra and Khronos |

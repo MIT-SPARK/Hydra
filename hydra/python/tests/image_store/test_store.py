@@ -299,7 +299,7 @@ def test_pose_through_merged_anchor(synthetic):
 
 def test_pose_from_spark_dsg(synthetic):
     spark_dsg = pytest.importorskip("spark_dsg")
-    G = spark_dsg.DynamicSceneGraph()
+    G = spark_dsg.SceneGraph()
     attrs = spark_dsg.AgentNodeAttributes()
     attrs.position = np.array([10.0, 5.0, 1.0])
     attrs.world_R_body = spark_dsg.Quaternion(np.cos(0.35), 0.0, 0.0, np.sin(0.35))
