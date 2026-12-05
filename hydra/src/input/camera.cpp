@@ -75,12 +75,18 @@ void declare_config(Camera::Config& config) {
 
   check(config.width, GT, 0, "width");
   check(config.height, GT, 0, "height");
-  check(config.cx, GT, 0, "cx");
-  check(config.cy, GT, 0, "cy");
+  checkCondition(std::isfinite(config.cx), "cx must be finite");
+  checkCondition(std::isfinite(config.cy), "cy must be finite");
   check(config.fx, GT, 0, "fx");
   check(config.fy, GT, 0, "fy");
-  checkCondition(config.cx <= config.width, "param 'cx' is expected <= 'width'");
-  checkCondition(config.cy <= config.height, "param 'cy' is expected <= 'height'");
+  checkCondition(std::isfinite(config.fx), "fx must be finite");
+  checkCondition(std::isfinite(config.fy), "fy must be finite");
+}
+
+Eigen::Matrix3d Camera::Config::intrinsics() const {
+  Eigen::Matrix3d matrix;
+  matrix << fx, 0, cx, 0, fy, cy, 0, 0, 1;
+  return matrix;
 }
 
 Camera::Camera(const Config& config, const std::string& name)
@@ -118,7 +124,7 @@ bool Camera::finalizeRepresentations(InputData& input, bool force_world_frame) c
     return true;
   }
 
-  if (input.depth_image.empty()) {
+  if (input.depth_image.size() != cv::Size(config_.width, config_.height)) {
     return false;
   }
 

@@ -42,6 +42,8 @@
 
 namespace hydra::python {
 
+Eigen::Isometry3d poseFromMatrix(const Eigen::Matrix4d& matrix);
+
 struct PythonImageInput : public ImageInputPacket {
   PythonImageInput(uint64_t timestamp_ns,
                    const PythonImage& color,

@@ -83,39 +83,6 @@ bool ImageInputPacket::fillInputDataImpl(InputData& msg) const {
     cv::cvtColor(msg.color_image, msg.color_image, cv::COLOR_BGR2RGB);
   }
 
-  if (!msg.color_image.empty() && !sizesMatch(msg.depth_image, msg.color_image)) {
-    HYDRA_LOG(ERROR,
-              "Color dimensions {} do not match depth dimensions {}",
-              showImageDim(msg.color_image),
-              showImageDim(msg.depth_image));
-    return false;
-  }
-
-  if (!msg.label_image.empty() && !sizesMatch(msg.depth_image, msg.label_image)) {
-    HYDRA_LOG(ERROR,
-              "Label dimensions {} do not match depth dimensions {}",
-              showImageDim(msg.label_image),
-              showImageDim(msg.depth_image));
-    return false;
-  }
-
-  if (!msg.instance_image.empty() && !sizesMatch(msg.depth_image, msg.instance_image)) {
-    HYDRA_LOG(ERROR,
-              "Instance dimensions {} do not match depth dimensions {}",
-              showImageDim(msg.instance_image),
-              showImageDim(msg.depth_image));
-    return false;
-  }
-
-  if (!msg.traversability_image.empty() &&
-      !sizesMatch(msg.depth_image, msg.traversability_image)) {
-    HYDRA_LOG(ERROR,
-              "Traversability dimensions {} do not match depth dimensions {}",
-              showImageDim(msg.traversability_image),
-              showImageDim(msg.depth_image));
-    return false;
-  }
-
   return true;
 }
 

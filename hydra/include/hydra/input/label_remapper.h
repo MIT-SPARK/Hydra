@@ -47,6 +47,8 @@ class LabelRemapper : public InputAdapter {
     std::filesystem::path remap_path;
     //! Default value to use when label is not in remapping
     InputData::LabelType default_label = -1;
+    //! Inline remapping; entries override any loaded from remap_path.
+    std::unordered_map<InputData::LabelType, InputData::LabelType> mapping;
   } const config;
 
   explicit LabelRemapper(const Config& config);

@@ -71,6 +71,8 @@ class Camera : public Sensor {
     float fx = -1.0;
     /// Camera focal length (y-axis)
     float fy = -1.0;
+
+    Eigen::Matrix3d intrinsics() const;
   };
 
   explicit Camera(const Config& config, const std::string& name);

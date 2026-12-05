@@ -45,6 +45,8 @@
 
 namespace hydra {
 
+struct Labelspace;
+
 struct InputData {
   using Ptr = std::shared_ptr<InputData>;
   using ConstPtr = std::shared_ptr<const InputData>;
@@ -105,6 +107,9 @@ struct InputData {
 
   //! Check if range value is in allowable sensor and data range
   bool inRange(float range_m) const;
+
+  //! Whether camera depth contains a finite, in-range surface with a valid label.
+  bool hasValidMeasurements(const Labelspace* labels = nullptr) const;
 
   /**
    * @brief Normalize and fill all fields

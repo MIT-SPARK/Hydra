@@ -75,7 +75,8 @@ void addBindings(pybind11::module_& m) {
       .def_readwrite("cx", &Camera::Config::cx)
       .def_readwrite("cy", &Camera::Config::cy)
       .def_readwrite("fx", &Camera::Config::fx)
-      .def_readwrite("fy", &Camera::Config::fy);
+      .def_readwrite("fy", &Camera::Config::fy)
+      .def_property_readonly("intrinsics", &Camera::Config::intrinsics);
 
   py::class_<Lidar::Config, Sensor::Config>(m, "LidarConfig")
       .def(py::init<>())

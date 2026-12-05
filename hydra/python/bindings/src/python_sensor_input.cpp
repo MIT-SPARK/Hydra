@@ -37,9 +37,21 @@
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 
+#include <stdexcept>
+
+#include "hydra/utils/geometry_utilities.h"
 #include "hydra/utils/logging.h"
 
 namespace hydra::python {
+
+Eigen::Isometry3d poseFromMatrix(const Eigen::Matrix4d& matrix) {
+  const Eigen::Isometry3d pose(matrix);
+  if (!isRigidTransform(pose)) {
+    throw std::invalid_argument("Expected a finite rigid body pose");
+  }
+
+  return pose;
+}
 
 PythonImageInput::PythonImageInput(uint64_t timestamp_ns,
                                    const PythonImage& _color,

@@ -175,7 +175,10 @@ bool PythonPipeline::step(const std::shared_ptr<SensorInputPacket>& packet,
   auto input = std::make_shared<InputData>(sensor);
   input->timestamp_ns = packet->timestamp_ns;
   input->world_T_body = odom_T_body;
-  packet->fillInputData(*input);
+  if (!packet->fillInputData(*input)) {
+    return false;
+  }
+
   for (const auto& adapter : adapters_) {
     if (adapter) {
       adapter->update(*input);
@@ -244,6 +247,23 @@ void addBindings(pybind11::module_& m) {
            "show_config"_a = true)
       .def("start", &PythonPipeline::start)
       .def("stop", &PythonPipeline::stop, "force"_a = false)
+      .def(
+          "step",
+          [](PythonPipeline& pipeline,
+             uint64_t stamp,
+             const Eigen::Matrix4d& pose,
+             const py::buffer& rgb,
+             const py::buffer& depth,
+             const py::buffer& labels) {
+            return pipeline.step(
+                std::make_shared<PythonImageInput>(stamp, rgb, depth, labels),
+                poseFromMatrix(pose));
+          },
+          "timestamp_ns"_a,
+          "world_T_body"_a,
+          "rgb"_a,
+          "depth"_a,
+          "labels"_a)
       .def(
           "save",
           [](const PythonPipeline& pipeline, const std::optional<fs::path>& output) {

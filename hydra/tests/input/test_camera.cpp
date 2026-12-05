@@ -36,6 +36,9 @@
 #include <gtest/gtest.h>
 #include <hydra/input/camera.h>
 
+#include <opencv2/core.hpp>
+
+#include "hydra/common/labelspace.h"
 #include "hydra/utils/logging.h"
 
 namespace hydra {
@@ -237,6 +240,37 @@ TEST(Camera, RangeImageFromPointsCorrect) {
 
   EXPECT_NEAR(min_range, std::sqrt(3.0), 1.0e-6);
   EXPECT_NEAR(max_range, std::sqrt(3.0) * points.rows * points.cols, 1.0e-6);
+}
+
+TEST(Camera, ValidMeasurementsRequireCoincidentDepthAndSemantics) {
+  InputData data(createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2}));
+  data.depth_image = (cv::Mat_<float>(2, 2) << 0, 2, 6, 2);
+  data.label_image = (cv::Mat_<int>(2, 2) << 1, 0, 1, 0);
+  Labelspace labels;
+  labels.total_labels = 2;
+  labels.invalid_labels = {0};
+  EXPECT_TRUE(data.hasValidMeasurements());
+  EXPECT_FALSE(data.hasValidMeasurements(&labels));
+  data.label_image.at<int>(1, 1) = 1;
+  EXPECT_TRUE(data.hasValidMeasurements(&labels));
+}
+
+TEST(Camera, ValidMeasurementsUseRadialRangeAndSensorLabels) {
+  auto config = createCamera(90.0, 90.0, {0.1, 5.0}, {2, 2})->getConfig();
+  config.invalid_labels = {1};
+  InputData data(std::make_shared<Camera>(config, "camera"));
+  EXPECT_FALSE(data.hasValidMeasurements());
+  data.depth_image = cv::Mat::zeros(2, 2, CV_32FC1);
+  data.depth_image.at<float>(0, 0) = 4;
+  EXPECT_FALSE(data.hasValidMeasurements());
+  data.depth_image.at<float>(1, 1) = 2;
+  EXPECT_TRUE(data.hasValidMeasurements());
+  data.label_image = cv::Mat::ones(2, 2, CV_32SC1);
+  Labelspace labels;
+  labels.total_labels = 3;
+  EXPECT_FALSE(data.hasValidMeasurements(&labels));
+  data.label_image.at<int>(1, 1) = 2;
+  EXPECT_TRUE(data.hasValidMeasurements(&labels));
 }
 
 }  // namespace hydra

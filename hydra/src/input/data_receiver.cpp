@@ -135,7 +135,10 @@ void DataReceiver::pushPacket(SensorInputPacket::Ptr packet) {
 
   auto data = std::make_shared<InputData>(sensor);
   data->timestamp_ns = timestamp;
-  packet->fillInputData(*data);
+  if (!packet->fillInputData(*data)) {
+    return;
+  }
+
   for (const auto& adapter : adapters_) {
     if (adapter) {
       adapter->update(*data);

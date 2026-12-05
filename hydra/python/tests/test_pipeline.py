@@ -27,6 +27,7 @@ def make_pipeline(
     reliable_keyframes=False,
     log_max_bytes=0,
     log_max_files=3,
+    adapters=(),
 ):
     hydra.init_config_context(
         [
@@ -35,6 +36,7 @@ def make_pipeline(
             json.dumps(
                 {
                     "robot_id": robot_id,
+                    "adapters": list(adapters),
                     "log_path": "" if path is None else str(path),
                     "log_to_file": log_to_file,
                     "log_max_bytes": log_max_bytes,
@@ -330,3 +332,68 @@ def test_run_file_logging_respects_disabled_directory_allocation(tmp_path):
         make_pipeline(path, 0, 1, "wall", log_to_file=True, output={"allocate": False})
 
     assert not path.exists()
+
+
+def test_input_adapter_rectifies_depth_before_keyframe_logging(tmp_path):
+    from hydra_python.image_store.inputdata import read_input_zip
+
+    intrinsics = [[20, 0, 11.75], [0, 20, 11.75], [0, 0, 1]]
+    pose = np.eye(4)
+    pose[2, 3] = 2
+    adapter = {
+        "type": "DepthImageRectifier",
+        "intrinsics": intrinsics,
+        "color_T_depth": pose.tolist(),
+    }
+    pipeline, _ = make_pipeline(
+        tmp_path, 0, 1, "wall", log_keyframes=True, adapters=[adapter]
+    )
+    assert pipeline.step(
+        1_000_000_000,
+        np.array([1.0, 0, 0, 0]),
+        np.zeros(3),
+        np.full((48, 48, 3), 127, np.uint8),
+        np.full((24, 24), 2.0, np.float32),
+        np.ones((48, 48), np.int32),
+    )
+    pipeline.stop()
+    pipeline.save()
+    record = read_input_zip(tmp_path / "frontend/keyframes/1000000000.zip")
+    assert record.depth.shape == (48, 48)
+    assert np.count_nonzero(record.depth) == 24 * 24
+    assert np.all(record.depth[12:36, 12:36] == 4.0)
+
+
+def test_pose_matrix_is_preserved_in_keyframes(tmp_path):
+    from hydra_python.image_store.inputdata import read_input_zip
+
+    pipeline, _ = make_pipeline(tmp_path, 0, 1, "wall", log_keyframes=True)
+    pose = np.eye(4)
+    pose[:3, :3] = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    pose[:3, 3] = [1, 2, 3]
+    assert pipeline.step(
+        1_000_000_000,
+        pose,
+        np.full((48, 48, 3), 127, np.uint8),
+        np.full((48, 48), 2.0, np.float32),
+        np.ones((48, 48), np.int32),
+    )
+    pipeline.stop()
+    pipeline.save()
+    record = read_input_zip(tmp_path / "frontend/keyframes/1000000000.zip")
+    assert np.allclose(record.world_T_body, pose, atol=1e-12)
+
+
+def test_pipeline_rejects_nonrigid_pose_matrix(tmp_path):
+    pipeline, _ = make_pipeline(tmp_path, 0, 1, "wall")
+    pose = np.diag([2.0, 1, 1, 1])
+    with pytest.raises(ValueError, match="rigid body pose"):
+        pipeline.step(
+            1_000_000_000,
+            pose,
+            np.full((48, 48, 3), 127, np.uint8),
+            np.full((48, 48), 2.0, np.float32),
+            np.ones((48, 48), np.int32),
+        )
+
+    pipeline.stop()
