@@ -118,6 +118,24 @@ Each prompt maps to the corresponding `label_ids` entry in the run's labelspace;
 Set `labelspace.invalid_labels: []` to reconstruct geometry where predictions are unknown.
 Keeping 0 invalid also masks those depth measurements.
 
+## ScanNet instance annotations
+
+Read native annotation ZIPs alongside the sensor stream without unpacking them:
+
+```yaml
+options:
+  labels: '/datasets/ScanNet/scans/{scene_id}/{scene_id}_2d-label-filt.zip'
+  instances: '/datasets/ScanNet/scans/{scene_id}/{scene_id}_2d-instance-filt.zip'
+  fps: 30
+  stride: 3
+  image_stride: 2
+```
+
+`image_stride` samples color, labels, and instances on the same pixel grid and scales the camera intrinsics accordingly; depth is registered to that camera.
+Annotation paths also accept directories containing frame-indexed PNGs.
+ScanNet label PNGs contain raw ScanNet category IDs; use `semantics[].mapping` to map them to the run's labelspace.
+Instance IDs stay unchanged.
+
 ## Habitat trajectories
 
 Use the Habitat image and a GPU for both planning and running. Add these dataset

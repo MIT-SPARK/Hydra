@@ -84,3 +84,12 @@ def evaluate_mp3d_command(result):
     from hydra_python.evaluation import evaluate_mp3d
 
     click.echo(json.dumps(evaluate_mp3d(result), indent=2))
+
+
+@cli.command("evaluate-objects")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+def evaluate_objects_command(result):
+    """Compare saved MP3D or ScanNet objects with instance annotations."""
+    from hydra_python.evaluation import evaluate_object_result
+
+    click.echo(json.dumps(evaluate_object_result(result), indent=2))

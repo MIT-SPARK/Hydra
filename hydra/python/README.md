@@ -240,3 +240,4 @@ scores = score_objects(reference_graph, predicted_graph, tolerance_m=0.25)
 Objects match when their categories agree and their positions are within `tolerance_m`.
 Matching is one-to-one, so duplicate predictions count against precision.
 For dataset-level navigation, room, and object metrics, see [MP3D evaluation](../../doc/dataset_runner.md#mp3d-evaluation).
+For saved object and annotation-bound comparisons on ScanNet or MP3D, see [object evaluation](../../doc/dataset_runner.md#object-evaluation).

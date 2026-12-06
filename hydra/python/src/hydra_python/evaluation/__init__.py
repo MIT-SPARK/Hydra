@@ -7,6 +7,7 @@ from hydra_python.evaluation.geometry import (
     sample_navmesh,
 )
 from hydra_python.evaluation.mp3d import evaluate_mp3d, plot_mp3d_result
+from hydra_python.evaluation.object_results import evaluate_object_result
 from hydra_python.evaluation.objects import (
     box_iou,
     find_object_matches,
@@ -26,6 +27,7 @@ __all__ = [
     "navmesh_support",
     "sample_navmesh",
     "evaluate_mp3d",
+    "evaluate_object_result",
     "plot_mp3d_result",
     "box_iou",
     "object_scores",

@@ -53,9 +53,10 @@ def scene_variants(scene):
     else:
         scenes = [scene]
 
-    if scene.options.get("labels"):
-        labels = Path(scene.options["labels"].format(scene_id=scene.scene_id))
-        scene.options["labels"] = str(labels.resolve())
+    for name in ("labels", "instances"):
+        if scene.options.get(name):
+            path = Path(scene.options[name].format(scene_id=scene.scene_id))
+            scene.options[name] = str(path.resolve())
 
     return scenes
 
