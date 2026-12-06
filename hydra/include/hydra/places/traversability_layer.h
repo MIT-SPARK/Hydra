@@ -44,6 +44,19 @@
 
 namespace hydra::places {
 
+namespace detail {
+inline int floorDivide(int value, int divisor) {
+  const auto quotient = value / divisor;
+  const auto remainder = value % divisor;
+  return quotient - (remainder < 0 ? 1 : 0);
+}
+
+inline int positiveRemainder(int value, int divisor) {
+  const auto remainder = value % divisor;
+  return remainder < 0 ? remainder + divisor : remainder;
+}
+}  // namespace detail
+
 struct TraversabilityVoxel {
   //! The traversability value in the range [0, 1] (not traversable to fully).
   float traversability = 0.0f;
@@ -168,7 +181,9 @@ struct Block2D : spatial_hash::Block {
             index.z()};
   }
   Index2D localFromGlobalIndex(const BlockIndex& global_index) const {
-    return {global_index.x() % voxels_per_side, global_index.y() % voxels_per_side};
+    const auto size = static_cast<int>(voxels_per_side);
+    return {detail::positiveRemainder(global_index.x(), size),
+            detail::positiveRemainder(global_index.y(), size)};
   }
   bool isValidIndex(const Index2D& index) const {
     return index.x() >= 0 && index.x() < static_cast<int>(voxels_per_side) &&
@@ -176,6 +191,7 @@ struct Block2D : spatial_hash::Block {
   }
 
   // Data.
+  //! Block size in voxels; must be positive and fit in an int.
   const size_t voxels_per_side;
   std::vector<VoxelT> voxels;
 };
@@ -193,13 +209,15 @@ struct Layer2D : public spatial_hash::BlockLayer<Block2D<VoxelT>> {
 
   // Indexing.
   BlockIndex blockIndexFromGlobal(const BlockIndex& global_index) const {
-    return BlockIndex(global_index.x() / voxels_per_side,
-                      global_index.y() / voxels_per_side,
-                      global_index.z());
+    const auto size = static_cast<int>(voxels_per_side);
+    return {detail::floorDivide(global_index.x(), size),
+            detail::floorDivide(global_index.y(), size),
+            global_index.z()};
   }
   Index2D voxelIndexFromGlobal(const BlockIndex& global_index) const {
-    return Index2D(global_index.x() % voxels_per_side,
-                   global_index.y() % voxels_per_side);
+    const auto size = static_cast<int>(voxels_per_side);
+    return {detail::positiveRemainder(global_index.x(), size),
+            detail::positiveRemainder(global_index.y(), size)};
   }
   BlockIndex globalIndexFromPoint(const Eigen::Vector3f& position) const {
     return BlockIndex(std::floor(position.x() / static_cast<float>(voxel_size)),
@@ -220,6 +238,7 @@ struct Layer2D : public spatial_hash::BlockLayer<Block2D<VoxelT>> {
   }
 
   // Data.
+  //! Block size in voxels; must be positive and fit in an int.
   const size_t voxels_per_side;
   const float voxel_size;
 };

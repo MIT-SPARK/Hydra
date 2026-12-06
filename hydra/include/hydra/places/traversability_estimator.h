@@ -60,8 +60,6 @@ using HeightMap = Index2DMap<float>;
 using GradientMap = Index2DMap<GradientInfo>;
 
 // Scan one vertical column for the highest surface voxel within [min_z, max_z].
-// Uses block/local index access to avoid the signed/unsigned division bug in
-// spatial_hash::blockIndexFromGlobalIndex for negative world coordinates.
 // Returns the voxel height if found (weight >= min_weight && distance < voxel_size).
 std::optional<float> extractSurfaceHeight(const TsdfLayer& layer,
                                           const BlockIndex& block_2d_index,
