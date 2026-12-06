@@ -4,6 +4,7 @@
 #include <config_utilities/parsing/context.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
+#include <gtsam/inference/Symbol.h>
 #include <hydra_multi/common/multi_global_info.h>
 #include <kimera_pgmo_ros/visualization_functions.h>
 #include <pose_graph_tools_ros/conversions.h>

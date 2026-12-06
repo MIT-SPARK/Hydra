@@ -1,5 +1,6 @@
 #include "hydra_multi/backend/utils.h"
 
+#include <gtsam/inference/Symbol.h>
 #include <hydra/places/2d_places/index_remapping.h>
 #include <hydra/utils/logging.h>
 #include <kimera_pgmo/utils/common_functions.h>

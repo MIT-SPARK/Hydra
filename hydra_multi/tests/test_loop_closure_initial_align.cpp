@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <gtsam/inference/Symbol.h>
 #include <hydra_multi/backend/loop_closure_initial_align.h>
 #include <kimera_pgmo/deformation_graph.h>
 

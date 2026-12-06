@@ -34,6 +34,7 @@
  * -------------------------------------------------------------------------- */
 #include "hydra/backend/backend_utilities.h"
 
+#include <gtsam/inference/Symbol.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <gtsam/inference/Symbol.h>
 #include <hydra/backend/mst_factors.h>
 #include <hydra/common/run_context.h>
 #include <kimera_pgmo/deformation_graph.h>

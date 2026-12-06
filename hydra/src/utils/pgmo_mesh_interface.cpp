@@ -35,6 +35,8 @@
 
 #include "hydra/utils/pgmo_mesh_interface.h"
 
+#include <pcl/point_types.h>
+
 namespace hydra {
 
 PgmoMeshLayerInterface::PgmoMeshLayerInterface(const MeshLayer& mesh) : mesh_(mesh) {
