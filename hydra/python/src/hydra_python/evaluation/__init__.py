@@ -11,6 +11,7 @@ from hydra_python.evaluation.object_results import evaluate_object_result
 from hydra_python.evaluation.objects import (
     box_iou,
     find_object_matches,
+    object_box_diagnostics,
     object_scores,
     score_objects,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "plot_mp3d_result",
     "box_iou",
     "object_scores",
+    "object_box_diagnostics",
     "region_scores",
     "find_object_matches",
     "score_objects",

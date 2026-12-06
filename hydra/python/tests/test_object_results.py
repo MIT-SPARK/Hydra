@@ -6,6 +6,26 @@ from hydra_python.evaluation.object_results import (
     observed_object_scores,
     scannet_reference,
 )
+from hydra_python.evaluation.objects import object_box_diagnostics
+
+
+def test_box_diagnostics_distinguish_category_errors_from_missing_extent():
+    reference = [{"id": 7, "label": 3, "box": [[0, 0, 0], [1, 1, 1]]}]
+    predictions = [
+        {"id": 10, "label": 3, "box": [[0, 0, 0], [1, 1, 0.1]]},
+        {"id": 11, "label": 4, "box": [[0, 0, 0], [1, 1, 1]]},
+    ]
+    result = object_box_diagnostics(predictions, reference)[0]
+    assert result["reference_id"] == 7
+    assert result["prediction_id"] == 10
+    assert result["best_same_category_iou"] == pytest.approx(0.1)
+    assert result["best_any_category_iou"] == 1
+    assert result["extent_ratio"] == [1, 1, 0.1]
+
+    missing = object_box_diagnostics([], reference)[0]
+    assert missing["prediction_id"] is None
+    assert missing["extent_ratio"] is None
+    assert missing["best_same_category_iou"] == 0
 
 
 def test_observed_geometry_distinguishes_hidden_extent_from_reconstruction_loss():

@@ -63,6 +63,52 @@ def object_scores(predictions, reference, threshold):
     }
 
 
+def object_box_diagnostics(predictions, reference):
+    """Inspect each target's best overlap; candidates may repeat across targets.
+
+    These diagnostics do not replace the one-to-one matches in object_scores.
+    Extent ratios below one indicate shorter predicted axes in the world frame.
+    """
+    result = []
+    for target in reference:
+        overlaps = [
+            box_iou(candidate["box"], target["box"]) for candidate in predictions
+        ]
+        candidates = [
+            index
+            for index, candidate in enumerate(predictions)
+            if candidate["label"] == target["label"]
+        ]
+        best = max(candidates, key=overlaps.__getitem__) if candidates else None
+        if best is not None and overlaps[best] == 0:
+            best = None
+
+        dimensions = np.diff(np.asarray(target["box"]), axis=0)[0]
+        ratios = None
+        if best is not None:
+            predicted = np.diff(np.asarray(predictions[best]["box"]), axis=0)[0]
+            ratios = [
+                float(first / second) if second > 0 else None
+                for first, second in zip(predicted, dimensions)
+            ]
+
+        result.append(
+            {
+                "reference_id": target["id"],
+                "label": target["label"],
+                "reference_dimensions_m": dimensions.tolist(),
+                "best_same_category_iou": overlaps[best] if best is not None else 0.0,
+                "best_any_category_iou": max(overlaps, default=0.0),
+                "prediction_id": predictions[best].get("id")
+                if best is not None
+                else None,
+                "extent_ratio": ratios,
+            }
+        )
+
+    return result
+
+
 def _graph_object_matches(reference, prediction, tolerance_m, labels_to_skip):
     if not np.isfinite(tolerance_m) or tolerance_m < 0:
         raise ValueError("Object matching tolerance must be finite and nonnegative")

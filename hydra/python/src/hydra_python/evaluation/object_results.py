@@ -6,7 +6,11 @@ from pathlib import Path
 
 import numpy as np
 
-from hydra_python.evaluation.objects import box_iou, object_scores
+from hydra_python.evaluation.objects import (
+    box_iou,
+    object_box_diagnostics,
+    object_scores,
+)
 
 
 def scannet_reference(scene, object_labels):
@@ -130,6 +134,7 @@ def evaluate_object_result(directory):
             }
             for threshold in (0.25, 0.5)
         },
+        "visible_object_diagnostics": object_box_diagnostics(predictions, visible),
     }
     observed_path = directory / "observed_objects.json"
     if observed_path.exists():
