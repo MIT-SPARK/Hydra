@@ -1,5 +1,4 @@
 #pragma once
-#include <config_utilities/factory.h>
 #include <config_utilities/virtual_config.h>
 #include <hydra/backend/dsg_updater.h>
 #include <hydra/backend/external_loop_closure_receiver.h>

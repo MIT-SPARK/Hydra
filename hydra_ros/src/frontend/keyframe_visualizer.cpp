@@ -35,6 +35,7 @@
 #include "hydra_ros/frontend/keyframe_visualizer.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/factory.h>
 #include <config_utilities/types/conversions.h>
 #include <config_utilities/validation.h>
@@ -221,15 +222,24 @@ KeyframeVisualizer::KeyframeVisualizer(const Config& config, const RobotConfig& 
     : robot_(robot),
       nh_(ianvs::NodeHandle::this_node(config.ns)),
       pubs_(nh_),
-      config_("keyframe_visualizer", config) {}
+      config_(std::make_unique<config::DynamicConfig<Config>>("keyframe_visualizer",
+                                                              config)) {}
+
+KeyframeVisualizer::~KeyframeVisualizer() = default;
+
+KeyframeVisualizer::KeyframeVisualizer(KeyframeVisualizer&&) = default;
 
 void KeyframeVisualizer::call(uint64_t timestamp_ns,
                               const KeyframeSelector::Keyframes& frames) const {
+  if (!config_) {
+    return;
+  }
+
   std_msgs::msg::Header header;
   header.frame_id = robot_.frames.odom;
   header.stamp = rclcpp::Time(timestamp_ns);
   pubs_.publish("frustums", header, [&]() -> MarkerArray {
-    return drawCameraFrustums(config_.get(), frames);
+    return drawCameraFrustums(config_->get(), frames);
   });
 }
 

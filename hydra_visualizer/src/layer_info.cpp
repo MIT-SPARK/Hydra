@@ -35,9 +35,12 @@
 #include "hydra_visualizer/layer_info.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/parsing/yaml.h>
 #include <config_utilities/types/enum.h>
 #include <spark_dsg/node_attributes.h>
+
+#include <utility>
 
 namespace hydra::visualizer {
 
@@ -138,18 +141,47 @@ bool DrawingContext::valid(const Node& node) const {
 }
 
 LayerInfo::LayerInfo(const std::string& ns, const LayerConfig& config)
-    : config_(ns, config, [this]() { onConfigChange(); }) {
+    : config_(std::make_unique<config::DynamicConfig<LayerConfig>>(
+          ns, config, [this]() { onConfigChange(); })) {
   onConfigChange();
+}
+
+LayerInfo::~LayerInfo() = default;
+
+LayerInfo::LayerInfo(LayerInfo&& other) { *this = std::move(other); }
+
+LayerInfo& LayerInfo::operator=(LayerInfo&& other) {
+  if (this == &other) {
+    return *this;
+  }
+
+  has_change_ = std::exchange(other.has_change_, false);
+  config_ = std::move(other.config_);
+  node_filter_ = std::move(other.node_filter_);
+  text_adapter_ = std::move(other.text_adapter_);
+  node_color_adapter_ = std::move(other.node_color_adapter_);
+  edge_color_adapter_ = std::move(other.edge_color_adapter_);
+  if (config_) {
+    config_->setCallback([this]() { onConfigChange(); });
+  }
+
+  return *this;
 }
 
 bool LayerInfo::hasChange() const { return has_change_; }
 
 void LayerInfo::clearChangeFlag() { has_change_ = false; }
 
-YAML::Node LayerInfo::dumpConfig() const { return config::toYaml(config_.get()); }
+YAML::Node LayerInfo::dumpConfig() const {
+  if (!config_) {
+    return {};
+  }
+
+  return config::toYaml(config_->get());
+}
 
 void LayerInfo::onConfigChange() {
-  const auto config = config_.get();
+  const auto config = config_->get();
 
   // TODO(nathan) make it so config changes don't override adapters
 
@@ -164,7 +196,11 @@ DrawingContext::Ptr LayerInfo::context(const SceneGraph& graph,
                                        LayerKey layer,
                                        double offset_size,
                                        bool collapse) const {
-  const auto config = config_.get();
+  if (!config_) {
+    return nullptr;
+  }
+
+  const auto config = config_->get();
   if (!config.visualize) {
     return nullptr;
   }

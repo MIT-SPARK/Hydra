@@ -33,7 +33,7 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/factory.h>
+#include <config_utilities/virtual_config.h>
 #include <spark_dsg/color.h>
 #include <spark_dsg/scene_graph.h>
 
@@ -84,7 +84,7 @@ struct UniformEdgeColorAdapter : EdgeColorAdapter {
 void declare_config(UniformEdgeColorAdapter::Config& config);
 
 struct EdgeValueFunctor {
-  virtual ~EdgeValueFunctor() = default;
+  virtual ~EdgeValueFunctor();
   virtual double eval(const spark_dsg::SceneGraph& graph,
                       const spark_dsg::SceneGraphEdge& edge) const = 0;
 };
@@ -92,9 +92,6 @@ struct EdgeValueFunctor {
 struct EdgeWeightFunctor : EdgeValueFunctor {
   double eval(const spark_dsg::SceneGraph& graph,
               const spark_dsg::SceneGraphEdge& edge) const override;
-
-  inline static const auto registration =
-      config::Registration<EdgeValueFunctor, EdgeWeightFunctor>("weight");
 };
 
 struct ValueEdgeColorAdapter : EdgeColorAdapter {

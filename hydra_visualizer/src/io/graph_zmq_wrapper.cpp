@@ -35,6 +35,7 @@
 #include "hydra_visualizer/io/graph_zmq_wrapper.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 
 using namespace spark_dsg;

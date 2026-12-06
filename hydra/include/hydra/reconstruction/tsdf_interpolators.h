@@ -33,7 +33,6 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/factory.h>
 
 #include <memory>
 
@@ -42,7 +41,7 @@
 namespace hydra {
 
 struct TsdfInterpolator {
-  virtual ~TsdfInterpolator() = default;
+  virtual ~TsdfInterpolator();
 
   virtual std::shared_ptr<TsdfLayer> interpolate(const TsdfLayer& input,
                                                  const BlockIndices* blocks) const = 0;
@@ -64,11 +63,6 @@ struct DownsampleTsdfInterpolator : public TsdfInterpolator {
 
   std::shared_ptr<TsdfLayer> interpolate(const TsdfLayer& input,
                                          const BlockIndices* blocks) const override;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<TsdfInterpolator,
-                                     DownsampleTsdfInterpolator,
-                                     DownsampleTsdfInterpolator::Config>("downsample");
 };
 
 void declare_config(DownsampleTsdfInterpolator::Config& config);

@@ -33,11 +33,17 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <config_utilities/dynamic_config.h>
 #include <hydra/common/robot_config.h>
 #include <hydra/frontend/keyframe_selector.h>
 #include <hydra_visualizer/utils/marker_group_pub.h>
 #include <ianvs/node_handle.h>
+
+#include <memory>
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace hydra {
 
@@ -59,6 +65,8 @@ class KeyframeVisualizer : public KeyframeSelector::Sink {
   } const config;
 
   KeyframeVisualizer(const Config& config, const RobotConfig& robot);
+  ~KeyframeVisualizer() override;
+  KeyframeVisualizer(KeyframeVisualizer&&);
 
   void call(uint64_t timestamp_ns,
             const KeyframeSelector::Keyframes& frames) const override;
@@ -67,7 +75,7 @@ class KeyframeVisualizer : public KeyframeSelector::Sink {
   const RobotConfig robot_;
   ianvs::NodeHandle nh_;
   MarkerGroupPub pubs_;
-  config::DynamicConfig<Config> config_;
+  std::unique_ptr<config::DynamicConfig<Config>> config_;
 };
 
 void declare_config(KeyframeVisualizer::Config& config);

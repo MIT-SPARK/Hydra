@@ -1,6 +1,4 @@
 #pragma once
-#include <config_utilities/config.h>
-#include <config_utilities/validation.h>
 #include <config_utilities/virtual_config.h>
 
 #include <Eigen/Dense>
@@ -10,7 +8,7 @@
 namespace hydra {
 
 struct EmbeddingDistance {
-  virtual ~EmbeddingDistance() = default;
+  virtual ~EmbeddingDistance();
 
   inline float operator()(const FeatureVector& lhs, const FeatureVector& rhs) const {
     return score(lhs, rhs);
@@ -28,25 +26,16 @@ struct CosineDistance : EmbeddingDistance {
 
   explicit CosineDistance() : CosineDistance(Config()) {}
 
-  explicit CosineDistance(const Config& config) : config(config::checkValid(config)) {}
+  explicit CosineDistance(const Config& config);
 
   float dist(const FeatureVector& lhs, const FeatureVector& rhs) const override;
 
   float score(const FeatureVector& lhs, const FeatureVector& rhs) const override;
 
   const Config config;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<EmbeddingDistance, CosineDistance, Config>(
-          "cosine");
 };
 
-inline void declare_config(CosineDistance::Config& config) {
-  config::name("CosineDistance::Config");
-  config::field(config.tolerance, "tolerance");
-  config::check(config.tolerance, config::GT, 0.0, "tolerance");
-}
+void declare_config(CosineDistance::Config& config);
 
 struct L1Norm : public EmbeddingDistance {
   struct Config {};
@@ -56,13 +45,9 @@ struct L1Norm : public EmbeddingDistance {
   float dist(const FeatureVector& lhs, const FeatureVector& rhs) const override;
 
   float score(const FeatureVector& lhs, const FeatureVector& rhs) const override;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<EmbeddingDistance, L1Norm, Config>("l1");
 };
 
-inline void declare_config(L1Norm::Config&) { config::name("L1Norm::Config"); }
+void declare_config(L1Norm::Config&);
 
 struct L2Norm : public EmbeddingDistance {
   struct Config {};
@@ -72,13 +57,9 @@ struct L2Norm : public EmbeddingDistance {
   float dist(const FeatureVector& lhs, const FeatureVector& rhs) const override;
 
   float score(const FeatureVector& lhs, const FeatureVector& rhs) const override;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<EmbeddingDistance, L2Norm, Config>("l2");
 };
 
-inline void declare_config(L2Norm::Config&) { config::name("L2Norm::Config"); }
+void declare_config(L2Norm::Config&);
 
 struct LerfScore : public EmbeddingDistance {
   struct Config {
@@ -96,9 +77,6 @@ struct LerfScore : public EmbeddingDistance {
 
  private:
   std::unique_ptr<EmbeddingGroup> cannonical_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<EmbeddingDistance, LerfScore, Config>("lerf");
 };
 
 void declare_config(LerfScore::Config& config);

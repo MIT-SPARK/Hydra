@@ -1,7 +1,10 @@
 #include "hydra_visualizer/plugins/mesh_point_plugin.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/parsing/yaml.h>
+
+#include <utility>
 
 #include "hydra_visualizer/color/colormap_utilities.h"
 
@@ -81,7 +84,27 @@ void declare_config(MeshPointPlugin::Config& config) {
 
 MeshPointPlugin::MeshPointPlugin(const Config& config, const std::string& ns)
     : ns_(ns),
-      config_(ns + "_mesh_point_plugin", config, [this]() { has_change_ = true; }) {}
+      config_(std::make_unique<config::DynamicConfig<Config>>(
+          ns + "_mesh_point_plugin", config, [this]() { has_change_ = true; })) {}
+
+MeshPointPlugin::~MeshPointPlugin() = default;
+
+MeshPointPlugin::MeshPointPlugin(MeshPointPlugin&& other) { *this = std::move(other); }
+
+MeshPointPlugin& MeshPointPlugin::operator=(MeshPointPlugin&& other) {
+  if (this == &other) {
+    return *this;
+  }
+
+  has_change_ = std::exchange(other.has_change_, false);
+  ns_ = std::move(other.ns_);
+  config_ = std::move(other.config_);
+  if (config_) {
+    config_->setCallback([this]() { has_change_ = true; });
+  }
+
+  return *this;
+}
 
 void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
                            const visualizer::DrawingContext& info,
@@ -89,11 +112,11 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
                            const spark_dsg::Mesh* mesh,
                            MarkerArray& msg,
                            MarkerTracker& tracker) {
-  if (!mesh) {
+  if (!mesh || !config_) {
     return;
   }
 
-  const auto config = config_.get();
+  const auto config = config_->get();
 
   Marker marker;
   marker.header = header;
@@ -133,7 +156,11 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
 }
 
 YAML::Node MeshPointPlugin::dumpConfig() const {
-  auto root = config::toYaml(config_.get());
+  if (!config_) {
+    return {};
+  }
+
+  auto root = config::toYaml(config_->get());
   root["type"] = "MeshPointPlugin";
   return root;
 }

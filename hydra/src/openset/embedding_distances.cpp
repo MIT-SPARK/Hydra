@@ -1,8 +1,43 @@
 #include "hydra/openset/embedding_distances.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/factory.h>
+#include <config_utilities/validation.h>
+
 #include "hydra/utils/logging.h"
 
 namespace hydra {
+
+namespace {
+
+const auto cosine_distance_registration =
+    config::RegistrationWithConfig<EmbeddingDistance,
+                                   CosineDistance,
+                                   CosineDistance::Config>("cosine");
+const auto l1_norm_registration =
+    config::RegistrationWithConfig<EmbeddingDistance, L1Norm, L1Norm::Config>("l1");
+const auto l2_norm_registration =
+    config::RegistrationWithConfig<EmbeddingDistance, L2Norm, L2Norm::Config>("l2");
+const auto lerf_score_registration =
+    config::RegistrationWithConfig<EmbeddingDistance, LerfScore, LerfScore::Config>(
+        "lerf");
+
+}  // namespace
+
+EmbeddingDistance::~EmbeddingDistance() = default;
+
+void declare_config(CosineDistance::Config& config) {
+  config::name("CosineDistance::Config");
+  config::field(config.tolerance, "tolerance");
+  config::check(config.tolerance, config::GT, 0.0, "tolerance");
+}
+
+void declare_config(L1Norm::Config&) { config::name("L1Norm::Config"); }
+
+void declare_config(L2Norm::Config&) { config::name("L2Norm::Config"); }
+
+CosineDistance::CosineDistance(const Config& config)
+    : config(config::checkValid(config)) {}
 
 float CosineDistance::dist(const FeatureVector& lhs, const FeatureVector& rhs) const {
   // map [-1, 1] to [0, 2]
