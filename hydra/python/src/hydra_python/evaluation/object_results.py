@@ -161,6 +161,13 @@ def evaluate_object_result(directory):
     result = {
         "scene": task["scene"]["scene_id"],
         "semantics": task["semantics"]["type"],
+        "depth_source": task["scene"]["options"].get(
+            "depth_source",
+            "rendered" if task["scene"]["dataset"] in ("hm3d", "mp3d") else "native",
+        ),
+        "annotation_depth_tolerance_m": task["scene"]["options"].get(
+            "annotation_depth_tolerance_m", 0.0
+        ),
         **object_metrics(predictions, reference, visibility),
     }
     observed_path = directory / "observed_objects.json"

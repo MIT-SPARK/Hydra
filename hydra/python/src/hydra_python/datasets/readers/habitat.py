@@ -26,6 +26,23 @@ class HabitatReader:
 
         self.scene = scene
         opts = scene.options
+        self.annotation_depth_tolerance_m = float(
+            opts.get("annotation_depth_tolerance_m", 0.0)
+        )
+        if (
+            not np.isfinite(self.annotation_depth_tolerance_m)
+            or self.annotation_depth_tolerance_m < 0
+        ):
+            raise ValueError(
+                "Annotation depth tolerance must be finite and nonnegative"
+            )
+
+        depth_source = opts.get("depth_source", "rendered")
+        if self.annotation_depth_tolerance_m and depth_source != "rendered":
+            raise ValueError(
+                "Annotation depth consistency requires rendered RGB-D depth"
+            )
+
         hovsg = opts.get("trajectory", {}).get("type") == "hovsg"
         self.interface = HabitatInterface(
             opts["mesh"],
@@ -37,6 +54,7 @@ class HabitatReader:
             enable_physics=False,
             semantic_mapping=opts.get("semantic_mapping", {}),
             category_mapping=opts.get("category_mapping"),
+            depth_source=depth_source,
         )
         self.camera = hydra.make_camera(**self.interface.sensor)
 
@@ -51,13 +69,31 @@ class HabitatReader:
             self.interface.set_sensor_pose(pose)
             instances = np.asarray(self.interface.instances, dtype=np.int32)
             instances = np.where(instances >= 0, instances + 1, 0)
+            labels = self.interface.labels
+            depth = np.array(self.interface.depth, dtype=np.float32)
+            if self.annotation_depth_tolerance_m:
+                annotation_depth = self.interface.semantic_depth
+                valid = (
+                    np.isfinite(annotation_depth)
+                    & (annotation_depth > 0)
+                    & np.isclose(
+                        depth,
+                        annotation_depth,
+                        rtol=0,
+                        atol=self.annotation_depth_tolerance_m,
+                    )
+                )
+                instances = np.where(valid, instances, 0)
+                if labels is not None:
+                    labels = np.where(valid, labels, 0)
+
             yield Frame(
                 source_id=str(index),
                 timestamp_ns=round(index * 1e9 / fps),
                 world_T_body=optical_pose(pose),
                 rgb=self.interface.rgb.copy(),
-                depth=np.array(self.interface.depth, dtype=np.float32),
-                labels=self.interface.labels,
+                depth=depth,
+                labels=labels,
                 instances=instances,
             )
 
