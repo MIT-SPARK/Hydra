@@ -35,7 +35,6 @@
 #include "hydra_ros/frontend/traversability_visualizer.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
 #include <hydra/common/robot_config.h>
@@ -44,16 +43,6 @@
 #include <spark_dsg/colormaps.h>
 
 namespace hydra {
-
-namespace {
-
-const auto traversability_visualizer_registration =
-    config::RegistrationWithConfig<places::TraversabilityPlaceExtractor::Sink,
-                                   TraversabilityVisualizer,
-                                   TraversabilityVisualizer::Config,
-                                   RobotConfig>("TraversabilityVisualizer");
-
-}  // namespace
 
 using spark_dsg::Color;
 using visualization_msgs::msg::Marker;

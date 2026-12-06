@@ -8,7 +8,7 @@
 namespace hydra {
 
 struct EmbeddingDistance {
-  virtual ~EmbeddingDistance() = default;
+  virtual ~EmbeddingDistance();
 
   inline float operator()(const FeatureVector& lhs, const FeatureVector& rhs) const {
     return score(lhs, rhs);

@@ -48,7 +48,7 @@ struct MeshColoring {
   using Ptr = std::shared_ptr<MeshColoring>;
   using ConstPtr = std::shared_ptr<const MeshColoring>;
 
-  virtual ~MeshColoring() = default;
+  virtual ~MeshColoring();
 
   /**
    * @brief Set the mesh that is about to be draw (to compute bounds)

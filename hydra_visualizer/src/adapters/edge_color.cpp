@@ -61,6 +61,8 @@ REGISTER_COLOR_ADAPTER(TraversabilityEdgeColorAdapter);
 
 }  // namespace
 
+EdgeValueFunctor::~EdgeValueFunctor() = default;
+
 using namespace spark_dsg;
 using EdgeColor = EdgeColorAdapter::EdgeColor;
 

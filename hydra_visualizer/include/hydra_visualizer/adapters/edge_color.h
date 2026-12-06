@@ -84,7 +84,7 @@ struct UniformEdgeColorAdapter : EdgeColorAdapter {
 void declare_config(UniformEdgeColorAdapter::Config& config);
 
 struct EdgeValueFunctor {
-  virtual ~EdgeValueFunctor() = default;
+  virtual ~EdgeValueFunctor();
   virtual double eval(const spark_dsg::SceneGraph& graph,
                       const spark_dsg::SceneGraphEdge& edge) const = 0;
 };

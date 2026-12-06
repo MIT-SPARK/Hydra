@@ -51,6 +51,8 @@ const auto downsample_tsdf_interpolator_registration =
 
 }  // namespace
 
+TsdfInterpolator::~TsdfInterpolator() = default;
+
 Eigen::Matrix<int, 3, 8> getCubeOffsets() {
   Eigen::Matrix<int, 3, 8> offsets;
   for (size_t i = 0; i < 8; ++i) {

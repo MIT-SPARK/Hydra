@@ -42,6 +42,8 @@ static const auto splt_reg =
 
 }  // namespace
 
+MeshColoring::~MeshColoring() = default;
+
 using spark_dsg::Color;
 using spark_dsg::Mesh;
 

@@ -24,6 +24,8 @@ const auto lerf_score_registration =
 
 }  // namespace
 
+EmbeddingDistance::~EmbeddingDistance() = default;
+
 void declare_config(CosineDistance::Config& config) {
   config::name("CosineDistance::Config");
   config::field(config.tolerance, "tolerance");

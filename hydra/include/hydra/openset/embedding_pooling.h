@@ -10,7 +10,7 @@ namespace hydra {
 struct FeaturePooling {
   using Ptr = std::unique_ptr<FeaturePooling>;
   using WeightVector = Eigen::VectorXf;
-  virtual ~FeaturePooling() = default;
+  virtual ~FeaturePooling();
   virtual FeatureVector pool(const FeatureGroup& features,
                              const WeightVector& weights) const = 0;
 };

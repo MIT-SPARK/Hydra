@@ -41,7 +41,7 @@
 namespace hydra {
 
 struct TsdfInterpolator {
-  virtual ~TsdfInterpolator() = default;
+  virtual ~TsdfInterpolator();
 
   virtual std::shared_ptr<TsdfLayer> interpolate(const TsdfLayer& input,
                                                  const BlockIndices* blocks) const = 0;

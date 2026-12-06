@@ -86,6 +86,13 @@ target_link_libraries(
 )
 gtest_add_tests(TARGET test_${PROJECT_NAME})
 
+# Other Hydra references would hide missing factory linkage in this test.
+add_executable(test_${PROJECT_NAME}_factory_registration
+               openset/test_pooling_factory.cpp)
+target_link_libraries(test_${PROJECT_NAME}_factory_registration
+                      PRIVATE ${PROJECT_NAME} GTest::gtest_main)
+gtest_add_tests(TARGET test_${PROJECT_NAME}_factory_registration)
+
 if(HYDRA_ENABLE_GNN)
   target_sources(
     test_${PROJECT_NAME}
@@ -96,7 +103,7 @@ if(HYDRA_ENABLE_GNN)
 endif()
 
 if(${HYDRA_ENABLE_ROS_INSTALL_LAYOUT})
-  install(TARGETS test_${PROJECT_NAME}
+  install(TARGETS test_${PROJECT_NAME} test_${PROJECT_NAME}_factory_registration
           RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}
   )
 endif()

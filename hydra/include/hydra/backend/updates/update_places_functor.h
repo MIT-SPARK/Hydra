@@ -33,8 +33,7 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-
-#include <config_utilities/virtual_config.h>
+#include <config_utilities/factory.h>
 
 #include "hydra/backend/association_strategies.h"
 #include "hydra/backend/deformation_interpolator.h"
@@ -86,6 +85,11 @@ struct UpdatePlacesFunctor : public UpdateFunctor {
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;
   const DeformationInterpolator deformation_interpolator;
+
+ private:
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<UpdateFunctor, UpdatePlacesFunctor, Config>(
+          "UpdatePlacesFunctor");
 };
 
 void declare_config(UpdatePlacesFunctor::Config& config);

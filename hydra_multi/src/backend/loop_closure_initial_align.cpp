@@ -1,7 +1,6 @@
 #include "hydra_multi/backend/loop_closure_initial_align.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
 #include <gtsam/inference/Symbol.h>
@@ -14,16 +13,6 @@
 #include <kimera_pgmo/utils/common_functions.h>
 
 namespace hydra_multi {
-
-namespace {
-
-const auto loop_closure_initial_align_module_registration =
-    config::RegistrationWithConfig<InitialAlignModule,
-                                   LoopClosureInitialAlignModule,
-                                   LoopClosureInitialAlignModule::Config>(
-        "LoopClosureInitialAlign");
-
-}  // namespace
 
 void declare_config(LoopClosureInitialAlignModule::Config& conf) {
   using namespace config;

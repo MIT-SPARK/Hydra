@@ -20,6 +20,8 @@ const auto max_pooling_registration =
 
 }  // namespace
 
+FeaturePooling::~FeaturePooling() = default;
+
 void declare_config(MeanPooling::Config&) { config::name("MeanPooling::Config"); }
 
 FeatureVector MeanPooling::pool(const FeatureGroup& features,

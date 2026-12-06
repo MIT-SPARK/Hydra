@@ -1,4 +1,5 @@
 #pragma once
+#include <config_utilities/factory.h>
 #include <gtsam/geometry/Pose3.h>
 #include <kimera_pgmo/deformation_graph.h>
 
@@ -53,6 +54,13 @@ class LoopClosureInitialAlignModule : public InitialAlignModule {
   MultiLoopClosures interrobot_lcs_;
   size_t align_num_measurements_ = 0;
   size_t align_num_inliers_ = 0;
+
+ private:
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<InitialAlignModule,
+                                     LoopClosureInitialAlignModule,
+                                     LoopClosureInitialAlignModule::Config>(
+          "LoopClosureInitialAlign");
 };
 void declare_config(LoopClosureInitialAlignModule::Config&);
 
