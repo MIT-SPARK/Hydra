@@ -46,6 +46,7 @@ class VolumetricMap;
 class MeshIntegrator {
  public:
   using BlockIndexGetter = IndexGetter<BlockIndex>;
+  using CubeOffsets = Eigen::Matrix<float, 3, 8>;
 
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("mesh_integrator") {}
@@ -61,6 +62,7 @@ class MeshIntegrator {
 
   virtual ~MeshIntegrator() = default;
 
+  //! Thread-safe: one integrator can mesh multiple maps concurrently.
   virtual void generateMesh(VolumetricMap& map,
                             bool only_mesh_updated_blocks,
                             bool clear_updated_flag) const;
@@ -71,18 +73,24 @@ class MeshIntegrator {
                       const BlockIndices& blocks,
                       int verbosity) const;
 
-  void launchThreads(const BlockIndices& blocks, VolumetricMap& map) const;
+  void launchThreads(const BlockIndices& blocks,
+                     VolumetricMap& map,
+                     const CubeOffsets& cube_offsets) const;
 
-  void processBlocks(VolumetricMap* map, BlockIndexGetter* index_getter) const;
+  void processBlocks(VolumetricMap* map,
+                     BlockIndexGetter* index_getter,
+                     const CubeOffsets& cube_offsets) const;
 
   virtual void meshBlockInterior(const BlockIndex& block_index,
                                  const VoxelIndex& voxel_index,
                                  VolumetricMap& map,
+                                 const CubeOffsets& cube_offsets,
                                  MarchingCubes::EdgeCache* cache = nullptr) const;
 
   virtual void meshBlockExterior(const BlockIndex& block_index,
                                  const VoxelIndex& voxel_index,
                                  VolumetricMap& map,
+                                 const CubeOffsets& cube_offsets,
                                  MarchingCubes::EdgeCache* cache = nullptr) const;
 
   static BlockIndex getNeighborIndex(const BlockIndex& block_idx,
@@ -91,7 +99,6 @@ class MeshIntegrator {
 
  protected:
   const static Eigen::Matrix<int, 3, 8> cube_index_offsets_;
-  mutable Eigen::Matrix<float, 3, 8> cube_coord_offsets_;
 };
 
 void declare_config(MeshIntegrator::Config& config);

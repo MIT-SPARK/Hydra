@@ -36,6 +36,8 @@
 #include <hydra/reconstruction/mesh_integrator.h>
 #include <hydra/reconstruction/volumetric_map.h>
 
+#include <future>
+
 namespace hydra {
 namespace {
 
@@ -65,12 +67,19 @@ void meshBlockNoCache(VolumetricMap& map,
                       const MeshIntegrator& integrator) {
   auto& to_mesh = map.getMeshLayer().getBlock(index);
   to_mesh.clear();
-  integrator.meshBlockInterior(index, VoxelIndex::Zero(), map);
+  MeshIntegrator::CubeOffsets cube_offsets;
+  // clang-format off
+  cube_offsets << 0, 1, 1, 0, 0, 1, 1, 0,
+                  0, 0, 1, 1, 0, 0, 1, 1,
+                  0, 0, 0, 0, 1, 1, 1, 1;
+  // clang-format on
+  cube_offsets *= map.config.voxel_size;
+  integrator.meshBlockInterior(index, VoxelIndex::Zero(), map, cube_offsets);
   for (int x = 0; x < 2; ++x) {
     for (int y = 0; y < 2; ++y) {
       for (int z = 0; z < 2; ++z) {
         if (x || y || z) {
-          integrator.meshBlockExterior(index, VoxelIndex(x, y, z), map);
+          integrator.meshBlockExterior(index, VoxelIndex(x, y, z), map, cube_offsets);
         }
       }
     }
@@ -90,7 +99,59 @@ bool faceSame(const spark_dsg::Mesh& lhs,
   return true;
 }
 
+void expectPlane(const VolumetricMap& map) {
+  size_t faces = 0;
+  for (const auto& block : map.getMeshLayer()) {
+    faces += block.numFaces();
+    for (const auto& point : block.points) {
+      EXPECT_NEAR(point.z(), -1.0f, 1.0e-5f);
+    }
+  }
+
+  EXPECT_GT(faces, 0u);
+}
+
 }  // namespace
+
+TEST(MeshIntegrator, ConcurrentMapsKeepTheirOwnResolution) {
+  VolumetricMap::Config map_config;
+  map_config.voxel_size = 1.0f;
+  map_config.voxels_per_side = 2;
+  map_config.with_semantics = true;
+  map_config.with_tracking = true;
+  VolumetricMap first_map(map_config);
+  map_config.voxel_size = 0.5f;
+  VolumetricMap second_map(map_config);
+  for (auto map : {&first_map, &second_map}) {
+    for (int x = -1; x <= 0; ++x) {
+      for (int y = -1; y <= 0; ++y) {
+        for (int z = -2; z <= 0; ++z) {
+          fillBlock(*map, x, y, z, 2);
+        }
+      }
+    }
+  }
+
+  MeshIntegrator::Config config;
+  config.integrator_threads = 2;
+  const MeshIntegrator integrator(config);
+  integrator.generateMesh(first_map, false, false);
+  integrator.generateMesh(second_map, false, false);
+  expectPlane(first_map);
+  expectPlane(second_map);
+
+  for (int repeat = 0; repeat < 32; ++repeat) {
+    SCOPED_TRACE(repeat);
+    auto first = std::async(std::launch::async,
+                            [&] { integrator.generateMesh(first_map, false, false); });
+    auto second = std::async(
+        std::launch::async, [&] { integrator.generateMesh(second_map, false, false); });
+    first.get();
+    second.get();
+    expectPlane(first_map);
+    expectPlane(second_map);
+  }
+}
 
 TEST(MeshIntegrator, FacesWithVertexCacheCorrect) {
   VolumetricMap::Config map_config;
