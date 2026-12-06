@@ -46,6 +46,7 @@
 #include <config_utilities/config.h>
 #include <config_utilities/validation.h>
 #include <spatial_hash/neighbor_utils.h>
+#include <spatial_hash/voxel_neighbor_search.h>
 
 #include "hydra/places/gvd_places/gvd_utilities.h"
 #include "hydra/utils/logging.h"
