@@ -3,6 +3,7 @@
 #include <config_utilities/config.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
+#include <gtsam/inference/Symbol.h>
 #include <hydra/backend/backend_utilities.h>
 #include <hydra/backend/mst_factors.h>
 #include <hydra/common/launch_callbacks.h>
@@ -10,6 +11,7 @@
 #include <hydra/utils/pgmo_mesh_traits.h>
 #include <hydra/utils/timing_utilities.h>
 #include <kimera_pgmo/deformation_graph_4dof.h>
+#include <kimera_pgmo/deformation_graph_templates.h>
 #include <kimera_pgmo/utils/mesh_io.h>
 #include <kimera_rpgo/utils/g2o.h>
 #include <spark_dsg/node_attributes.h>

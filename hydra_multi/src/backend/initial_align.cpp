@@ -3,6 +3,7 @@
 #include <config_utilities/config.h>
 #include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
+#include <gtsam/inference/Symbol.h>
 #include <hydra/utils/logging.h>
 #include <kimera_pgmo/utils/common_functions.h>
 

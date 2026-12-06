@@ -37,6 +37,7 @@
 #include <config_utilities/config.h>
 #include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
+#include <gtsam/inference/Symbol.h>
 #include <gtsam/slam/BetweenFactor.h>
 #include <kimera_pgmo/deformation_edge_factor.h>
 #include <kimera_pgmo/deformation_graph.h>
