@@ -10,7 +10,7 @@ from hydra_python.evaluation.objects import box_iou, object_scores
 
 
 def scannet_reference(scene, object_labels):
-    """Read ScanNet instance boxes in the native sensor trajectory coordinate frame."""
+    """Read ScanNet NYU40 instance boxes in the native sensor trajectory frame."""
     try:
         from plyfile import PlyData
     except ImportError as error:
@@ -80,7 +80,7 @@ def graph_object_boxes(graph):
 
 def object_reference(task):
     scene = task["scene"]
-    if scene["dataset"] in ("scannet", "scannet200"):
+    if scene["dataset"] == "scannet":
         return scannet_reference(scene, task["labelspace"]["object_labels"])
 
     if scene["dataset"] == "mp3d":
