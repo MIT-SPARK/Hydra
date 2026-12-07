@@ -68,6 +68,40 @@ TEST(TraversabilityPlaces, Indexing) {
   EXPECT_EQ(layer.voxelIndexFromGlobal(BlockIndex(9, 18, 3)), Index2D(9, 8));
 }
 
+TEST(TraversabilityPlaces, DilationDoesNotCrossFloors) {
+  TraversabilityLayer layer(0.1f, 10);
+  layer.multi_surface = true;
+  auto& lower = layer.allocateBlock(BlockIndex(0, 0, 0), 10);
+  auto& upper = layer.allocateBlock(BlockIndex(0, 0, 20), 10);
+  lower.voxel(0, 0).height = 0.05f;
+  lower.voxel(0, 0).state = spark_dsg::TraversabilityState::INTRAVERSABLE;
+  lower.voxel(1, 0).height = 0.05f;
+  lower.voxel(1, 0).state = spark_dsg::TraversabilityState::TRAVERSABLE;
+  upper.voxel(1, 0).height = 2.05f;
+  upper.voxel(1, 0).state = spark_dsg::TraversabilityState::TRAVERSABLE;
+  ErosionDilation processor({});
+  ActiveWindowOutput msg(std::make_shared<InputData>(nullptr));
+  processor.apply(msg, layer);
+  EXPECT_EQ(lower.voxel(1, 0).state, spark_dsg::TraversabilityState::INTRAVERSABLE);
+  EXPECT_EQ(upper.voxel(1, 0).state, spark_dsg::TraversabilityState::TRAVERSABLE);
+}
+
+TEST(TraversabilityPlaces, FootprintSelectsTheSupportFloor) {
+  TraversabilityLayer layer(0.1f, 10);
+  layer.multi_surface = true;
+  auto& lower = layer.allocateBlock(BlockIndex(0, 0, 0), 10);
+  auto& upper = layer.allocateBlock(BlockIndex(0, 0, 20), 10);
+  lower.voxel(0, 0).height = 0.05f;
+  upper.voxel(0, 0).height = 2.05f;
+  RobotFootprintTraversability::Config config;
+  config.bbox_min = Eigen::Vector2f(-0.1f, -0.1f);
+  config.bbox_max = Eigen::Vector2f(0.2f, 0.2f);
+  RobotFootprintTraversability processor(config);
+  processor.addFootprint(Eigen::Isometry3f::Identity(), layer);
+  EXPECT_TRUE(lower.voxel(0, 0).traversed);
+  EXPECT_FALSE(upper.voxel(0, 0).traversed);
+}
+
 TEST(TraversabilityPlaces, NegativeGlobalIndices) {
   TraversabilityLayer layer(0.1f, 10);
   EXPECT_EQ(layer.blockIndexFromGlobal({-1, -11, 3}), BlockIndex(-1, -2, 3));

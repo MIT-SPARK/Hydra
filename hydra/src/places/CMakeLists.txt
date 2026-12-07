@@ -10,6 +10,7 @@ target_sources(
           ${CMAKE_CURRENT_SOURCE_DIR}/gvd_places/gvd_voxel.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/robot_footprint_integrator.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/block_traversability_clustering.cpp
+          ${CMAKE_CURRENT_SOURCE_DIR}/multi_surface_traversability_estimator.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/region_growing_traversability_clustering.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/semantic_traversability_integrator.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/traversability_estimator.cpp

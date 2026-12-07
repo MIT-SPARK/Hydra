@@ -42,6 +42,7 @@
 #include <spark_dsg/node_symbol.h>
 
 #include <queue>
+#include <stdexcept>
 
 #include "hydra/utils/timing_utilities.h"
 
@@ -104,6 +105,11 @@ void BlockTraversabilityClustering::updateGraph(const TraversabilityLayer& layer
                                                 const ActiveWindowOutput& msg,
                                                 spark_dsg::SceneGraph& graph,
                                                 const std::string& layer_name) {
+  if (layer.multi_surface) {
+    throw std::invalid_argument(
+        "Multi-surface traversability requires RegionGrowingTraversabilityClustering");
+  }
+
   // Compute all updated places and store them in the place_infos.
   current_time_ns_ = msg.timestamp_ns;
   updateInfoLayer(layer);

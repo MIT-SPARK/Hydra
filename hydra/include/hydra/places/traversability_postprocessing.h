@@ -115,6 +115,8 @@ class ErosionDilation : public TransientTraversabilityProcessor {
   struct Config {
     //! Number of dilation steps to apply.
     size_t num_dilations = 1;
+    //! Maximum surface height difference across a dilation step [m].
+    float max_height_difference_m = 0.25f;
   };
 
   ErosionDilation(const Config& config);
@@ -140,6 +142,10 @@ class RobotFootprintTraversability : public PersistentTraversabilityProcessor {
     Eigen::Vector2f bbox_min = Eigen::Vector2f::Zero();
     //! Maximum xy corner of the robot footprint in body frame [m].
     Eigen::Vector2f bbox_max = Eigen::Vector2f::Zero();
+    //! Expected support height below the body pose [m].
+    float support_height_below_body_m = 0.0f;
+    //! Maximum height difference from the expected support [m].
+    float max_height_difference_m = 0.3f;
   };
 
   RobotFootprintTraversability(const Config& config);

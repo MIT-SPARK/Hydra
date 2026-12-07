@@ -42,6 +42,8 @@
 #include <spark_dsg/edge_attributes.h>
 #include <spark_dsg/node_symbol.h>
 
+#include <cmath>
+#include <optional>
 #include <queue>
 
 #include "hydra/utils/logging.h"
@@ -74,8 +76,20 @@ void declare_config(RegionGrowingTraversabilityClustering::Config& config) {
   field(config.max_radius, "max_radius", "m");
   field(config.num_orientation_bins, "num_orientation_bins");
   field(config.use_diagonal_connectivity, "use_diagonal_connectivity");
+  field(config.max_step_m, "max_step_m", "m");
+  field(config.max_slope, "max_slope");
+  field(config.max_height_variation_m, "max_height_variation_m", "m");
+  field(config.support_height_below_body_m, "support_height_below_body_m", "m");
+  field(config.max_seed_distance_m, "max_seed_distance_m", "m");
+  field(config.max_seed_height_difference_m, "max_seed_height_difference_m", "m");
   check(config.max_radius, GT, 0.0f, "max_radius");
   check(config.num_orientation_bins, GE, 3, "num_orientation_bins");
+  check(config.max_step_m, GE, 0.0f, "max_step_m");
+  check(config.max_slope, GT, 0.0f, "max_slope");
+  check(config.max_height_variation_m, GT, 0.0f, "max_height_variation_m");
+  check(config.support_height_below_body_m, GE, 0.0f, "support_height_below_body_m");
+  check(config.max_seed_distance_m, GT, 0.0f, "max_seed_distance_m");
+  check(config.max_seed_height_difference_m, GT, 0.0f, "max_seed_height_difference_m");
 }
 
 RegionGrowingTraversabilityClustering::RegionGrowingTraversabilityClustering(
@@ -96,25 +110,32 @@ void RegionGrowingTraversabilityClustering::updateGraph(
   // Cache params for this pass.
   current_time_ns_ = msg.timestamp_ns;
   max_region_size_ = std::round(config.max_radius / layer.voxel_size);
+  max_height_voxels_ = config.max_height_variation_m / layer.voxel_size;
 
   // Initialize regions and voxels for this pass.
   auto all_voxels = initializeVoxels(layer, msg.world_T_body().translation());
-  if (all_voxels.empty()) {
+  if (all_voxels.empty() && !layer.multi_surface) {
     return;
   }
 
   // Run voxel clustering.
   auto assignment = initializeRegions(layer, all_voxels);
-  growRegions(all_voxels, assignment);
+  for (const auto& [index, id] : assignment) {
+    all_voxels.erase(index);
+  }
+
+  if (!all_voxels.empty()) {
+    growRegions(all_voxels, assignment, layer);
+  }
 
   // Compute neighbors and simplification.
-  mergeRegions(assignment, graph);
+  mergeRegions(assignment, graph, layer);
 
   // Update the DSG.
   updatePlaceNodesInDsg(graph, layer_name, msg, layer);
   updatePlaceEdgesInDsg(graph);
   visualizeAssignments(layer, assignment);
-  pruneRegions();
+  pruneRegions(layer);
 }
 
 VoxelSet RegionGrowingTraversabilityClustering::initializeVoxels(
@@ -123,18 +144,55 @@ VoxelSet RegionGrowingTraversabilityClustering::initializeVoxels(
   for (const auto& block : layer) {
     for (size_t i = 0; i < block.voxels.size(); ++i) {
       const auto voxel_index = block.globalFromLocalIndex(block.indexFromLinear(i));
-      if (block.voxels[i].state == State::TRAVERSABLE) {
+      if (block.voxels[i].state == State::TRAVERSABLE &&
+          (!layer.multi_surface || block.voxels[i].height)) {
         candidates.insert(voxel_index);
       }
     }
   }
 
-  // Start index from the current robot position.
-  Eigen::Vector3f start_2d = start_position.cast<float>();
-  start_2d.z() = 0.0f;
-  const auto start_index = layer.globalIndexFromPoint(start_2d);
   const size_t num_neighbors = config.use_diagonal_connectivity ? 8 : 4;
-  return growRegion(candidates, start_index, num_neighbors);
+  if (!layer.multi_surface) {
+    auto start = start_position.cast<float>().eval();
+    start.z() = 0.0f;
+    return growRegion(candidates, layer.globalIndexFromPoint(start), num_neighbors);
+  }
+
+  auto support = start_position.cast<float>().eval();
+  support.z() -= config.support_height_below_body_m;
+  std::optional<VoxelIndex> seed;
+  auto distance = config.max_seed_distance_m * config.max_seed_distance_m;
+  for (const auto& index : candidates) {
+    const auto voxel = layer.voxel(index);
+    const Point point((index.x() + 0.5f) * layer.voxel_size,
+                      (index.y() + 0.5f) * layer.voxel_size,
+                      *voxel->height);
+    const auto candidate = (point - support).squaredNorm();
+    if (voxel->is_active && candidate < distance &&
+        std::abs(point.z() - support.z()) <= config.max_seed_height_difference_m) {
+      seed = index;
+      distance = candidate;
+    }
+  }
+
+  auto reachable = seed ? growRegion(
+                              candidates,
+                              *seed,
+                              num_neighbors,
+                              [](const VoxelIndex&) { return true; },
+                              &layer,
+                              config.max_step_m,
+                              config.max_slope)
+                        : VoxelSet();
+  for (const auto& [id, region] : regions_) {
+    for (const auto& index : region.voxels) {
+      if (candidates.count(index)) {
+        reachable.insert(index);
+      }
+    }
+  }
+
+  return reachable;
 }
 
 VoxelMap RegionGrowingTraversabilityClustering::initializeRegions(
@@ -144,12 +202,14 @@ VoxelMap RegionGrowingTraversabilityClustering::initializeRegions(
   for (auto& [id, region] : regions_) {
     VoxelSet inactive_voxels;
     for (const auto& voxel_index : region.voxels) {
-      const auto* voxel = layer.voxel(voxel_index);
-      if (!voxel) {
+      const auto voxel = layer.voxel(voxel_index);
+      if (!voxel || (layer.multi_surface && !voxel->is_active &&
+                     voxel->state == State::TRAVERSABLE)) {
         inactive_voxels.insert(voxel_index);
         assigned_voxels[voxel_index] = id;
       }
     }
+
     region.voxels = std::move(inactive_voxels);
     region.is_active = false;
   }
@@ -159,11 +219,12 @@ VoxelMap RegionGrowingTraversabilityClustering::initializeRegions(
     Region& region = allocateNewRegion();
     region.centroid = all_voxels.begin()->cast<float>();
   }
+
   return assigned_voxels;
 }
 
-void RegionGrowingTraversabilityClustering::growRegions(VoxelSet& all_voxels,
-                                                        VoxelMap& assigned_voxels) {
+void RegionGrowingTraversabilityClustering::growRegions(
+    VoxelSet& all_voxels, VoxelMap& assigned_voxels, const TraversabilityLayer& layer) {
   const size_t num_neighbors = config.use_diagonal_connectivity ? 8 : 4;
 
   // Try to grow existing regions into the closest voxels to each region.
@@ -182,6 +243,11 @@ void RegionGrowingTraversabilityClustering::growRegions(VoxelSet& all_voxels,
     float nn_dist_sq;
     const Eigen::Vector3f voxel_pos = voxel_index.cast<float>();
     if (nn.search(voxel_pos, nn_dist_sq, nn_index) && nn_dist_sq <= max_dist_sq) {
+      if (layer.multi_surface && std::abs(voxel_pos.z() - centroids[nn_index].z()) >
+                                     max_height_voxels_ / 2.0f) {
+        continue;
+      }
+
       const NodeId nn_region_id = region_ids[nn_index];
       region_candidates[nn_region_id].insert(voxel_index);
     }
@@ -191,7 +257,14 @@ void RegionGrowingTraversabilityClustering::growRegions(VoxelSet& all_voxels,
   for (auto& [region_id, candidates] : region_candidates) {
     Region& region = regions_.at(region_id);
     region.is_active = true;
-    VoxelSet grown_voxels = growRegion(candidates, *candidates.begin(), num_neighbors);
+    VoxelSet grown_voxels = growRegion(
+        candidates,
+        *candidates.begin(),
+        num_neighbors,
+        [](const VoxelIndex&) { return true; },
+        &layer,
+        config.max_step_m,
+        config.max_slope);
     region.voxels.insert(grown_voxels.begin(), grown_voxels.end());
     for (const auto& voxel_index : grown_voxels) {
       assigned_voxels[voxel_index] = region_id;
@@ -205,11 +278,19 @@ void RegionGrowingTraversabilityClustering::growRegions(VoxelSet& all_voxels,
     new_region.is_active = true;
     const auto seed_index = *all_voxels.begin();
     new_region.centroid = seed_index.cast<float>();
-    VoxelSet grown_voxels =
-        growRegion(all_voxels, seed_index, num_neighbors, [&](const VoxelIndex& index) {
-          return (index.cast<float>() - new_region.centroid).squaredNorm() <=
-                 max_dist_sq;
-        });
+    VoxelSet grown_voxels = growRegion(
+        all_voxels,
+        seed_index,
+        num_neighbors,
+        [&](const VoxelIndex& index) {
+          const auto offset = (index.cast<float>() - new_region.centroid).eval();
+          return offset.squaredNorm() <= max_dist_sq &&
+                 (!layer.multi_surface ||
+                  std::abs(offset.z()) <= max_height_voxels_ / 2.0f);
+        },
+        &layer,
+        config.max_step_m,
+        config.max_slope);
     new_region.voxels = std::move(grown_voxels);
     for (const auto& voxel_index : new_region.voxels) {
       assigned_voxels[voxel_index] = new_region.id;
@@ -219,11 +300,31 @@ void RegionGrowingTraversabilityClustering::growRegions(VoxelSet& all_voxels,
 }
 
 void RegionGrowingTraversabilityClustering::mergeRegions(
-    const VoxelMap& assigned_voxels, SceneGraph& graph) {
+    const VoxelMap& assigned_voxels,
+    SceneGraph& graph,
+    const TraversabilityLayer& layer) {
   // Update neighbors and boundaries for all regions.
   for (auto& [id, region] : regions_) {
     region.computeBoundary();
-    region.computeNeighbors(assigned_voxels);
+    if (!layer.multi_surface) {
+      region.computeNeighbors(assigned_voxels);
+      continue;
+    }
+
+    region.neighbors.clear();
+    for (const auto& index : region.voxels) {
+      const auto adjacent = neighborCandidates(index,
+                                               config.use_diagonal_connectivity ? 8 : 4,
+                                               &layer,
+                                               config.max_step_m,
+                                               config.max_slope);
+      for (const auto& neighbor : adjacent) {
+        const auto other = assigned_voxels.find(neighbor);
+        if (other != assigned_voxels.end() && other->second != id) {
+          ++region.neighbors[other->second];
+        }
+      }
+    }
   }
 
   // Merge all regions that don't exceed the max size.
@@ -255,6 +356,13 @@ void RegionGrowingTraversabilityClustering::mergeRegions(
             region.min_coordinates.cwiseMin(neighbor.min_coordinates);
         const Eigen::Vector2i combined_max =
             region.max_coordinates.cwiseMax(neighbor.max_coordinates);
+        const auto height = std::max(region.max_height, neighbor.max_height) -
+                            std::min(region.min_height, neighbor.min_height);
+        if (layer.multi_surface && height > max_height_voxels_) {
+          ++n_it;
+          continue;
+        }
+
         if ((combined_max - combined_min).maxCoeff() <= max_region_size_) {
           region.merge(neighbor);
           regions_.erase(neighbor_it);
@@ -281,7 +389,7 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodesInDsg(
     const TraversabilityLayer& layer) {
   for (auto& [id, region] : regions_) {
     const bool is_valid = region.voxels.size() > 0;
-    const auto* node = graph.findNode(id);
+    const auto node = graph.findNode(id);
 
     if (!node) {
       // Node does not exist yet, create a new place node.
@@ -290,6 +398,7 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodesInDsg(
         updatePlaceNodeAttributes(*attrs, region, msg, layer);
         graph.emplaceNode(layer_name, id, std::move(attrs));
       }
+
       continue;
     }
 
@@ -309,7 +418,7 @@ void RegionGrowingTraversabilityClustering::updatePlaceEdgesInDsg(
     SceneGraph& graph) const {
   for (const auto& [id, region] : regions_) {
     // Remove edges that should no longer exist.
-    const auto* node = graph.findNode(id);
+    const auto node = graph.findNode(id);
     if (!node) {
       continue;
     }
@@ -336,12 +445,13 @@ void RegionGrowingTraversabilityClustering::updatePlaceEdgesInDsg(
   }
 }
 
-void RegionGrowingTraversabilityClustering::pruneRegions() {
+void RegionGrowingTraversabilityClustering::pruneRegions(
+    const TraversabilityLayer& layer) {
   // Remove all regions that are inactive and have no voxels assigned.
   auto it = regions_.begin();
   while (it != regions_.end()) {
     const Region& region = it->second;
-    if (!region.is_active) {
+    if (!region.is_active && (!layer.multi_surface || region.voxels.empty())) {
       it = regions_.erase(it);
     } else {
       ++it;
@@ -372,9 +482,13 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
     const TraversabilityLayer& layer) const {
   // Position. Remember the previous height since the 2D position below clobbers z.
   const double prev_z = attrs.position.z();
+  const Eigen::Vector3d offset =
+      layer.multi_surface
+          ? Eigen::Vector3d(layer.voxel_size / 2.0, layer.voxel_size / 2.0, 0.0)
+          : Eigen::Vector3d::Zero();
   const auto centroid_index = region.centroid.cast<int>();
   if (region.voxels.count(centroid_index)) {
-    attrs.position = region.centroid.cast<double>() * layer.voxel_size;
+    attrs.position = region.centroid.cast<double>() * layer.voxel_size + offset;
   } else {
     // Centroid is not in the voxel set, pick the closest voxel to the centroid.
     // TODO(lschmid): Consider splitting up regions, as the resulting areas look bad if
@@ -388,7 +502,8 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
         closest_index = voxel_index;
       }
     }
-    attrs.position = closest_index.cast<double>() * layer.voxel_size;
+
+    attrs.position = closest_index.cast<double>() * layer.voxel_size + offset;
   }
 
   // Compute the boundary from the exterior boundary voxels.
@@ -399,9 +514,14 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
   attrs.radii.resize(config.num_orientation_bins);
 
   for (const auto& index : region.exterior_boundary) {
-    points.push_back(index.cast<double>() * layer.voxel_size);
+    auto point = (index.cast<double>() * layer.voxel_size + offset).eval();
+    if (layer.multi_surface) {
+      point.z() = attrs.position.z();
+    }
+
+    points.push_back(point);
     // Classify boundary points.
-    const auto* voxel = layer.voxel(index);
+    const auto voxel = layer.voxel(index);
     if (voxel) {
       states.push_back(voxel->state);
       region.archived_boundary[index] = voxel->state;
@@ -411,15 +531,27 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
                                                             : it->second);
     }
   }
+
   attrs.fromExteriorPoints(points, states);
 
   // Active and timing attributes.
+  if (layer.multi_surface) {
+    region.is_active = std::any_of(
+        region.voxels.begin(), region.voxels.end(), [&layer](const auto& index) {
+          const auto voxel = layer.voxel(index);
+          return voxel && voxel->is_active;
+        });
+  }
+
   attrs.is_active = region.is_active;
   attrs.last_update_time_ns = current_time_ns_;
   if (attrs.first_observed_ns == 0) {
     attrs.first_observed_ns = current_time_ns_;
   }
-  attrs.last_observed_ns = current_time_ns_;
+
+  if (region.is_active) {
+    attrs.last_observed_ns = current_time_ns_;
+  }
 
   // has to come after setting the points because spark-dsg uses position to set radii
   size_t num_valid = 0;
@@ -430,10 +562,12 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
     if (!voxel) {
       continue;
     }
+
     ++num_active;
     if (!voxel->height) {
       continue;
     }
+
     z_value += *voxel->height;
     ++num_valid;
   }
@@ -449,38 +583,76 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
 
 RegionGrowingTraversabilityClustering::Region&
 RegionGrowingTraversabilityClustering::allocateNewRegion() {
-  const NodeId id = spark_dsg::NodeSymbol(config.node_prefix, ++current_id_);
+  ++current_id_;
+  const NodeId id = spark_dsg::NodeSymbol(config.node_prefix, current_id_);
   auto& region = regions_[id];
   region.id = id;
   return region;
+}
+
+RegionGrowingTraversabilityClustering::Voxels
+RegionGrowingTraversabilityClustering::neighborCandidates(
+    const VoxelIndex& index,
+    size_t num_neighbors,
+    const TraversabilityLayer* layer,
+    float max_step_m,
+    float max_slope) {
+  Voxels result;
+  const auto center = layer && layer->multi_surface ? layer->voxel(index) : nullptr;
+  if (layer && layer->multi_surface && (!center || !center->height)) {
+    return result;
+  }
+
+  for (size_t k = 0; k < std::min(num_neighbors, neighbors_.size()); ++k) {
+    const auto& offset = neighbors_[k];
+    if (!center) {
+      result.push_back(index + offset);
+      continue;
+    }
+
+    const auto step = std::max(
+        max_step_m, max_slope * layer->voxel_size * offset.cast<float>().norm());
+    const auto range = static_cast<int>(std::ceil(step / layer->voxel_size)) + 1;
+    for (int dz = -range; dz <= range; ++dz) {
+      const VoxelIndex neighbor = index + offset + VoxelIndex(0, 0, dz);
+      const auto voxel = layer->voxel(neighbor);
+      if (voxel && voxel->height &&
+          std::abs(*voxel->height - *center->height) <= step) {
+        result.push_back(neighbor);
+      }
+    }
+  }
+
+  return result;
 }
 
 VoxelSet RegionGrowingTraversabilityClustering::growRegion(
     const VoxelSet& candidates,
     const VoxelIndex& seed_index,
     size_t num_neighbors,
-    std::function<bool(const VoxelIndex&)> condition) {
+    std::function<bool(const VoxelIndex&)> condition,
+    const TraversabilityLayer* layer,
+    float max_step_m,
+    float max_slope) {
   VoxelSet result;
-  if (candidates.find(seed_index) == candidates.end()) {
+  if (!candidates.count(seed_index)) {
     return result;
   }
 
   std::queue<VoxelIndex> queue;
   queue.push(seed_index);
   result.insert(seed_index);
-
-  // Breadth-first search to find all connected traversable voxels.
   while (!queue.empty()) {
-    const auto current_index = queue.front();
+    const auto current = queue.front();
     queue.pop();
-    for (size_t k = 0; k < num_neighbors && k < neighbors_.size(); ++k) {
-      const auto& offset = neighbors_[k];
-      const VoxelIndex n_index = current_index + offset;
-      if (candidates.find(n_index) == candidates.end() || !condition(n_index)) {
+    for (const auto& neighbor :
+         neighborCandidates(current, num_neighbors, layer, max_step_m, max_slope)) {
+      if (!candidates.count(neighbor) || !condition(neighbor)) {
         continue;
       }
-      if (result.insert(n_index).second) {
-        queue.push(n_index);
+
+      if (result.insert(neighbor).second) {
+        queue.push(neighbor);
       }
     }
   }
@@ -494,6 +666,7 @@ void RegionGrowingTraversabilityClustering::Region::merge(const Region& other) {
     if (n_id == id) {
       continue;
     }
+
     neighbors[n_id] += n_count;
   }
 
@@ -503,49 +676,62 @@ void RegionGrowingTraversabilityClustering::Region::merge(const Region& other) {
 }
 
 void RegionGrowingTraversabilityClustering::Region::computeBoundary() {
-  // Compute all boundary voxels.
+  VoxelSet projected;
+  double height_sum = 0.0;
+  min_height = std::numeric_limits<int>::max();
+  max_height = std::numeric_limits<int>::lowest();
+  for (const auto& index : voxels) {
+    projected.insert(VoxelIndex(index.x(), index.y(), 0));
+    height_sum += index.z();
+    min_height = std::min(min_height, index.z());
+    max_height = std::max(max_height, index.z());
+  }
+
   VoxelSet boundary;
-  VoxelIndex furthest = VoxelIndex::Zero();
+  std::optional<VoxelIndex> furthest;
   min_coordinates = Eigen::Vector2i::Constant(std::numeric_limits<int>::max());
   max_coordinates = Eigen::Vector2i::Constant(std::numeric_limits<int>::lowest());
-  for (const auto& voxel : voxels) {
+  for (const auto& voxel : projected) {
     for (const auto& offset : neighbors_) {
-      const VoxelIndex n_index = voxel + offset;
-      if (voxels.count(n_index)) {
+      const VoxelIndex neighbor = voxel + offset;
+      if (projected.count(neighbor)) {
         continue;
       }
 
-      boundary.insert(n_index);
-      if (n_index.head<2>().squaredNorm() > furthest.head<2>().squaredNorm()) {
-        furthest = n_index;
+      boundary.insert(neighbor);
+      if (!furthest ||
+          neighbor.head<2>().squaredNorm() > furthest->head<2>().squaredNorm()) {
+        furthest = neighbor;
       }
 
-      min_coordinates = min_coordinates.cwiseMin(n_index.head<2>());
-      max_coordinates = max_coordinates.cwiseMax(n_index.head<2>());
+      min_coordinates = min_coordinates.cwiseMin(neighbor.head<2>());
+      max_coordinates = max_coordinates.cwiseMax(neighbor.head<2>());
     }
   }
 
-  // Find exterior and interior boundary voxels.
-  exterior_boundary = growRegion(boundary, furthest);
-  if (exterior_boundary.empty()) {
-    HYDRA_LOG(WARNING, "Empty region encountered!");
-  }
+  const auto exterior = furthest ? growRegion(boundary, *furthest) : VoxelSet();
+  const auto height = voxels.empty() ? 0.0 : height_sum / voxels.size();
+  exterior_boundary.clear();
   interior_boundary.clear();
-  interior_boundary.reserve(boundary.size() - exterior_boundary.size());
-  for (const auto& voxel : boundary) {
-    if (!exterior_boundary.count(voxel)) {
-      interior_boundary.insert(voxel);
+  for (auto index : boundary) {
+    const auto outside = exterior.count(index);
+    index.z() = static_cast<int>(std::round(height));
+    if (outside) {
+      exterior_boundary.insert(index);
+    } else {
+      interior_boundary.insert(index);
     }
   }
 
-  // Compute the centroid. A boundary-less region initializes to NaN default (see
-  // Region::centroid)
+  centroid = Eigen::Vector3f::Constant(std::numeric_limits<float>::quiet_NaN());
   if (!exterior_boundary.empty()) {
     centroid = Eigen::Vector3f::Zero();
-    for (const auto& voxel : exterior_boundary) {
-      centroid += voxel.cast<float>();
+    for (const auto& index : exterior_boundary) {
+      centroid += index.cast<float>();
     }
+
     centroid /= exterior_boundary.size();
+    centroid.z() = height;
   }
 }
 
