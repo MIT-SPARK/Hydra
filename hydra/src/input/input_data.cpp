@@ -182,6 +182,32 @@ void transformVertexMap(cv::Mat& vertices, const Eigen::Isometry3f& transform) {
   }
 }
 
+bool convertInstances(InputData& data) {
+  if (data.instance_image.empty() ||
+      data.instance_image.type() == InputData::InstanceMatType) {
+    return true;
+  }
+
+  if (data.instance_image.channels() != 1 || data.instance_image.depth() > CV_32S) {
+    HYDRA_LOG(ERROR, "Instance images must contain single-channel integers");
+    return false;
+  }
+
+  double min_id;
+  double max_id;
+  cv::minMaxLoc(data.instance_image, &min_id, &max_id);
+  if (min_id < std::numeric_limits<InputData::InstanceType>::min() ||
+      max_id > std::numeric_limits<InputData::InstanceType>::max()) {
+    HYDRA_LOG(ERROR, "Instance IDs must be in [-32768, 32767]");
+    return false;
+  }
+
+  cv::Mat instances;
+  data.instance_image.convertTo(instances, InputData::InstanceMatType);
+  data.instance_image = instances;
+  return true;
+}
+
 void convertVertexMap(InputData& data, bool in_world_frame) {
   if (data.points_in_world_frame == in_world_frame) {
     return;
@@ -310,10 +336,8 @@ bool InputData::finalize(bool vertices_in_world_frame, bool normalize_labels) {
     return false;
   }
 
-  if (!instance_image.empty() && instance_image.type() != InputData::InstanceMatType) {
-    cv::Mat instances(instance_image.size(), InputData::InstanceMatType);
-    instance_image.convertTo(instances, InputData::InstanceMatType);
-    instance_image = instances;
+  if (!convertInstances(*this)) {
+    return false;
   }
 
   // Traversability ids are not in the semantic label space, so they are not remapped.

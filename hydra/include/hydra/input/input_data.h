@@ -134,7 +134,7 @@ struct InputData {
   cv::Mat range_image;
   //! Label image for semantic input data.
   cv::Mat label_image;
-  //! Instance image for semantic input data.
+  //! Single-channel integer instance IDs, representable as InstanceType.
   cv::Mat instance_image;
   //! 3D points of the range image in sensor or world frame.
   cv::Mat vertex_map;

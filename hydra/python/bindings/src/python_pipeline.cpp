@@ -256,10 +256,20 @@ void addBindings(pybind11::module_& m) {
              const Eigen::Matrix4d& pose,
              const py::buffer& rgb,
              const py::buffer& depth,
-             const py::buffer& labels) {
+             const py::buffer& labels,
+             const std::optional<py::buffer>& instances,
+             const FeatureVector& feature) {
             const auto world_T_body = poseFromMatrix(pose);
             const auto packet =
                 std::make_shared<PythonImageInput>(stamp, rgb, depth, labels);
+            if (instances) {
+              packet->instances = getInstanceImage(PythonImage(*instances));
+              if (packet->instances.empty()) {
+                throw std::invalid_argument("Invalid instance image");
+              }
+            }
+
+            packet->input_feature = feature;
             py::gil_scoped_release release;
             return pipeline.step(packet, world_T_body);
           },
@@ -267,7 +277,10 @@ void addBindings(pybind11::module_& m) {
           "world_T_body"_a,
           "rgb"_a,
           "depth"_a,
-          "labels"_a)
+          "labels"_a,
+          py::kw_only(),
+          "instances"_a = std::nullopt,
+          "feature"_a = FeatureVector())
       .def(
           "save",
           [](const PythonPipeline& pipeline, const std::optional<fs::path>& output) {
