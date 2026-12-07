@@ -49,6 +49,7 @@ class HabitatReader:
         for index, raw in enumerate(opts["resolved_trajectory"]):
             pose = np.asarray(raw, dtype=float)
             self.interface.set_sensor_pose(pose)
+            raw_instances = np.asarray(self.interface.instances, dtype=np.int32)
             yield Frame(
                 str(index),
                 round(index * 1e9 / fps),
@@ -56,6 +57,7 @@ class HabitatReader:
                 self.interface.rgb.copy(),
                 np.array(self.interface.depth, dtype=np.float32),
                 self.interface.labels,
+                np.where(raw_instances >= 0, raw_instances + 1, 0),
             )
 
 
@@ -145,11 +147,38 @@ def seeded_route(pathfinder, options, island):
         if not pathfinder.find_path(path):
             continue
 
+        reserve_distance = 0.0
+        reserve_frames = 0
+        if options.get("return_to_start", False):
+            home = habitat_sim.ShortestPath()
+            home.requested_start = target
+            home.requested_end = targets[0]
+            if not pathfinder.find_path(home):
+                continue
+
+            reserve_distance = home.geodesic_distance + step
+            reserve_frames = (
+                sum(
+                    int(np.ceil(np.linalg.norm(end - start) / step))
+                    for start, end in zip(home.points[:-1], home.points[1:])
+                )
+                + 2
+            )
+            forward_frames = sum(
+                int(np.ceil(np.linalg.norm(end - start) / step))
+                for start, end in zip(path.points[:-1], path.points[1:])
+            )
+            if (
+                distance + path.geodesic_distance + reserve_distance > distance_limit
+                or len(poses) + forward_frames + reserve_frames > frame_limit
+            ):
+                continue
+
         segment, increment = sample_path(
             path.points,
             step_m=step,
-            max_distance_m=distance_limit - distance,
-            max_frames=frame_limit - len(poses),
+            max_distance_m=distance_limit - distance - reserve_distance,
+            max_frames=frame_limit - len(poses) - reserve_frames,
             sensor_height_m=options.get("sensor_height_m", 1.5),
             start=visited[-1] if poses else None,
         )
@@ -160,6 +189,23 @@ def seeded_route(pathfinder, options, island):
             for p in segment
         )
         current = np.asarray(path.points[-1])
+
+    if poses and options.get("return_to_start", False):
+        home = habitat_sim.ShortestPath()
+        home.requested_start = current
+        home.requested_end = targets[0]
+        if not pathfinder.find_path(home):
+            raise ValueError("Unable to return to the trajectory's starting point")
+
+        segment, _ = sample_path(
+            home.points,
+            step_m=step,
+            max_distance_m=distance_limit - distance,
+            max_frames=frame_limit - len(poses),
+            sensor_height_m=options.get("sensor_height_m", 1.5),
+            start=visited[-1],
+        )
+        poses.extend(segment)
 
     if not poses:
         raise ValueError("Trajectory planning produced no frames")

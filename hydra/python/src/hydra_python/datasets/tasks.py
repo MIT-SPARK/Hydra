@@ -94,6 +94,10 @@ def plan(config):
                             "labelspace", settings.get("labelspace")
                         ),
                     }
+                    for key in ("embeddings", "provenance", "evaluation"):
+                        if key in settings:
+                            task[key] = settings[key]
+
                     task["task_id"] = task_id(task)
                     yield task
 

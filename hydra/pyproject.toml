@@ -27,6 +27,7 @@ classifiers = [
 
 [project.optional-dependencies]
 plot = ["matplotlib", "seaborn", "pandas"]
+evaluation = ["shapely"]
 
 [project.urls]
 Repository = "https://github.com/MIT-SPARK/Hydra"

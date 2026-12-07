@@ -324,6 +324,11 @@ class HabitatInterface:
         return None if self._obs is None else self._obs[self._depth_name]
 
     @property
+    def instances(self):
+        """Return unmodified semantic instance IDs from the renderer."""
+        return None if self._obs is None else self._obs.get(self._label_name)
+
+    @property
     def labels(self):
         """Get current semantics observation if available."""
         if self._obs is None:

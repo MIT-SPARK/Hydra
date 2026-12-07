@@ -137,6 +137,43 @@ The pose file contains one flattened 4×4 sensor pose per line. Use
 Set `hydra.paths: [khronos]` and `hydra.active_window.type: ActiveWindow`.
 Use `hydra.active_window.min_output_separation` for its output interval in seconds.
 
+## MP3D instances and open-vocabulary regions
+
+Use `hydra/config/datasets/mp3d_open_regions.yaml` with the `ade20k_mp3d` labelspace as a starting point for Khronos instance tracking and multi-floor places.
+Its detector excludes structural categories and unknown instances; adapt that filter when changing taxonomies.
+For learned masks, set `labelspace.invalid_labels: []` to retain geometry where the model predicts unknown label 0.
+Keeping 0 invalid masks those depth measurements from reconstruction as well.
+
+Supply `embeddings` alongside the run's `semantics` configuration:
+
+```yaml
+embeddings:
+  model_name: /weights/siglip2-base-patch16-224
+  device: cuda
+  prompt_template: 'a photo of a {name}.'
+  region_prompts: [bathroom, bedroom, kitchen, living room, hallway, stairwell]
+evaluation: {floor_labels: [2, 16]}
+```
+
+Image and text embeddings use the same local SigLIP snapshot.
+Region prompt order determines region label IDs, starting at 1.
+Templates add text context without changing region names or label order.
+Calibrate the region clustering `score_threshold` when changing embedding models; the MP3D configuration uses SigLIP2 cosine similarities.
+The optional evaluation records use annotations only for scoring visibility and observed floor area; they do not supply predictions to Hydra.
+
+For 10 Hz imagery at 1 m/s, use `trajectory: {type: seeded, seed: 42, fps: 10, step_m: 0.1, max_distance_m: 300, max_frames: 4000, return_to_start: true}`.
+Returning to the start reserves route budget for the final leg.
+`active_window.min_output_separation: 0.2` limits frontend and backend updates while reconstruction and tracking consume every submitted frame.
+Rates refer to dataset time; the batch runner processes without wall-clock pacing.
+Enable `hydra.save_raw_timing: true` to verify the actual rates with `hydra_python.evaluation.processing_rates`.
+
+The existing `traversability` frontend supports overlapping floors through `MultiSurfaceTraversabilityEstimator` and height-aware `RegionGrowingTraversabilityClustering`.
+The clustering setting `support_height_below_body_m` must match the supplied poses: the Habitat reader uses camera poses, so set it to 1.5 m.
+The estimator owns clearance settings; clustering owns step, slope, seed, and region-height limits.
+Set `estimator.clearance_m` and `estimator.clearance_radius_m` to the required agent height and radius; a zero radius checks only a vertical column.
+Only surfaces reached from observed support near the trajectory enter the graph; archived places persist across floor changes.
+Use region-growing clustering for this estimator; block clustering supports a single surface only.
+
 ## Results
 
 Results are saved under `/results/TASK_ID`, containing `backend/dsg.sparkdsg`,

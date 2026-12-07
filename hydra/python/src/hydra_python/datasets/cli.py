@@ -75,3 +75,12 @@ def validate_command(result):
     from hydra_python.datasets.artifacts import validate_result
 
     click.echo(json.dumps(validate_result(result), indent=2))
+
+
+@cli.command("evaluate-mp3d")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+def evaluate_mp3d_command(result):
+    """Measure places, objects, and regions against MP3D annotations."""
+    from hydra_python.evaluation import evaluate_mp3d
+
+    click.echo(json.dumps(evaluate_mp3d(result), indent=2))
