@@ -83,6 +83,9 @@ struct TraversabilityVoxel {
   //! Whether the robot footprint covered this voxel at some point.
   bool traversed = false;
 
+  //! Whether the surface is currently observed in the volumetric window.
+  bool is_active = true;
+
   //! Reset the geometric estimate, keeping the semantic and footprint data.
   void resetGeometry() {
     traversability = 0.0f;
@@ -231,6 +234,7 @@ struct Layer2D : public spatial_hash::BlockLayer<Block2D<VoxelT>> {
     if (!block) {
       return nullptr;
     }
+
     return &block->voxel(voxelIndexFromGlobal(global_index));
   }
   const VoxelT* voxel(const BlockIndex& global_index) const {
@@ -241,6 +245,8 @@ struct Layer2D : public spatial_hash::BlockLayer<Block2D<VoxelT>> {
   //! Block size in voxels; must be positive and fit in an int.
   const size_t voxels_per_side;
   const float voxel_size;
+  //! True when z indices distinguish support surfaces at different heights.
+  bool multi_surface = false;
 };
 
 using TraversabilityBlock = Block2D<TraversabilityVoxel>;

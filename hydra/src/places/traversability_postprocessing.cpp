@@ -62,7 +62,9 @@ void declare_config(ErosionDilation::Config& config) {
   using namespace config;
   name("ErosionDilation::Config");
   field(config.num_dilations, "num_dilations");
+  field(config.max_height_difference_m, "max_height_difference_m", "m");
   check(config.num_dilations, GT, 0, "num_dilations");
+  check(config.max_height_difference_m, GE, 0.0f, "max_height_difference_m");
 }
 
 ErosionDilation::ErosionDilation(const Config& config)
@@ -80,12 +82,14 @@ void ErosionDilation::apply(const ActiveWindowOutput&, TraversabilityLayer& laye
   for (const auto& block : layer) {
     updates.allocateBlock(block.index);
   }
+
   for (size_t i = 0; i < config.num_dilations; ++i) {
     if (i != 0) {
       for (auto& block : updates) {
         block.clear();
       }
     }
+
     for (const auto& block : layer) {
       auto& updates_block = updates.getBlock(block.index);
       for (size_t x = 0; x < block.voxels_per_side; ++x) {
@@ -94,7 +98,35 @@ void ErosionDilation::apply(const ActiveWindowOutput&, TraversabilityLayer& laye
           if (voxel.state != State::INTRAVERSABLE) {
             continue;
           }
+
           for (const auto& offset : offsets_) {
+            if (layer.multi_surface) {
+              if (!voxel.height) {
+                continue;
+              }
+
+              const auto index = block.globalFromLocalIndex(Index2D(x, y));
+              const auto range =
+                  static_cast<int>(
+                      std::ceil(config.max_height_difference_m / layer.voxel_size)) +
+                  1;
+              for (int dz = -range; dz <= range; ++dz) {
+                const BlockIndex candidate =
+                    index + BlockIndex(offset.x(), offset.y(), dz);
+                const auto other = layer.voxel(candidate);
+                if (!other || !other->height ||
+                    std::abs(*other->height - *voxel.height) >
+                        config.max_height_difference_m) {
+                  continue;
+                }
+
+                updates.getBlock(layer.blockIndexFromGlobal(candidate))
+                    .insert(layer.voxelIndexFromGlobal(candidate));
+              }
+
+              continue;
+            }
+
             const Index2D n_index(x + offset.x(), y + offset.y());
             if (block.isValidIndex(n_index)) {
               updates_block.insert(n_index);
@@ -117,6 +149,7 @@ void ErosionDilation::apply(const ActiveWindowOutput&, TraversabilityLayer& laye
       for (const auto& index : update_block) {
         block.voxel(index).state = State::INTRAVERSABLE;
       }
+
       block.updated = true;
     }
   }
@@ -134,6 +167,10 @@ void declare_config(RobotFootprintTraversability::Config& config) {
   name("RobotFootprintTraversability::Config");
   field(config.bbox_min, "bbox_min", "m");
   field(config.bbox_max, "bbox_max", "m");
+  field(config.support_height_below_body_m, "support_height_below_body_m", "m");
+  field(config.max_height_difference_m, "max_height_difference_m", "m");
+  check(config.support_height_below_body_m, GE, 0.0f, "support_height_below_body_m");
+  check(config.max_height_difference_m, GE, 0.0f, "max_height_difference_m");
   checkCondition(config.bbox_max.x() > config.bbox_min.x(),
                  "'bbox_max.x' must be larger than 'bbox_min.x'");
   checkCondition(config.bbox_max.y() > config.bbox_min.y(),
@@ -183,6 +220,31 @@ void RobotFootprintTraversability::addFootprint(const Eigen::Isometry3f& world_T
       const Eigen::Vector2f p_body = (body_T_world * center).head<2>();
       if ((p_body.array() < min.array()).any() ||
           (p_body.array() > max.array()).any()) {
+        continue;
+      }
+
+      if (layer.multi_surface) {
+        const auto support_z = z - config.support_height_below_body_m;
+        const auto min_z =
+            static_cast<int>(
+                std::floor((support_z - config.max_height_difference_m) / voxel_size)) -
+            1;
+        const auto max_z =
+            static_cast<int>(
+                std::floor((support_z + config.max_height_difference_m) / voxel_size)) +
+            1;
+        for (int height = min_z; height <= max_z; ++height) {
+          const BlockIndex index(x, y, height);
+          const auto voxel = layer.voxel(index);
+          if (!voxel || !voxel->height ||
+              std::abs(*voxel->height - support_z) > config.max_height_difference_m) {
+            continue;
+          }
+
+          voxel->traversed = true;
+          layer.getBlock(layer.blockIndexFromGlobal(index)).updated = true;
+        }
+
         continue;
       }
 
