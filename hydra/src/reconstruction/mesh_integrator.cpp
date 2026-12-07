@@ -41,6 +41,7 @@
 #include <config_utilities/types/conversions.h>
 #include <config_utilities/validation.h>
 
+#include <functional>
 #include <iomanip>
 #include <list>
 #include <thread>
@@ -145,8 +146,8 @@ void MeshIntegrator::showUpdateInfo(const VolumetricMap& map,
 void MeshIntegrator::generateMesh(VolumetricMap& map,
                                   bool only_mesh_updated_blocks,
                                   bool clear_updated_flag) const {
-  // TODO(nathan) think about this more
-  cube_coord_offsets_ = cube_index_offsets_.cast<float>() * map.config.voxel_size;
+  const CubeOffsets cube_offsets =
+      cube_index_offsets_.cast<float>() * map.config.voxel_size;
   const auto& tsdf = map.getTsdfLayer();
   const BlockIndices blocks =
       only_mesh_updated_blocks ? tsdf.blockIndicesWithCondition(TsdfBlock::meshUpdated)
@@ -154,7 +155,7 @@ void MeshIntegrator::generateMesh(VolumetricMap& map,
 
   allocateBlocks(blocks, map);
 
-  launchThreads(blocks, map);
+  launchThreads(blocks, map, cube_offsets);
   showUpdateInfo(map, blocks, 4);
 
   for (const auto& block_idx : blocks) {
@@ -171,11 +172,16 @@ void MeshIntegrator::generateMesh(VolumetricMap& map,
 }
 
 void MeshIntegrator::launchThreads(const BlockIndices& blocks,
-                                   VolumetricMap& map) const {
+                                   VolumetricMap& map,
+                                   const CubeOffsets& cube_offsets) const {
   BlockIndexGetter index_getter(blocks);
   std::list<std::thread> threads;
   for (int i = 0; i < *config.integrator_threads; ++i) {
-    threads.emplace_back(&MeshIntegrator::processBlocks, this, &map, &index_getter);
+    threads.emplace_back(&MeshIntegrator::processBlocks,
+                         this,
+                         &map,
+                         &index_getter,
+                         std::cref(cube_offsets));
   }
 
   for (std::thread& thread : threads) {
@@ -184,7 +190,8 @@ void MeshIntegrator::launchThreads(const BlockIndices& blocks,
 }
 
 void MeshIntegrator::processBlocks(VolumetricMap* map,
-                                   BlockIndexGetter* index_getter) const {
+                                   BlockIndexGetter* index_getter,
+                                   const CubeOffsets& cube_offsets) const {
   BlockIndex block_index;
 
   while (index_getter->getNextIndex(block_index)) {
@@ -196,7 +203,7 @@ void MeshIntegrator::processBlocks(VolumetricMap* map,
     for (v_idx.x() = 0; v_idx.x() < limit; ++v_idx.x()) {
       for (v_idx.y() = 0; v_idx.y() < limit; ++v_idx.y()) {
         for (v_idx.z() = 0; v_idx.z() < limit; ++v_idx.z()) {
-          meshBlockInterior(block_index, v_idx, *map, &cache);
+          meshBlockInterior(block_index, v_idx, *map, cube_offsets, &cache);
         }
       }
     }
@@ -209,7 +216,7 @@ void MeshIntegrator::processBlocks(VolumetricMap* map,
     v_idx.x() = vps - 1;
     for (v_idx.z() = 0; v_idx.z() < vps; v_idx.z()++) {
       for (v_idx.y() = 0; v_idx.y() < vps; v_idx.y()++) {
-        meshBlockExterior(block_index, v_idx, *map, &cache);
+        meshBlockExterior(block_index, v_idx, *map, cube_offsets, &cache);
       }
     }
 
@@ -218,7 +225,7 @@ void MeshIntegrator::processBlocks(VolumetricMap* map,
     v_idx.y() = vps - 1;
     for (v_idx.z() = 0; v_idx.z() < vps; v_idx.z()++) {
       for (v_idx.x() = 0; v_idx.x() < vps - 1; v_idx.x()++) {
-        meshBlockExterior(block_index, v_idx, *map, &cache);
+        meshBlockExterior(block_index, v_idx, *map, cube_offsets, &cache);
       }
     }
 
@@ -226,7 +233,7 @@ void MeshIntegrator::processBlocks(VolumetricMap* map,
     v_idx.z() = vps - 1;
     for (v_idx.y() = 0; v_idx.y() < vps - 1; v_idx.y()++) {
       for (v_idx.x() = 0; v_idx.x() < vps - 1; v_idx.x()++) {
-        meshBlockExterior(block_index, v_idx, *map, &cache);
+        meshBlockExterior(block_index, v_idx, *map, cube_offsets, &cache);
       }
     }
   }
@@ -235,6 +242,7 @@ void MeshIntegrator::processBlocks(VolumetricMap* map,
 void MeshIntegrator::meshBlockInterior(const BlockIndex& block_index,
                                        const VoxelIndex& index,
                                        VolumetricMap& map,
+                                       const CubeOffsets& cube_offsets,
                                        MarchingCubes::EdgeCache* cache) const {
   MLOG(4, "processing interior voxel: {}", index.transpose());
   auto mesh = map.getMeshLayer().getBlockPtr(block_index);
@@ -259,7 +267,7 @@ void MeshIntegrator::meshBlockInterior(const BlockIndex& block_index,
 
     point.weight = voxel.weight;
     point.distance = voxel.distance;
-    point.pos = coords + cube_coord_offsets_.col(i);
+    point.pos = coords + cube_offsets.col(i);
     point.color = voxel.color;
     if (semantics) {
       const auto& semantic_voxel = semantics->getVoxel(corner_index);
@@ -302,6 +310,7 @@ BlockIndex MeshIntegrator::getNeighborIndex(const BlockIndex& block_idx,
 void MeshIntegrator::meshBlockExterior(const BlockIndex& block_index,
                                        const VoxelIndex& index,
                                        VolumetricMap& map,
+                                       const CubeOffsets& cube_offsets,
                                        MarchingCubes::EdgeCache* cache) const {
   MLOG(4, "processing exterior voxel: {}", index.transpose());
   auto mesh = map.getMeshLayer().getBlockPtr(block_index);
@@ -357,7 +366,7 @@ void MeshIntegrator::meshBlockExterior(const BlockIndex& block_index,
     }
     point.distance = voxel->distance;
     point.weight = voxel->weight;
-    point.pos = coords + cube_coord_offsets_.col(i);
+    point.pos = coords + cube_offsets.col(i);
     point.color = voxel->color;
     if (semantic_voxel && !semantic_voxel->empty) {
       point.label = semantic_voxel->semantic_label;
