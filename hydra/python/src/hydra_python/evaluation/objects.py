@@ -3,6 +3,8 @@
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+DEFAULT_ASSOCIATION_IOU = 0.1
+
 
 def box_iou(first, second):
     """Intersection over union of axis-aligned 3D boxes, represented by min/max."""
@@ -18,7 +20,7 @@ def box_iou(first, second):
 
 
 def match_object_boxes(predictions, reference, threshold):
-    """Return one-to-one index pairs and the number of duplicate predictions."""
+    """Return (prediction, reference, IoU) matches and the duplicate count."""
     if not 0 < threshold <= 1:
         raise ValueError("Object IoU threshold must be in (0, 1]")
 
@@ -33,8 +35,10 @@ def match_object_boxes(predictions, reference, threshold):
     match_bonus = min(scores.shape) + 1
     rewards = valid * (match_bonus + scores)
     rows, cols = linear_sum_assignment(-rewards)
-    matches = [(int(i), int(j)) for i, j in zip(rows, cols) if valid[i, j]]
-    matched_predictions = {row for row, _ in matches}
+    matches = [
+        (int(i), int(j), float(scores[i, j])) for i, j in zip(rows, cols) if valid[i, j]
+    ]
+    matched_predictions = {row for row, _, _ in matches}
     unmatched = set(range(len(predictions))) - matched_predictions
     duplicate = sum(bool(valid[i].any()) for i in unmatched)
     return matches, duplicate
@@ -47,7 +51,7 @@ def object_scores(predictions, reference, threshold):
     precision = count / len(predictions) if predictions else 0.0
     recall = count / len(reference) if reference else 0.0
     errors = []
-    for i, j in matches:
+    for i, j, _ in matches:
         predicted_center = np.mean(predictions[i]["box"], axis=0)
         reference_center = np.mean(reference[j]["box"], axis=0)
         errors.append(np.linalg.norm(predicted_center - reference_center))
@@ -62,6 +66,7 @@ def object_scores(predictions, reference, threshold):
         "recall": recall if reference else None,
         "f1": f1,
         "matched": count,
+        "mean_iou": float(np.mean([iou for _, _, iou in matches])) if matches else None,
         "predicted": len(predictions),
         "reference": len(reference),
         "localization_error_m": float(np.mean(errors)) if errors else None,

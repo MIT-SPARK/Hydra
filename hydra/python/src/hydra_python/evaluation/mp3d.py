@@ -16,6 +16,7 @@ from hydra_python.evaluation.geometry import (
     sample_navmesh,
 )
 from hydra_python.evaluation.object_results import (
+    get_association_iou,
     object_metrics,
     object_reference,
     result_metadata,
@@ -347,7 +348,9 @@ def evaluate_mp3d(directory, *, samples=30000):
     floor_known = rooms.reference != 0
     targets = object_reference(task, mp3d_info=info)
     visibility = json.loads((directory / "visible_objects.json").read_text())
-    objects = object_metrics(graph_object_boxes(graph), targets, visibility)
+    objects = object_metrics(
+        graph_object_boxes(graph), targets, visibility, get_association_iou(task)
+    )
     is_khronos = task["hydra"]["active_window"].get("type") == "ActiveWindow"
     unsupported_area = float(1 - supported.mean()) if supported.size else None
     unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
@@ -370,6 +373,7 @@ def evaluate_mp3d(directory, *, samples=30000):
         "regions": rooms.scores(),
         "regions_observed": rooms.scores(observed),
         "objects_aabb": objects["objects_aabb"],
+        "object_association": objects["object_association"],
     }
     write_json(directory / "metrics.json", result)
     np.savez_compressed(

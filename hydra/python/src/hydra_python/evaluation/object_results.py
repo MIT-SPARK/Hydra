@@ -8,13 +8,14 @@ import numpy as np
 
 from hydra_python.datasets.artifacts import load_result, write_json
 from hydra_python.evaluation.objects import (
+    DEFAULT_ASSOCIATION_IOU,
     box_iou,
     graph_object_boxes,
     object_box_diagnostics,
     object_scores,
 )
 
-_IOU_THRESHOLDS = (0.25, 0.5)
+_IOU_THRESHOLDS = (0.05, 0.1, 0.25, 0.5)
 
 
 def reference_objects(info, category_mapping, object_labels):
@@ -135,17 +136,37 @@ def _visible_objects(reference, visibility):
     return [obj for obj in reference if visibility.get(str(obj["id"]), 0) >= 3]
 
 
-def object_metrics(predictions, reference, visibility):
+def get_association_iou(task):
+    """Read the minimum box overlap used for detection and surface associations."""
+    value = task.get("evaluation", {}).get(
+        "object_association_iou", DEFAULT_ASSOCIATION_IOU
+    )
+    threshold = float(value)
+    if not 0 < threshold <= 1:
+        raise ValueError("Object association IoU must be in (0, 1]")
+
+    return threshold
+
+
+def object_metrics(
+    predictions, reference, visibility, association_iou=DEFAULT_ASSOCIATION_IOU
+):
     """Report full-scene and visible-object scores using the same matching policy."""
     visible = _visible_objects(reference, visibility)
+    thresholds = sorted({*_IOU_THRESHOLDS, association_iou})
+    scores = {
+        str(threshold): {
+            "all": object_scores(predictions, reference, threshold),
+            "visible": object_scores(predictions, visible, threshold),
+        }
+        for threshold in thresholds
+    }
     return {
         "reference": _reference_counts(reference, visible),
-        "objects_aabb": {
-            str(threshold): {
-                "all": object_scores(predictions, reference, threshold),
-                "visible": object_scores(predictions, visible, threshold),
-            }
-            for threshold in _IOU_THRESHOLDS
+        "objects_aabb": scores,
+        "object_association": {
+            "iou_threshold": association_iou,
+            **scores[str(association_iou)],
         },
         "visible_object_diagnostics": object_box_diagnostics(predictions, visible),
     }
@@ -175,9 +196,10 @@ def evaluate_object_result(directory):
     visibility = json.loads((directory / "visible_objects.json").read_text())
     graph = load_result(directory)
     predictions = graph_object_boxes(graph)
+    association_iou = get_association_iou(task)
     result = {
         **result_metadata(task),
-        **object_metrics(predictions, reference, visibility),
+        **object_metrics(predictions, reference, visibility, association_iou),
     }
     observed_path = directory / "observed_objects.json"
     if observed_path.exists():
@@ -194,7 +216,9 @@ def evaluate_object_result(directory):
 
         with np.load(surfaces_path) as surfaces:
             visible = _visible_objects(reference, visibility)
-            result["object_surfaces"] = object_surface_scores(graph, visible, surfaces)
+            result["object_surfaces"] = object_surface_scores(
+                graph, visible, surfaces, association_iou
+            )
 
     write_json(directory / "object_metrics.json", result)
     return result

@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import spark_dsg
 from hydra_python.evaluation.object_surfaces import (
     object_surface_scores,
@@ -29,7 +30,7 @@ def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects
     attrs.mesh().set_pos(1, [0.2, 0.0, 0.0])
     graph.add_node(spark_dsg.DsgLayers.OBJECTS, spark_dsg.NodeSymbol("O", 1), attrs)
     reference = [
-        {"id": 1, "label": 3, "box": [[-2.5, 0.5, 2.5], [-1.5, 1.5, 3.5]]},
+        {"id": 1, "label": 3, "box": [[-4.5, 0.5, 2.5], [0.5, 1.5, 3.5]]},
         {"id": 2, "label": 4, "box": [[9.0, 9.0, 9.0], [10.0, 10.0, 10.0]]},
     ]
     result = object_surface_scores(
@@ -41,11 +42,15 @@ def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects
         },
     )
     assert result["per_object"][0]["predicted_points"] == 2
+    assert result["per_object"][0]["iou"] == pytest.approx(0.2)
     assert result["per_object"][0]["scores"]["0.05"] == {
         "precision": 1.0,
         "recall": 1.0,
     }
     assert result["macro"]["0.05"] == {"precision": 0.5, "recall": 0.5}
+    assert result["matched_macro"]["0.05"] == {"precision": 1.0, "recall": 1.0}
+    assert result["matched_objects"] == 1
+    assert result["scored_matches"] == 1
 
 
 def test_missing_reference_geometry_remains_visible_in_the_report():
@@ -54,6 +59,7 @@ def test_missing_reference_geometry_remains_visible_in_the_report():
         [{"id": 7, "label": 3, "box": [[0, 0, 0], [1, 1, 1]]}],
         {},
     )
+    assert result["matched_macro"]["0.05"] == {"precision": None, "recall": None}
     assert result["missing_reference_geometry"] == [7]
     assert len(result["per_object"]) == 1
     assert result["macro"]["0.05"] == {"precision": 0.0, "recall": 0.0}

@@ -3,7 +3,11 @@
 import numpy as np
 
 from hydra_python.evaluation.geometry import sample_navmesh, triangle_areas
-from hydra_python.evaluation.objects import graph_object_boxes, match_object_boxes
+from hydra_python.evaluation.objects import (
+    DEFAULT_ASSOCIATION_IOU,
+    graph_object_boxes,
+    match_object_boxes,
+)
 
 _SURFACE_THRESHOLDS_M = (0.05, 0.1)
 
@@ -47,19 +51,23 @@ def sample_object_shape(attributes):
     return vertices + attributes.bounding_box.world_P_center
 
 
-def object_surface_scores(graph, reference, surfaces):
+def object_surface_scores(
+    graph, reference, surfaces, association_iou=DEFAULT_ASSOCIATION_IOU
+):
     """Score category-aware one-to-one IoU matches, assigning zero to missed objects."""
     nodes = list(graph.get_layer("OBJECTS").nodes)
     predictions = graph_object_boxes(graph)
     targets = list(reference)
-    pairs, _ = match_object_boxes(predictions, targets, 0.25)
-    matches = {target: prediction for prediction, target in pairs}
+    pairs, _ = match_object_boxes(predictions, targets, association_iou)
+    matches = {target: (prediction, iou) for prediction, target, iou in pairs}
     result = []
     for j, target in enumerate(targets):
-        index = matches.get(j)
+        match = matches.get(j)
         prediction = np.empty((0, 3))
         prediction_id = None
-        if index is not None:
+        iou = None
+        if match is not None:
+            index, iou = match
             prediction = _graph_object_points(graph, nodes[index].attributes)
             prediction_id = predictions[index]["id"]
 
@@ -68,18 +76,28 @@ def object_surface_scores(graph, reference, surfaces):
             {
                 "reference_id": target["id"],
                 "prediction_id": prediction_id,
+                "iou": iou,
                 "predicted_points": len(prediction),
                 "reference_points": len(observed),
                 "scores": point_surface_scores(prediction, observed),
             }
         )
 
+    matched = [
+        obj
+        for obj in result
+        if obj["prediction_id"] is not None and obj["reference_points"]
+    ]
     return {
+        "association_iou": association_iou,
+        "matched_objects": len(pairs),
+        "scored_matches": len(matched),
         "per_object": result,
         "missing_reference_geometry": [
             obj["reference_id"] for obj in result if not obj["reference_points"]
         ],
         "macro": _macro_surface_scores(result),
+        "matched_macro": _macro_surface_scores(matched),
     }
 
 
