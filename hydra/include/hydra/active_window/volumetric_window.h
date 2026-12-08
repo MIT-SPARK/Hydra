@@ -38,6 +38,7 @@
 #include <spatial_hash/types.h>
 
 #include <Eigen/Geometry>
+#include <optional>
 
 namespace hydra {
 
@@ -71,6 +72,17 @@ struct VolumetricWindow {
                         const Eigen::Isometry3d& world_T_body,
                         const uint64_t last_updated_ns,
                         const Eigen::Vector3d& last_pos) const = 0;
+
+  /**
+   * Classify all positions in an ordered, world-frame axis-aligned box.
+   * Returns true if all are inside, false if all are outside, or nullopt when
+   * individual positions and observation times must be checked.
+   */
+  virtual std::optional<bool> classifyBounds(
+      uint64_t /* timestamp_ns */,
+      const Eigen::Isometry3d& /* world_T_body */,
+      const Eigen::Vector3d& /* lower */,
+      const Eigen::Vector3d& /* upper */) const;
 };
 
 struct SpatialWindowChecker : VolumetricWindow {
@@ -83,6 +95,10 @@ struct SpatialWindowChecker : VolumetricWindow {
                 const Eigen::Isometry3d& world_T_body,
                 const uint64_t last_updated_ns,
                 const Eigen::Vector3d& last_pos) const override;
+  std::optional<bool> classifyBounds(uint64_t /* timestamp_ns */,
+                                     const Eigen::Isometry3d& world_T_body,
+                                     const Eigen::Vector3d& lower,
+                                     const Eigen::Vector3d& upper) const override;
 };
 
 void declare_config(SpatialWindowChecker::Config& config);

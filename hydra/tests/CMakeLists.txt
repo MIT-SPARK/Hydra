@@ -10,6 +10,7 @@ add_executable(
   main.cpp
   eval/test_evaluation.cpp
   src/resources.cpp
+  active_window/test_volumetric_window.cpp
   backend/test_deformation_interpolator.cpp
   backend/test_external_loop_closure.cpp
   backend/test_merge_tracker.cpp
