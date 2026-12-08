@@ -4,7 +4,6 @@ map_window: {type: temporal, window_sec: 5.0}
 active_window:
   type: ActiveWindow
   verbosity: 0
-  frame_data_buffer: {max_buffer_size: 2000}
   sensor_map_mode: Strict
   sensors:
     rgbd:
@@ -19,7 +18,7 @@ active_window:
         extra_integration_distance: 3.0
         extra_integration_distance_labels: [1]
         semantic_integrator: {type: SingleLabelIntegrator, labels_to_ignore: []}
-  object_extractor: {type: ExternalObjectExtractor, depth_mode: lidar_only, mask_from_cluster: false, filter_projected_depth: true}
+  object_extractor: {type: ExternalObjectExtractor, depth_mode: lidar_only, mask_from_cluster: false, filter_projected_depth: true, frame_data_buffer: {max_buffer_size: 2000}}
   khronos_sinks:
     - type: ActiveWindowVisualizer
       sensor_displays:
