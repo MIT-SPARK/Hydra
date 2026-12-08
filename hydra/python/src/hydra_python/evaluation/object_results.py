@@ -173,7 +173,8 @@ def evaluate_object_result(directory):
     task = json.loads((directory / "task.json").read_text())
     reference = object_reference(task)
     visibility = json.loads((directory / "visible_objects.json").read_text())
-    predictions = graph_object_boxes(load_result(directory))
+    graph = load_result(directory)
+    predictions = graph_object_boxes(graph)
     result = {
         **result_metadata(task),
         **object_metrics(predictions, reference, visibility),
@@ -186,6 +187,14 @@ def evaluate_object_result(directory):
         result["annotation_geometry"] = observed_object_scores(
             predictions, _visible_objects(reference, visibility), bounds, voxel_size
         )
+
+    surfaces_path = directory / "object_surfaces.npz"
+    if surfaces_path.exists():
+        from hydra_python.evaluation.object_surfaces import object_surface_scores
+
+        with np.load(surfaces_path) as surfaces:
+            visible = _visible_objects(reference, visibility)
+            result["object_surfaces"] = object_surface_scores(graph, visible, surfaces)
 
     write_json(directory / "object_metrics.json", result)
     return result

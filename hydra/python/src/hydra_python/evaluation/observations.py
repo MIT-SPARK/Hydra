@@ -16,6 +16,16 @@ class Observations:
         if self.object_stride < 1:
             raise ValueError("Object observation stride must be positive")
 
+        self.object_surface_resolution = float(
+            config.get("object_surface_resolution", 0)
+        )
+        if (
+            not np.isfinite(self.object_surface_resolution)
+            or self.object_surface_resolution < 0
+        ):
+            raise ValueError("Object surface resolution must be finite and nonnegative")
+
+        self.object_surfaces = {}
         self.object_bounds = {}
         self.surface_cells = set()
         self.object_frames = Counter()
@@ -42,6 +52,9 @@ class Observations:
         )
         if self.record_object_bounds:
             self.add_object_bounds(frame, valid)
+
+        if self.object_surface_resolution:
+            self.add_object_surfaces(frame, valid)
 
         rows, cols = np.where(
             valid[::4, ::4] & np.isin(frame.labels[::4, ::4], self.floor_labels)
@@ -80,11 +93,40 @@ class Observations:
 
             self.object_bounds[int(instance)] = np.array([low, high])
 
+    def add_object_surfaces(self, frame, valid):
+        stride = self.object_stride
+        selected = valid[::stride, ::stride] & (
+            frame.instances[::stride, ::stride] != 0
+        )
+        rows, cols = np.where(selected)
+        rows *= stride
+        cols *= stride
+        points = self.points(frame, rows, cols)
+        cells = np.floor(points / self.object_surface_resolution).astype(np.int32)
+        ids = frame.instances[rows, cols]
+        for instance in np.unique(ids):
+            unique = np.unique(cells[ids == instance], axis=0)
+            self.object_surfaces.setdefault(int(instance), set()).update(
+                map(tuple, unique)
+            )
+
     def save(self, directory):
         cells = np.array(sorted(self.surface_cells), dtype=np.float32).reshape(-1, 3)
         points = (cells + 0.5) * 0.1
         np.save(directory / "observed_surfaces.npy", points)
         write_json(directory / "visible_objects.json", dict(self.object_frames))
+        if self.object_surface_resolution:
+            np.savez_compressed(
+                directory / "object_surfaces.npz",
+                **{
+                    str(instance): (
+                        np.asarray(sorted(cells), dtype=np.float32).reshape(-1, 3) + 0.5
+                    )
+                    * self.object_surface_resolution
+                    for instance, cells in self.object_surfaces.items()
+                },
+            )
+
         if self.record_object_bounds:
             write_json(
                 directory / "observed_objects.json",

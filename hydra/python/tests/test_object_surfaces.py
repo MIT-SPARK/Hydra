@@ -1,0 +1,59 @@
+import numpy as np
+import spark_dsg
+from hydra_python.evaluation.object_surfaces import (
+    object_surface_scores,
+    point_surface_scores,
+)
+
+
+def test_surface_scores_distinguish_outliers_from_missing_surface():
+    reference = [[0, 0, 0], [1, 0, 0]]
+    prediction = [[0.02, 0, 0], [0, 3, 0], [0, 4, 0]]
+    result = point_surface_scores(prediction, reference)
+    assert result["0.05"]["precision"] == 1 / 3
+    assert result["0.05"]["recall"] == 1 / 2
+
+
+def test_empty_shape_has_zero_coverage():
+    result = point_surface_scores(np.empty((0, 3)), [[0, 0, 0]])
+    assert result["0.05"] == {"precision": 0.0, "recall": 0.0}
+
+
+def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects():
+    graph = spark_dsg.SceneGraph()
+    attrs = spark_dsg.KhronosObjectAttributes()
+    attrs.bounding_box = spark_dsg.BoundingBox(np.ones(3), np.array([-2.0, 1.0, 3.0]))
+    attrs.semantic_label = 3
+    attrs.mesh().resize_vertices(2)
+    attrs.mesh().set_pos(0, [0.0, 0.0, 0.0])
+    attrs.mesh().set_pos(1, [0.2, 0.0, 0.0])
+    graph.add_node(spark_dsg.DsgLayers.OBJECTS, spark_dsg.NodeSymbol("O", 1), attrs)
+    reference = [
+        {"id": 1, "label": 3, "box": [[-2.5, 0.5, 2.5], [-1.5, 1.5, 3.5]]},
+        {"id": 2, "label": 4, "box": [[9.0, 9.0, 9.0], [10.0, 10.0, 10.0]]},
+    ]
+    result = object_surface_scores(
+        graph,
+        reference,
+        {
+            "1": np.array([[-2.0, 1.0, 3.0], [-1.8, 1.0, 3.0]]),
+            "2": np.array([[9.5, 9.5, 9.5]]),
+        },
+    )
+    assert result["per_object"][0]["predicted_points"] == 2
+    assert result["per_object"][0]["scores"]["0.05"] == {
+        "precision": 1.0,
+        "recall": 1.0,
+    }
+    assert result["macro"]["0.05"] == {"precision": 0.5, "recall": 0.5}
+
+
+def test_missing_reference_geometry_remains_visible_in_the_report():
+    result = object_surface_scores(
+        spark_dsg.SceneGraph(),
+        [{"id": 7, "label": 3, "box": [[0, 0, 0], [1, 1, 1]]}],
+        {},
+    )
+    assert result["missing_reference_geometry"] == [7]
+    assert len(result["per_object"]) == 1
+    assert result["macro"]["0.05"] == {"precision": 0.0, "recall": 0.0}
