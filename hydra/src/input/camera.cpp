@@ -57,10 +57,12 @@
 #include <vector>
 
 #include "hydra/common/run_settings.h"
-#include "hydra/utils/logging.h"
 
 namespace hydra {
 namespace {
+
+// Amortize parallel dispatch over enough pixels; this cutoff is a heuristic.
+constexpr size_t kMinParallelImagePixels = 128 * 128;
 
 static const auto registration =
     config::RegistrationWithConfig<Sensor, Camera, Camera::Config, std::string>(
@@ -135,12 +137,20 @@ bool Camera::finalizeRepresentations(InputData& input, bool force_world_frame) c
   }
 
   const auto world_T_camera = input.getSensorPose().cast<float>();
+  computeVertexMapAndRangeImage(input, force_world_frame ? &world_T_camera : nullptr);
+  if (force_world_frame) {
+    input.points_in_world_frame = true;
+  }
+
+  return true;
+}
+
+void Camera::computeVertexMapAndRangeImage(
+    InputData& input, const Eigen::Isometry3f* world_T_camera) const {
   cv::Mat vertices(input.depth_image.size(), InputData::VertexMatType);
   cv::Mat ranges(input.depth_image.size(), InputData::RangeMatType);
   const auto fx_inv = 1.f / config_.fx;
   const auto fy_inv = 1.f / config_.fy;
-  const auto trace_points = VerbosityConfig{}.enabled(4);
-  const auto num_threads = RunSettings::instance().default_num_threads;
   std::vector<float> minima(input.depth_image.rows, std::numeric_limits<float>::max());
   std::vector<float> maxima(input.depth_image.rows,
                             std::numeric_limits<float>::lowest());
@@ -155,44 +165,27 @@ bool Camera::finalizeRepresentations(InputData& input, bool force_world_frame) c
             depth * (static_cast<float>(col) - config_.cx) * fx_inv,
             depth * (static_cast<float>(row) - config_.cy) * fy_inv,
             depth);
-        const auto point = force_world_frame ? (world_T_camera * local).eval() : local;
+        const auto point = world_T_camera ? (*world_T_camera * local).eval() : local;
         vertex_row[col] = {point.x(), point.y(), point.z()};
         const auto range =
             depth == std::numeric_limits<float>::infinity() ? depth : local.norm();
         range_row[col] = range;
         minima[row] = std::min(minima[row], range);
         maxima[row] = std::max(maxima[row], range);
-        if (trace_points) {
-          HYDRA_VLOG(4,
-                     "({}, {}), d={}, fx={}, fy={}, cx={}, cy={} -> {}",
-                     col,
-                     row,
-                     depth,
-                     fx_inv,
-                     fy_inv,
-                     config_.cx,
-                     config_.cy,
-                     point.transpose());
-        }
       }
     }
   };
   const cv::Range rows(0, input.depth_image.rows);
-  if (!trace_points && input.depth_image.total() >= 16384) {
-    cv::parallel_for_(rows, fill_rows, num_threads);
+  if (input.depth_image.total() >= kMinParallelImagePixels) {
+    cv::parallel_for_(rows, fill_rows, RunSettings::instance().default_num_threads);
   } else {
     fill_rows(rows);
   }
 
   input.vertex_map = std::move(vertices);
   input.range_image = std::move(ranges);
-  if (force_world_frame) {
-    input.points_in_world_frame = true;
-  }
-
   input.min_range = *std::min_element(minima.begin(), minima.end());
   input.max_range = *std::max_element(maxima.begin(), maxima.end());
-  return true;
 }
 
 bool Camera::projectPointToImagePlane(const Eigen::Vector3f& p_C,
@@ -265,7 +258,6 @@ cv::Mat Camera::computeVertexMap(const cv::Mat& depth_image,
   cv::Mat vertices(depth_image.size(), InputData::VertexMatType);
   const float fx_inv = 1.f / config_.fx;
   const float fy_inv = 1.f / config_.fy;
-  const auto trace_points = VerbosityConfig{}.enabled(4);
   for (int v = 0; v < depth_image.rows; v++) {
     for (int u = 0; u < depth_image.cols; u++) {
       const float depth = depth_image.at<float>(v, u);
@@ -273,19 +265,6 @@ cv::Mat Camera::computeVertexMap(const cv::Mat& depth_image,
                                 depth * (static_cast<float>(v) - config_.cy) * fy_inv,
                                 depth);
       const auto p_W = T_W_C ? ((*T_W_C) * p_C).eval() : p_C;
-      if (trace_points) {
-        HYDRA_VLOG(4,
-                   "({}, {}), d={}, fx={}, fy={}, cx={}, cy={} -> {}",
-                   u,
-                   v,
-                   depth,
-                   fx_inv,
-                   fy_inv,
-                   config_.cx,
-                   config_.cy,
-                   p_W.transpose());
-      }
-
       auto& vertex = vertices.at<InputData::VertexType>(v, u);
       vertex[0] = p_W.x();
       vertex[1] = p_W.y();

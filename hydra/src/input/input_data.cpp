@@ -53,6 +53,9 @@
 namespace hydra {
 namespace {
 
+// Amortize parallel dispatch over enough pixels; this cutoff is a heuristic.
+constexpr size_t kMinParallelImagePixels = 128 * 128;
+
 inline std::string showTypeInfo(const cv::Mat& mat) {
   std::stringstream ss;
   ss << "{depth: " << mat.depth() << ", channels: " << mat.channels() << "}";
@@ -157,6 +160,28 @@ bool convertLabels(InputData& data) {
   return true;
 }
 
+void transformVertexMap(cv::Mat& vertices, const Eigen::Isometry3f& transform) {
+  const auto transform_rows = [&](const cv::Range& rows) {
+    for (int r = rows.start; r < rows.end; ++r) {
+      for (int c = 0; c < vertices.cols; ++c) {
+        auto& point = vertices.at<InputData::VertexType>(r, c);
+        Eigen::Vector3f point_eigen(point[0], point[1], point[2]);
+        point_eigen = transform * point_eigen;
+        point[0] = point_eigen.x();
+        point[1] = point_eigen.y();
+        point[2] = point_eigen.z();
+      }
+    }
+  };
+  const cv::Range rows(0, vertices.rows);
+  if (vertices.total() >= kMinParallelImagePixels) {
+    cv::parallel_for_(
+        rows, transform_rows, RunSettings::instance().default_num_threads);
+  } else {
+    transform_rows(rows);
+  }
+}
+
 void convertVertexMap(InputData& data, bool in_world_frame) {
   if (data.points_in_world_frame == in_world_frame) {
     return;
@@ -167,26 +192,7 @@ void convertVertexMap(InputData& data, bool in_world_frame) {
     transform = transform.inverse();  // Instead get sensor_T_world
   }
 
-  const auto num_threads = RunSettings::instance().default_num_threads;
-  const auto transform_rows = [&](const cv::Range& rows) {
-    for (int r = rows.start; r < rows.end; ++r) {
-      for (int c = 0; c < data.vertex_map.cols; ++c) {
-        auto& point = data.vertex_map.at<InputData::VertexType>(r, c);
-        Eigen::Vector3f point_eigen(point[0], point[1], point[2]);
-        point_eigen = transform * point_eigen;
-        point[0] = point_eigen.x();
-        point[1] = point_eigen.y();
-        point[2] = point_eigen.z();
-      }
-    }
-  };
-  const cv::Range rows(0, data.vertex_map.rows);
-  if (data.vertex_map.total() >= 16384) {
-    cv::parallel_for_(rows, transform_rows, num_threads);
-  } else {
-    transform_rows(rows);
-  }
-
+  transformVertexMap(data.vertex_map, transform);
   data.points_in_world_frame = in_world_frame;
 }
 

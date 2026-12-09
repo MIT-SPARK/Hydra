@@ -115,6 +115,9 @@ class Camera : public Sensor {
   YAML::Node dump() const override;
 
  private:
+  void computeVertexMapAndRangeImage(InputData& input,
+                                     const Eigen::Isometry3f* world_T_camera) const;
+
   const Config config_;
 
   // Pre-computed stored values.
