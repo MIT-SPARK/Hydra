@@ -68,6 +68,28 @@ static const auto registration =
     config::RegistrationWithConfig<Sensor, Camera, Camera::Config, std::string>(
         "camera");
 
+// Pre-compute the view frustum (top, right, bottom, left, plane normals).
+Eigen::Matrix<float, 4, 3> makeViewFrustum(const Camera::Config& config) {
+  Eigen::Matrix<float, 4, 3> frustum;
+
+  const auto scale_factor = config.fx / config.fy;
+  Eigen::Vector3f p1(-config.cx, -config.cy * scale_factor, config.fx);
+  Eigen::Vector3f p2(config.width - config.cx, -config.cy * scale_factor, config.fx);
+  frustum.row(0) = p1.cross(p2).normalized();
+
+  p1 = Eigen::Vector3f(
+      config.width - config.cx, (config.height - config.cy) * scale_factor, config.fx);
+  frustum.row(1) = p2.cross(p1).normalized();
+
+  p2 = Eigen::Vector3f(
+      -config.cx, (config.height - config.cy) * scale_factor, config.fx);
+  frustum.row(2) = p1.cross(p2).normalized();
+
+  p1 = Eigen::Vector3f(-config.cx, -config.cy * scale_factor, config.fx);
+  frustum.row(3) = p2.cross(p1).normalized();
+  return frustum;
+}
+
 }  // namespace
 
 void declare_config(Camera::Config& config) {
@@ -98,26 +120,11 @@ Eigen::Matrix3d Camera::Config::intrinsics() const {
 }
 
 Camera::Camera(const Config& config, const std::string& name)
-    : Sensor(config, name), config_(config::checkValid(config)) {
-  // Pre-compute the view frustum (top, right, bottom, left, plane normals).
-  const auto scale_factor = config_.fx / config_.fy;
-  Eigen::Vector3f p1(-config_.cx, -config_.cy * scale_factor, config_.fx);
-  Eigen::Vector3f p2(
-      config_.width - config_.cx, -config_.cy * scale_factor, config_.fx);
-  view_frustum_.row(0) = p1.cross(p2).normalized();
-
-  p1 = Eigen::Vector3f(config_.width - config_.cx,
-                       (config_.height - config_.cy) * scale_factor,
-                       config_.fx);
-  view_frustum_.row(1) = p2.cross(p1).normalized();
-
-  p2 = Eigen::Vector3f(
-      -config_.cx, (config_.height - config_.cy) * scale_factor, config_.fx);
-  view_frustum_.row(2) = p1.cross(p2).normalized();
-
-  p1 = Eigen::Vector3f(-config_.cx, -config_.cy * scale_factor, config_.fx);
-  view_frustum_.row(3) = p2.cross(p1).normalized();
-}
+    : Sensor(config, name),
+      config_(config::checkValid(config)),
+      fx_inv_(1.0f / config.fx),
+      fy_inv_(1.0f / config.fy),
+      view_frustum_(makeViewFrustum(config)) {}
 
 float Camera::getPointDepth(const Eigen::Vector3f& p) const { return p.z(); }
 
@@ -127,8 +134,8 @@ float Camera::computeRayDensity(float voxel_size, float depth) const {
 
 bool Camera::finalizeRepresentations(InputData& input, bool force_world_frame) const {
   if (!input.vertex_map.empty()) {
-    input.range_image = computeRangeImageFromPoints(
-        input.vertex_map, &input.min_range, &input.max_range);
+    input.range_image =
+        rangeFromPoints(input.vertex_map, &input.min_range, &input.max_range);
     return true;
   }
 
@@ -137,55 +144,12 @@ bool Camera::finalizeRepresentations(InputData& input, bool force_world_frame) c
   }
 
   const auto world_T_camera = input.getSensorPose().cast<float>();
-  computeVertexMapAndRangeImage(input, force_world_frame ? &world_T_camera : nullptr);
+  fillFromDepth(input, force_world_frame ? &world_T_camera : nullptr);
   if (force_world_frame) {
     input.points_in_world_frame = true;
   }
 
   return true;
-}
-
-void Camera::computeVertexMapAndRangeImage(
-    InputData& input, const Eigen::Isometry3f* world_T_camera) const {
-  cv::Mat vertices(input.depth_image.size(), InputData::VertexMatType);
-  cv::Mat ranges(input.depth_image.size(), InputData::RangeMatType);
-  const auto fx_inv = 1.f / config_.fx;
-  const auto fy_inv = 1.f / config_.fy;
-  std::vector<float> minima(input.depth_image.rows, std::numeric_limits<float>::max());
-  std::vector<float> maxima(input.depth_image.rows,
-                            std::numeric_limits<float>::lowest());
-  const auto fill_rows = [&](const cv::Range& rows) {
-    for (int row = rows.start; row < rows.end; ++row) {
-      const auto depths = input.depth_image.ptr<float>(row);
-      auto vertex_row = vertices.ptr<InputData::VertexType>(row);
-      auto range_row = ranges.ptr<InputData::RangeType>(row);
-      for (int col = 0; col < input.depth_image.cols; ++col) {
-        const auto depth = depths[col];
-        const Eigen::Vector3f local(
-            depth * (static_cast<float>(col) - config_.cx) * fx_inv,
-            depth * (static_cast<float>(row) - config_.cy) * fy_inv,
-            depth);
-        const auto point = world_T_camera ? (*world_T_camera * local).eval() : local;
-        vertex_row[col] = {point.x(), point.y(), point.z()};
-        const auto range =
-            depth == std::numeric_limits<float>::infinity() ? depth : local.norm();
-        range_row[col] = range;
-        minima[row] = std::min(minima[row], range);
-        maxima[row] = std::max(maxima[row], range);
-      }
-    }
-  };
-  const cv::Range rows(0, input.depth_image.rows);
-  if (input.depth_image.total() >= kMinParallelImagePixels) {
-    cv::parallel_for_(rows, fill_rows, RunSettings::instance().default_num_threads);
-  } else {
-    fill_rows(rows);
-  }
-
-  input.vertex_map = std::move(vertices);
-  input.range_image = std::move(ranges);
-  input.min_range = *std::min_element(minima.begin(), minima.end());
-  input.max_range = *std::max_element(maxima.begin(), maxima.end());
 }
 
 bool Camera::projectPointToImagePlane(const Eigen::Vector3f& p_C,
@@ -248,75 +212,14 @@ bool Camera::pointIsInViewFrustum(const Eigen::Vector3f& point_C,
 }
 
 Eigen::Vector3f Camera::unprojectPixel(float u, float v, float z) const {
-  return Eigen::Vector3f(
-      z * (u - config_.cx) / config_.fx, z * (v - config_.cy) / config_.fy, z);
+  return Eigen::Vector3f(z * (u - config_.cx) * fx_inv_,  // x = z * (u - cx) / fx
+                         z * (v - config_.cy) * fy_inv_,  // y = z * (v - cy) / fy
+                         z);
 }
 
-cv::Mat Camera::computeVertexMap(const cv::Mat& depth_image,
-                                 const Eigen::Isometry3f* T_W_C) const {
-  // Compute the 3D pointcloud from a depth image.
-  cv::Mat vertices(depth_image.size(), InputData::VertexMatType);
-  const float fx_inv = 1.f / config_.fx;
-  const float fy_inv = 1.f / config_.fy;
-  for (int v = 0; v < depth_image.rows; v++) {
-    for (int u = 0; u < depth_image.cols; u++) {
-      const float depth = depth_image.at<float>(v, u);
-      const Eigen::Vector3f p_C(depth * (static_cast<float>(u) - config_.cx) * fx_inv,
-                                depth * (static_cast<float>(v) - config_.cy) * fy_inv,
-                                depth);
-      const auto p_W = T_W_C ? ((*T_W_C) * p_C).eval() : p_C;
-      auto& vertex = vertices.at<InputData::VertexType>(v, u);
-      vertex[0] = p_W.x();
-      vertex[1] = p_W.y();
-      vertex[2] = p_W.z();
-    }
-  }
-
-  return vertices;
-}
-
-cv::Mat Camera::computeRangeImage(const cv::Mat& depth_image,
-                                  float* min_range,
-                                  float* max_range) const {
-  // Compute the range (=radial distance) from the pointcloud.
-  cv::Mat range_image(depth_image.size(), InputData::RangeMatType);
-  const float fx_inv = 1.0f / config_.fx;
-  const float fy_inv = 1.0f / config_.fy;
-  if (min_range) {
-    *min_range = std::numeric_limits<float>::max();
-  }
-
-  if (max_range) {
-    *max_range = std::numeric_limits<float>::lowest();
-  }
-
-  for (int v = 0; v < depth_image.rows; v++) {
-    for (int u = 0; u < depth_image.cols; u++) {
-      const float depth = depth_image.at<float>(v, u);
-      const Eigen::Vector3f p_C(depth * (static_cast<float>(u) - config_.cx) * fx_inv,
-                                depth * (static_cast<float>(v) - config_.cy) * fy_inv,
-                                depth);
-      // keep +inf depth (no return) as +inf range: on the principal row / column the
-      // norm would be NaN (0 * inf)
-      const float range =
-          depth == std::numeric_limits<float>::infinity() ? depth : p_C.norm();
-      range_image.at<InputData::RangeType>(v, u) = range;
-      if (min_range) {
-        *min_range = std::min(*min_range, range);
-      }
-
-      if (max_range) {
-        *max_range = std::max(*max_range, range);
-      }
-    }
-  }
-
-  return range_image;
-}
-
-cv::Mat Camera::computeRangeImageFromPoints(const cv::Mat& points,
-                                            float* min_range,
-                                            float* max_range) {
+cv::Mat Camera::rangeFromPoints(const cv::Mat& points,
+                                float* min_range,
+                                float* max_range) {
   // Compute the range (=radial distance) from the pointcloud.
   cv::Mat range_image(points.size(), InputData::RangeMatType);
   if (min_range) {
@@ -350,6 +253,50 @@ cv::Mat Camera::computeRangeImageFromPoints(const cv::Mat& points,
 
 YAML::Node Camera::dump() const {
   return config::toYaml(config::VirtualConfig<Sensor>(config_));
+}
+
+void Camera::fillFromDepth(InputData& input,
+                           const Eigen::Isometry3f* world_T_camera) const {
+  using std::numeric_limits;
+
+  // radial distance image (as opposed to projective distance)
+  cv::Mat ranges(input.depth_image.size(), InputData::RangeMatType);
+  cv::Mat vertices(input.depth_image.size(), InputData::VertexMatType);
+  std::vector<float> minima(input.depth_image.rows, numeric_limits<float>::max());
+  std::vector<float> maxima(input.depth_image.rows, numeric_limits<float>::lowest());
+
+  const auto fill_rows = [&](const cv::Range& rows) {
+    for (int row = rows.start; row < rows.end; ++row) {
+      const auto depths = input.depth_image.ptr<float>(row);
+      auto vertex_row = vertices.ptr<InputData::VertexType>(row);
+      auto range_row = ranges.ptr<InputData::RangeType>(row);
+      for (int col = 0; col < input.depth_image.cols; ++col) {
+        const auto depth = depths[col];
+        const auto p_C = unprojectPixel(col, row, depth);
+        const auto point = world_T_camera ? (*world_T_camera * p_C).eval() : p_C;
+        // keep +inf depth (no return) as +inf range
+        const auto range =
+            depth == numeric_limits<float>::infinity() ? depth : p_C.norm();
+
+        range_row[col] = range;
+        vertex_row[col] = {point.x(), point.y(), point.z()};
+        minima[row] = std::min(minima[row], range);
+        maxima[row] = std::max(maxima[row], range);
+      }
+    }
+  };
+
+  const cv::Range rows(0, input.depth_image.rows);
+  if (input.depth_image.total() >= kMinParallelImagePixels) {
+    cv::parallel_for_(rows, fill_rows, RunSettings::instance().default_num_threads);
+  } else {
+    fill_rows(rows);
+  }
+
+  input.vertex_map = std::move(vertices);
+  input.range_image = std::move(ranges);
+  input.min_range = *std::min_element(minima.begin(), minima.end());
+  input.max_range = *std::max_element(maxima.begin(), maxima.end());
 }
 
 }  // namespace hydra

@@ -101,27 +101,20 @@ class Camera : public Sensor {
 
   Eigen::Vector3f unprojectPixel(float u, float v, float z) const;
 
-  cv::Mat computeVertexMap(const cv::Mat& depth_image,
-                           const Eigen::Isometry3f* T_W_C = nullptr) const;
-
-  cv::Mat computeRangeImage(const cv::Mat& depth_image,
-                            float* min_range,
-                            float* max_range) const;
-
-  static cv::Mat computeRangeImageFromPoints(const cv::Mat& points,
-                                             float* min_range,
-                                             float* max_range);
+  static cv::Mat rangeFromPoints(const cv::Mat& points,
+                                 float* min_range,
+                                 float* max_range);
 
   YAML::Node dump() const override;
 
- private:
-  void computeVertexMapAndRangeImage(InputData& input,
-                                     const Eigen::Isometry3f* world_T_camera) const;
+ protected:
+  void fillFromDepth(InputData& input, const Eigen::Isometry3f* T_W_C = nullptr) const;
 
   const Config config_;
-
-  // Pre-computed stored values.
-  Eigen::Matrix<float, 4, 3> view_frustum_;  // Top, right, bottom, left plane normals.
+  const float fx_inv_;
+  const float fy_inv_;
+  // Top, right, bottom, left plane normals.
+  const Eigen::Matrix<float, 4, 3> view_frustum_;
 };
 
 void declare_config(Camera::Config& config);
