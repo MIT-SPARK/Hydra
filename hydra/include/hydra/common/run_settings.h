@@ -40,7 +40,7 @@ class RunSettings {
  public:
   struct Config {
     int default_verbosity = 1;
-    //! Non-positive counts use all available threads
+    //! Component and OpenCV worker budget; non-positive counts select automatically.
     int default_num_threads = -1;
     bool timing_disabled = false;
     bool disable_timer_output = true;

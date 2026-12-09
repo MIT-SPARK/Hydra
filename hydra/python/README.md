@@ -72,6 +72,7 @@ Construct a new context and pipeline for a dataset with different settings or a 
 > Only one pipeline can execute at a time in a process.
 
 `RunSettings` holds process defaults such as verbosity, thread counts, and timing options.
+A positive `default_num_threads` also caps OpenCV's process-wide worker pool.
 Constructing a pipeline restores the defaults captured by its context.
 Robot IDs and coordinate frames live in `RobotConfig`, and labelspaces and output paths belong to each `RunContext`.
 

@@ -36,6 +36,7 @@
 #include <gtest/gtest.h>
 #include <hydra/input/camera.h>
 
+#include <limits>
 #include <opencv2/core.hpp>
 
 #include "hydra/common/labelspace.h"
@@ -209,7 +210,64 @@ TEST(Camera, FinalizeRepresentationsCorrect) {
   EXPECT_TRUE(camera->finalizeRepresentations(msg));
   EXPECT_NEAR(msg.min_range, 2.0f * std::sqrt(3.0f), 1.0e-5f);
   EXPECT_NEAR(msg.max_range, 4.0f * std::sqrt(2.0f), 1.0e-5f);
-  // TODO(nathan) test pointcloud is in world frame
+}
+
+TEST(Camera, FusedRepresentationsPreserveWorldVerticesAndInvalidRanges) {
+  const auto camera = createCamera(90.0, 90.0, {0.1, 5.0}, {128, 128});
+  InputData input(camera);
+  input.depth_image = cv::Mat(128, 128, CV_32FC1, 1.0f);
+  input.depth_image.at<float>(0, 0) = 0;
+  input.depth_image.at<float>(0, 1) = std::numeric_limits<float>::quiet_NaN();
+  input.depth_image.at<float>(0, 2) = std::numeric_limits<float>::infinity();
+  input.world_T_body.translation() = Eigen::Vector3d(1, 2, 3);
+  input.world_T_body.linear() =
+      Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  const auto pose = input.getSensorPose().cast<float>();
+  const auto vertices = camera->computeVertexMap(input.depth_image, &pose);
+  const auto ranges = camera->computeRangeImage(input.depth_image, nullptr, nullptr);
+
+  ASSERT_TRUE(camera->finalizeRepresentations(input, true));
+  ASSERT_EQ(input.vertex_map.total(), 16384u);
+  ASSERT_EQ(input.range_image.size(), ranges.size());
+  EXPECT_TRUE(input.points_in_world_frame);
+  EXPECT_EQ(input.vertex_map.at<InputData::VertexType>(0, 0), (cv::Vec3f{1, 2, 3}));
+  EXPECT_FLOAT_EQ(input.min_range, 0);
+  EXPECT_EQ(input.max_range, std::numeric_limits<float>::infinity());
+  for (int row = 0; row < ranges.rows; ++row) {
+    for (int col = 0; col < ranges.cols; ++col) {
+      const auto expected_range = ranges.at<float>(row, col);
+      const auto actual_range = input.range_image.at<float>(row, col);
+      if (std::isnan(expected_range)) {
+        EXPECT_TRUE(std::isnan(actual_range));
+      } else {
+        EXPECT_FLOAT_EQ(actual_range, expected_range);
+      }
+
+      for (int axis = 0; axis < 3; ++axis) {
+        const auto expected = vertices.at<InputData::VertexType>(row, col)[axis];
+        const auto actual = input.vertex_map.at<InputData::VertexType>(row, col)[axis];
+        if (std::isnan(expected)) {
+          EXPECT_TRUE(std::isnan(actual));
+        } else {
+          EXPECT_FLOAT_EQ(actual, expected);
+        }
+      }
+    }
+  }
+}
+
+TEST(Camera, FinalizeReplacesDerivedRangeWithoutChangingSharedInputs) {
+  const auto camera = createCamera(90.0, 90.0, {0.1, 5.0}, {2, 1});
+  InputData input(camera);
+  input.depth_image = cv::Mat(1, 2, CV_32FC1, 1.0f);
+  const cv::Mat previous(1, 2, CV_32FC1, 7.0f);
+  input.range_image = previous;
+
+  ASSERT_TRUE(camera->finalizeRepresentations(input));
+  EXPECT_FLOAT_EQ(previous.at<float>(0, 0), 7);
+  EXPECT_FLOAT_EQ(previous.at<float>(0, 1), 7);
+  EXPECT_FLOAT_EQ(input.range_image.at<float>(0, 0), std::sqrt(3.0f));
+  EXPECT_FLOAT_EQ(input.range_image.at<float>(0, 1), std::sqrt(2.0f));
 }
 
 TEST(Camera, RangeImageFromPointsCorrect) {
