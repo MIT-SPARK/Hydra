@@ -56,15 +56,6 @@ static const auto footprint_registration =
                                    RobotFootprintTraversability,
                                    RobotFootprintTraversability::Config>(
         "RobotFootprintTraversability");
-
-// Block index of a global 2D voxel index. Uses floor division to also handle negative
-// indices correctly.
-BlockIndex blockFromGlobal(const Index2D& index, int voxels_per_side) {
-  const auto floor_div = [voxels_per_side](int i) {
-    return i >= 0 ? i / voxels_per_side : (i - voxels_per_side + 1) / voxels_per_side;
-  };
-  return BlockIndex(floor_div(index.x()), floor_div(index.y()), 0);
-}
 }  // namespace
 
 void declare_config(ErosionDilation::Config& config) {
@@ -182,7 +173,6 @@ void RobotFootprintTraversability::addFootprint(const Eigen::Isometry3f& world_T
 
   const auto body_T_world = world_T_body.inverse();
   const float z = world_T_body.translation().z();
-  const int vps = static_cast<int>(layer.voxels_per_side);
   const int x_min = std::floor(world_min.x() / voxel_size);
   const int x_max = std::floor(world_max.x() / voxel_size);
   const int y_min = std::floor(world_min.y() / voxel_size);
@@ -196,14 +186,13 @@ void RobotFootprintTraversability::addFootprint(const Eigen::Isometry3f& world_T
         continue;
       }
 
-      const auto block_index = blockFromGlobal(Index2D(x, y), vps);
-      auto block = layer.getBlockPtr(block_index);
+      const BlockIndex global_index(x, y, 0);
+      auto block = layer.getBlockPtr(layer.blockIndexFromGlobal(global_index));
       if (!block) {
         continue;
       }
 
-      auto& voxel =
-          block->voxel(Index2D(x - block_index.x() * vps, y - block_index.y() * vps));
+      auto& voxel = block->voxel(layer.voxelIndexFromGlobal(global_index));
       if (!voxel.traversed) {
         voxel.traversed = true;
         block->updated = true;

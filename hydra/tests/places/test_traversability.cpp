@@ -37,6 +37,8 @@
 #include <hydra/places/traversability_estimator.h>
 #include <hydra/places/traversability_postprocessing.h>
 
+#include <limits>
+
 namespace hydra::places {
 
 using Range = BlockTraversabilityClustering::Range;
@@ -64,6 +66,35 @@ TEST(TraversabilityPlaces, Indexing) {
   EXPECT_EQ(layer.voxelIndexFromGlobal(BlockIndex(13, 24, 3)), Index2D(3, 4));
   EXPECT_EQ(layer.blockIndexFromGlobal(BlockIndex(9, 18, 3)), BlockIndex(0, 1, 3));
   EXPECT_EQ(layer.voxelIndexFromGlobal(BlockIndex(9, 18, 3)), Index2D(9, 8));
+}
+
+TEST(TraversabilityPlaces, NegativeGlobalIndices) {
+  TraversabilityLayer layer(0.1f, 10);
+  EXPECT_EQ(layer.blockIndexFromGlobal({-1, -11, 3}), BlockIndex(-1, -2, 3));
+  EXPECT_EQ(layer.voxelIndexFromGlobal({-1, -11, 3}), Index2D(9, 9));
+  EXPECT_EQ(layer.blockIndexFromGlobal({-10, -20, 3}), BlockIndex(-1, -2, 3));
+  EXPECT_EQ(layer.voxelIndexFromGlobal({-10, -20, 3}), Index2D(0, 0));
+
+  auto& block = layer.allocateBlock({-1, -2, 3}, 10);
+  EXPECT_EQ(block.localFromGlobalIndex({-1, -11, 3}), Index2D(9, 9));
+  EXPECT_EQ(block.globalFromLocalIndex({9, 9}), BlockIndex(-1, -11, 3));
+  EXPECT_EQ(layer.voxel({-1, -11, 3}), &block.voxel({9, 9}));
+}
+
+TEST(TraversabilityPlaces, NegativeGlobalIndicesPowerOfTwo) {
+  TraversabilityLayer layer(0.1f, 16);
+  EXPECT_EQ(layer.blockIndexFromGlobal({-1, -17, 3}), BlockIndex(-1, -2, 3));
+  EXPECT_EQ(layer.voxelIndexFromGlobal({-1, -17, 3}), Index2D(15, 15));
+  EXPECT_EQ(layer.blockIndexFromGlobal({-16, -32, 3}), BlockIndex(-1, -2, 3));
+  EXPECT_EQ(layer.voxelIndexFromGlobal({-16, -32, 3}), Index2D(0, 0));
+}
+
+TEST(TraversabilityPlaces, GlobalIndexLimits) {
+  TraversabilityLayer layer(0.1f, 10);
+  const BlockIndex index(
+      std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), 3);
+  EXPECT_EQ(layer.blockIndexFromGlobal(index), BlockIndex(-214748365, 214748364, 3));
+  EXPECT_EQ(layer.voxelIndexFromGlobal(index), Index2D(2, 7));
 }
 
 TEST(TraversabilityPlaces, Range) {
