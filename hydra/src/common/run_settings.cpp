@@ -37,6 +37,8 @@
 #include <config_utilities/config.h>
 #include <config_utilities/validation.h>
 
+#include <opencv2/core/utility.hpp>
+
 #include "hydra/utils/logging.h"
 
 namespace hydra {
@@ -64,6 +66,8 @@ const RunSettings::Config& RunSettings::instance() { return settings(); }
 
 const RunSettings::Config& RunSettings::init(const Config& config) {
   settings() = config::checkValid(config);
+  cv::setNumThreads(settings().default_num_threads > 0 ? settings().default_num_threads
+                                                       : -1);
   hydra::logging::configurePgmoLogging(settings().enable_pgmo_logging);
   return settings();
 }

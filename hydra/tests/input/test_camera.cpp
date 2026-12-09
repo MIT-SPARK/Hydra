@@ -39,15 +39,21 @@
 #include <opencv2/core.hpp>
 
 #include "hydra/common/labelspace.h"
-#include "hydra/utils/logging.h"
 
 namespace hydra {
 namespace {
 
-std::shared_ptr<Camera> createCamera(double vfov,
-                                     double hfov,
-                                     std::pair<double, double> range,
-                                     std::pair<int, int> dims = {640, 480}) {
+struct TestCamera : public Camera {
+  TestCamera(const Camera::Config& config, const std::string& name)
+      : Camera(config, name) {}
+  virtual ~TestCamera() = default;
+  using Camera::fillFromDepth;
+};
+
+std::shared_ptr<TestCamera> createCamera(double vfov,
+                                         double hfov,
+                                         std::pair<double, double> range,
+                                         std::pair<int, int> dims = {640, 480}) {
   Camera::Config config;
   config.min_range = range.first;
   config.max_range = range.second;
@@ -58,7 +64,7 @@ std::shared_ptr<Camera> createCamera(double vfov,
   config.fx = config.width / (2.0 * std::tan(hfov * M_PI / 360.0));
   config.fy = config.height / (2.0 * std::tan(vfov * M_PI / 360.0));
   config.extrinsics = ParamSensorExtrinsics::Config();
-  return std::make_unique<Camera>(config, "");
+  return std::make_unique<TestCamera>(config, "");
 }
 
 }  // namespace
@@ -143,17 +149,19 @@ TEST(Camera, VertexMapAndRangeCorrect) {
   // fx: 1.5, fy: 1
   const auto camera = createCamera(90.0, 90.0, {1.0, 5.0}, {3, 2});
   const auto& config = camera->getConfig();
-  cv::Mat depth(config.height, config.width, CV_32FC1);
-  for (int i = 0; i < depth.rows; ++i) {
-    for (int j = 0; j < depth.cols; ++j) {
-      depth.at<float>(i, j) = i * depth.cols + j + 1;
+
+  InputData data(camera);
+  data.depth_image = cv::Mat(config.height, config.width, CV_32FC1);
+  for (int i = 0; i < data.depth_image.rows; ++i) {
+    for (int j = 0; j < data.depth_image.cols; ++j) {
+      data.depth_image.at<float>(i, j) = i * data.depth_image.cols + j + 1;
     }
   }
 
   // x: 0 -> -1.5 / 1.5 = -1.0, x: 1 -> -0.5 / 1.5 = -1/3, x: 2 -> 0.5 / 1.5 = 1/3
   // y: 0 -> -1 / 1.0 = -1.0, y: 1 -> 0 / 1.0 = 0
-  cv::Mat expected_points(depth.size(), InputData::VertexMatType);
-  cv::Mat expected_range(depth.size(), InputData::RangeMatType);
+  cv::Mat expected_points(data.depth_image.size(), InputData::VertexMatType);
+  cv::Mat expected_range(data.depth_image.size(), InputData::RangeMatType);
   expected_points.at<InputData::VertexType>(0, 0) = {-1.0f, -1.0f, 1.0f};
   expected_range.at<InputData::RangeType>(0, 0) = std::sqrt(3);
   expected_points.at<InputData::VertexType>(0, 1) = {-2.0 / 3.0f, -2.0f, 2.0f};
@@ -167,27 +175,24 @@ TEST(Camera, VertexMapAndRangeCorrect) {
   expected_points.at<InputData::VertexType>(1, 2) = {2.0f, 0.0f, 6.0f};
   expected_range.at<InputData::RangeType>(1, 2) = 6.3245f;
 
-  const auto result_points = camera->computeVertexMap(depth);
-  float min_range = 0.0f;
-  float max_range = 0.0f;
-  const auto result_range = camera->computeRangeImage(depth, &min_range, &max_range);
+  camera->fillFromDepth(data);
 
-  EXPECT_NEAR(min_range, std::sqrt(3), 1.0e-2);
-  EXPECT_NEAR(max_range, 6.3245f, 1.0e-2);
-  ASSERT_EQ(result_points.rows, expected_points.rows);
-  ASSERT_EQ(result_points.cols, expected_points.cols);
-  ASSERT_EQ(result_range.rows, expected_range.rows);
-  ASSERT_EQ(result_range.cols, expected_range.cols);
+  EXPECT_NEAR(data.min_range, std::sqrt(3), 1.0e-2);
+  EXPECT_NEAR(data.max_range, 6.3245f, 1.0e-2);
+  ASSERT_EQ(data.vertex_map.rows, expected_points.rows);
+  ASSERT_EQ(data.vertex_map.cols, expected_points.cols);
+  ASSERT_EQ(data.range_image.rows, expected_range.rows);
+  ASSERT_EQ(data.range_image.cols, expected_range.cols);
 
-  for (int i = 0; i < result_points.rows; ++i) {
-    for (int j = 0; j < result_points.cols; ++j) {
+  for (int i = 0; i < data.vertex_map.rows; ++i) {
+    for (int j = 0; j < data.vertex_map.cols; ++j) {
       SCOPED_TRACE("checking result @ [" + std::to_string(i) + ", " +
                    std::to_string(j) + "]");
-      EXPECT_NEAR(result_range.at<InputData::RangeType>(i, j),
+      EXPECT_NEAR(data.range_image.at<InputData::RangeType>(i, j),
                   expected_range.at<InputData::RangeType>(i, j),
                   1.0e-2);
       const auto expected_point = expected_points.at<InputData::VertexType>(i, j);
-      const auto result_point = result_points.at<InputData::VertexType>(i, j);
+      const auto result_point = data.vertex_map.at<InputData::VertexType>(i, j);
       EXPECT_NEAR(expected_point[0], result_point[0], 1.0e-5f);
       EXPECT_NEAR(expected_point[1], result_point[1], 1.0e-5f);
       EXPECT_NEAR(expected_point[2], result_point[2], 1.0e-5f);
@@ -209,7 +214,20 @@ TEST(Camera, FinalizeRepresentationsCorrect) {
   EXPECT_TRUE(camera->finalizeRepresentations(msg));
   EXPECT_NEAR(msg.min_range, 2.0f * std::sqrt(3.0f), 1.0e-5f);
   EXPECT_NEAR(msg.max_range, 4.0f * std::sqrt(2.0f), 1.0e-5f);
-  // TODO(nathan) test pointcloud is in world frame
+}
+
+TEST(Camera, FinalizeOverridesRange) {
+  const auto camera = createCamera(90.0, 90.0, {0.1, 5.0}, {2, 1});
+  InputData input(camera);
+  input.depth_image = cv::Mat(1, 2, CV_32FC1, 1.0f);
+  const cv::Mat previous(1, 2, CV_32FC1, 7.0f);
+  input.range_image = previous;
+
+  ASSERT_TRUE(camera->finalizeRepresentations(input));
+  EXPECT_FLOAT_EQ(previous.at<float>(0, 0), 7);
+  EXPECT_FLOAT_EQ(previous.at<float>(0, 1), 7);
+  EXPECT_FLOAT_EQ(input.range_image.at<float>(0, 0), std::sqrt(3.0f));
+  EXPECT_FLOAT_EQ(input.range_image.at<float>(0, 1), std::sqrt(2.0f));
 }
 
 TEST(Camera, RangeImageFromPointsCorrect) {
@@ -225,8 +243,7 @@ TEST(Camera, RangeImageFromPointsCorrect) {
 
   float min_range = -1.0f;
   float max_range = -1.0f;
-  const auto range_image =
-      Camera::computeRangeImageFromPoints(points, &min_range, &max_range);
+  const auto range_image = Camera::rangeFromPoints(points, &min_range, &max_range);
 
   ASSERT_EQ(range_image.rows, 4);
   ASSERT_EQ(range_image.cols, 3);

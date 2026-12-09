@@ -39,17 +39,22 @@
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
 
+#include <opencv2/core/utility.hpp>
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
 #include <utility>
 
 #include "hydra/common/labelspace.h"
+#include "hydra/common/run_settings.h"
 #include "hydra/input/camera.h"
 #include "hydra/input/input_data_io.h"
 #include "hydra/utils/logging.h"
 
 namespace hydra {
 namespace {
+
+// Amortize parallel dispatch over enough pixels; this cutoff is a heuristic.
+constexpr size_t kMinParallelImagePixels = 128 * 128;
 
 inline std::string showTypeInfo(const cv::Mat& mat) {
   std::stringstream ss;
@@ -155,6 +160,28 @@ bool convertLabels(InputData& data) {
   return true;
 }
 
+void transformVertexMap(cv::Mat& vertices, const Eigen::Isometry3f& transform) {
+  const auto func = [&](const cv::Range& rows) {
+    for (int r = rows.start; r < rows.end; ++r) {
+      for (int c = 0; c < vertices.cols; ++c) {
+        auto& point = vertices.at<InputData::VertexType>(r, c);
+        Eigen::Vector3f point_eigen(point[0], point[1], point[2]);
+        point_eigen = transform * point_eigen;
+        point[0] = point_eigen.x();
+        point[1] = point_eigen.y();
+        point[2] = point_eigen.z();
+      }
+    }
+  };
+
+  const cv::Range rows(0, vertices.rows);
+  if (vertices.total() >= kMinParallelImagePixels) {
+    cv::parallel_for_(rows, func, RunSettings::instance().default_num_threads);
+  } else {
+    func(rows);
+  }
+}
+
 void convertVertexMap(InputData& data, bool in_world_frame) {
   if (data.points_in_world_frame == in_world_frame) {
     return;
@@ -165,17 +192,7 @@ void convertVertexMap(InputData& data, bool in_world_frame) {
     transform = transform.inverse();  // Instead get sensor_T_world
   }
 
-  for (int r = 0; r < data.vertex_map.rows; ++r) {
-    for (int c = 0; c < data.vertex_map.cols; ++c) {
-      auto& point = data.vertex_map.at<InputData::VertexType>(r, c);
-      Eigen::Vector3f point_eigen(point[0], point[1], point[2]);
-      point_eigen = transform * point_eigen;
-      point[0] = point_eigen.x();
-      point[1] = point_eigen.y();
-      point[2] = point_eigen.z();
-    }
-  }
-
+  transformVertexMap(data.vertex_map, transform);
   data.points_in_world_frame = in_world_frame;
 }
 

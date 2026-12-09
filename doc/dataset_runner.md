@@ -55,7 +55,7 @@ modules in parallel. Configure these settings to control sampling and updates:
 | --- | --- |
 | `datasets[].options.stride` | Use every Nth recorded frame; default 1. |
 | `datasets[].options.max_frames` | Stop after this many usable input frames. |
-| `hydra.default_num_threads` | Worker thread count; defaults to the Slurm CPU allocation or 4. |
+| `hydra.default_num_threads` | Default component workers and OpenCV pool size; defaults to the Slurm CPU allocation or 4. |
 | `hydra.active_window.max_input_queue_size` | Input queue capacity; default 5. Submission waits when full; 0 removes the limit. |
 | `hydra.active_window.full_update_separation_s` | Reconstruction output interval in dataset seconds. |
 | `hydra.frontend.keyframe_selector` | Select which frontend outputs to retain as keyframes. |
