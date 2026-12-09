@@ -161,7 +161,7 @@ bool convertLabels(InputData& data) {
 }
 
 void transformVertexMap(cv::Mat& vertices, const Eigen::Isometry3f& transform) {
-  const auto transform_rows = [&](const cv::Range& rows) {
+  const auto func = [&](const cv::Range& rows) {
     for (int r = rows.start; r < rows.end; ++r) {
       for (int c = 0; c < vertices.cols; ++c) {
         auto& point = vertices.at<InputData::VertexType>(r, c);
@@ -173,12 +173,12 @@ void transformVertexMap(cv::Mat& vertices, const Eigen::Isometry3f& transform) {
       }
     }
   };
+
   const cv::Range rows(0, vertices.rows);
   if (vertices.total() >= kMinParallelImagePixels) {
-    cv::parallel_for_(
-        rows, transform_rows, RunSettings::instance().default_num_threads);
+    cv::parallel_for_(rows, func, RunSettings::instance().default_num_threads);
   } else {
-    transform_rows(rows);
+    func(rows);
   }
 }
 
