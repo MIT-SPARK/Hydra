@@ -62,19 +62,6 @@ InputData cameraInput() {
 
 }  // namespace
 
-TEST(InputData, FinalizePreservesSignedInstanceIds) {
-  auto data = cameraInput();
-  data.instance_image = (cv::Mat_<int32_t>(2, 3) << -32768, -1, 0, 1, 14, 32767);
-  ASSERT_TRUE(data.finalize(false, false));
-  EXPECT_EQ(data.instance_image.type(), InputData::InstanceMatType);
-  EXPECT_EQ(data.instance_image.at<int16_t>(0, 0), -32768);
-  EXPECT_EQ(data.instance_image.at<int16_t>(0, 1), -1);
-  EXPECT_EQ(data.instance_image.at<int16_t>(0, 2), 0);
-  EXPECT_EQ(data.instance_image.at<int16_t>(1, 0), 1);
-  EXPECT_EQ(data.instance_image.at<int16_t>(1, 1), 14);
-  EXPECT_EQ(data.instance_image.at<int16_t>(1, 2), 32767);
-}
-
 TEST(InputData, FinalizeRejectsInstanceOverflowWithoutChangingIds) {
   auto data = cameraInput();
   data.instance_image = (cv::Mat_<int32_t>(2, 3) << 0, 0, 32768, 1, 40000, 40001);

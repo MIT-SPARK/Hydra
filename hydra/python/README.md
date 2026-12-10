@@ -52,7 +52,7 @@ After `start()`, `step()` returns whether the input was queued and blocks while
 the bounded input queue is full. Image buffers are copied before submission.
 Without `start()`, `step()` processes the input synchronously.
 
-To supply instance masks and image embeddings with a pose matrix:
+To supply an optional instance mask or frame feature with a pose matrix:
 
 ```python
 pipeline.step(
@@ -62,15 +62,9 @@ pipeline.step(
 )
 ```
 
-`instances` and `feature` are optional keyword arguments for this overload.
-The bindings copy masks into signed 16-bit pixels before submission.
-
 > :warning:**Warning**<br>
 > Instance masks must be single-channel integer arrays with 8-, 16-, or 32-bit elements and IDs in `[-32768, 32767]`.
 > Unrepresentable IDs raise `ValueError`.
-
-Signed IDs are preserved; background interpretation belongs to the configured object detector.
-Image embeddings are copied into the input frame for use by feature-aware frontend components.
 
 For a labelspace generated from a segmentation model, populate a `Labelspace` and pass it when constructing the context:
 

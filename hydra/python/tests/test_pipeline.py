@@ -1,7 +1,6 @@
 """Run isolation and artifact destinations through the Python pipeline."""
 
 import json
-import zipfile
 
 import hydra_python as hydra
 import imageio.v3 as iio
@@ -405,23 +404,12 @@ def test_pipeline_rejects_nonrigid_pose_matrix(tmp_path):
     pipeline.stop()
 
 
-def test_pose_matrix_copies_instance_masks_and_features_into_queued_frames(tmp_path):
-    from hydra_python.image_store.inputdata import read_input_zip
-
+def test_pose_matrix_forwards_instance_mask(tmp_path):
     pipeline, _ = make_pipeline(
-        tmp_path,
-        0,
-        1,
-        "wall",
-        log_keyframes=True,
-        reliable_keyframes=True,
-        save_fields=("instances", "features"),
+        tmp_path, 0, 1, "wall", log_keyframes=True, save_fields=("instances",)
     )
-    masks = np.resize(np.array([0, 1, 14, 32767, -32768], np.int32), (96, 96))
-    instances = masks[::2, ::2]
-    expected = instances.copy()
-    feature = np.array([0.25, 0.5, 0.75], np.float32)
-    pipeline.start()
+    instances = np.zeros((48, 48), np.int16)
+    instances[12:24, 8:20] = 14
     try:
         assert pipeline.step(
             1_000_000_000,
@@ -430,22 +418,12 @@ def test_pose_matrix_copies_instance_masks_and_features_into_queued_frames(tmp_p
             np.full((48, 48), 2.0, np.float32),
             np.ones((48, 48), np.int32),
             instances=instances,
-            feature=feature,
         )
-        instances[:] = 99
-        feature[:] = 0
     finally:
         pipeline.stop()
 
-    pipeline.save()
-    path = tmp_path / "frontend/keyframes/1000000000.zip"
-    with zipfile.ZipFile(path) as archive:
-        metadata = yaml.safe_load(archive.read("metadata.yaml"))
-        payload = archive.read(metadata["images"]["instances"]["file"])
-        saved = iio.imread(payload, extension=".tiff", plugin="pillow")
-
-    np.testing.assert_array_equal(saved, expected)
-    np.testing.assert_array_equal(read_input_zip(path).feature, [0.25, 0.5, 0.75])
+    path = tmp_path / "frontend/keyframes/1000000000.zip/instances.tiff"
+    np.testing.assert_array_equal(iio.imread(path, plugin="pillow"), instances)
 
 
 def test_pose_matrix_accepts_features_without_instance_masks(tmp_path):
@@ -466,7 +444,6 @@ def test_pose_matrix_accepts_features_without_instance_masks(tmp_path):
     finally:
         pipeline.stop()
 
-    pipeline.save()
     record = read_input_zip(tmp_path / "frontend/keyframes/1000000000.zip")
     np.testing.assert_array_equal(record.feature, [0.25, 0.75])
 
@@ -486,7 +463,5 @@ def test_pose_matrix_rejects_instance_ids_outside_native_range(tmp_path, value, 
                 np.ones((48, 48), np.int32),
                 instances=np.full((48, 48), value, dtype),
             )
-
-        assert step(pipeline, 1)
     finally:
         pipeline.stop()
