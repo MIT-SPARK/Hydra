@@ -2,15 +2,18 @@
 
 import csv
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
 from hydra_python.datasets.artifacts import load_result, write_json
+from hydra_python.evaluation.config import EvaluationConfig, IoUAssociation
 from hydra_python.evaluation.objects import (
-    DEFAULT_ASSOCIATION_IOU,
+    Object,
     box_iou,
-    graph_object_boxes,
+    graph_objects,
+    match_objects,
     object_box_diagnostics,
     object_scores,
 )
@@ -30,11 +33,11 @@ def reference_objects(info, category_mapping, object_labels):
         axes = np.column_stack((obj["a0"], obj["a1"], third_axis))
         extent = np.abs(axes) @ obj["r"]
         result.append(
-            {
-                "id": obj["object_index"] + 1,
-                "label": label,
-                "box": [obj["pos"] - extent, obj["pos"] + extent],
-            }
+            Object.from_box(
+                obj["object_index"] + 1,
+                label,
+                [obj["pos"] - extent, obj["pos"] + extent],
+            )
         )
 
     return result
@@ -83,11 +86,9 @@ def scannet_reference(scene, object_labels):
             continue
 
         result.append(
-            {
-                "id": group["objectId"] + 1,
-                "label": label,
-                "box": [points.min(axis=0), points.max(axis=0)],
-            }
+            Object.from_box(
+                group["objectId"] + 1, label, [points.min(axis=0), points.max(axis=0)]
+            )
         )
 
     return result
@@ -115,63 +116,6 @@ def object_reference(task, *, mp3d_info=None):
     raise ValueError(f"Object references are unavailable for {scene['dataset']}")
 
 
-def _reference_counts(reference, visible):
-    volumes = []
-    for obj in visible:
-        lower, upper = np.asarray(obj["box"])
-        volumes.append(np.prod(upper - lower))
-
-    volumes = np.asarray(volumes)
-    return {
-        "all": len(reference),
-        "visible": len(visible),
-        "visible_below_volume_m3": {
-            str(threshold): int(np.count_nonzero(volumes < threshold))
-            for threshold in (0.001, 0.01, 0.1)
-        },
-    }
-
-
-def _visible_objects(reference, visibility):
-    return [obj for obj in reference if visibility.get(str(obj["id"]), 0) >= 3]
-
-
-def get_association_iou(task):
-    """Read the minimum box overlap used for detection and surface associations."""
-    value = task.get("evaluation", {}).get(
-        "object_association_iou", DEFAULT_ASSOCIATION_IOU
-    )
-    threshold = float(value)
-    if not 0 < threshold <= 1:
-        raise ValueError("Object association IoU must be in (0, 1]")
-
-    return threshold
-
-
-def object_metrics(
-    predictions, reference, visibility, association_iou=DEFAULT_ASSOCIATION_IOU
-):
-    """Report full-scene and visible-object scores using the same matching policy."""
-    visible = _visible_objects(reference, visibility)
-    thresholds = {0.05, DEFAULT_ASSOCIATION_IOU, *_IOU_THRESHOLDS, association_iou}
-    scores = {
-        str(threshold): {
-            "all": object_scores(predictions, reference, threshold),
-            "visible": object_scores(predictions, visible, threshold),
-        }
-        for threshold in sorted(thresholds)
-    }
-    return {
-        "reference": _reference_counts(reference, visible),
-        "objects_aabb": scores,
-        "object_association": {
-            "iou_threshold": association_iou,
-            **scores[str(association_iou)],
-        },
-        "visible_object_diagnostics": object_box_diagnostics(predictions, visible),
-    }
-
-
 def result_metadata(task):
     """Identify the scene, predictions, and input geometry used for evaluation."""
     scene = task["scene"]
@@ -188,38 +132,69 @@ def result_metadata(task):
     }
 
 
-def evaluate_object_result(directory):
-    """Score saved objects and diagnose annotation geometry and size filtering."""
-    directory = Path(directory)
-    task = json.loads((directory / "task.json").read_text())
-    reference = object_reference(task)
+def object_report(directory, task, graph, reference, config):
+    """Build the shared object section from one loaded graph and reference."""
+    from hydra_python.evaluation.object_surfaces import object_surface_scores
+
+    predictions = graph_objects(graph)
     visibility = json.loads((directory / "visible_objects.json").read_text())
-    graph = load_result(directory)
-    predictions = graph_object_boxes(graph)
-    association_iou = get_association_iou(task)
+    visible = [obj for obj in reference if visibility.get(str(obj.id), 0) >= 3]
     result = {
-        **result_metadata(task),
-        **object_metrics(predictions, reference, visibility, association_iou),
+        "association": config.object_association.model_dump(),
+        "aabb": {},
+        "visible_diagnostics": object_box_diagnostics(predictions, visible),
     }
-    observed_path = directory / "observed_objects.json"
-    if observed_path.exists():
-        bounds = json.loads(observed_path.read_text())
-        active_window = task["hydra"].get("active_window", {})
-        voxel_size = active_window.get("tracker", {}).get("voxel_size", 0.1)
-        result["annotation_geometry"] = observed_object_scores(
-            predictions, _visible_objects(reference, visibility), bounds, voxel_size
-        )
+    thresholds = {0.05, 0.1, *_IOU_THRESHOLDS}
+    if config.object_association.method == "iou":
+        thresholds.add(config.object_association.threshold)
 
-    surfaces_path = directory / "object_surfaces.npz"
-    if surfaces_path.exists():
-        from hydra_python.evaluation.object_surfaces import object_surface_scores
-
-        with np.load(surfaces_path) as surfaces:
-            visible = _visible_objects(reference, visibility)
-            result["object_surfaces"] = object_surface_scores(
-                graph, visible, surfaces, association_iou
+    for population, targets in (("all", reference), ("visible", visible)):
+        matches = match_objects(predictions, targets, config.object_association)
+        result[population] = asdict(object_scores(predictions, targets, matches))
+        for threshold in sorted(thresholds):
+            gated = (
+                matches
+                if config.object_association == IoUAssociation(threshold=threshold)
+                else match_objects(
+                    predictions, targets, IoUAssociation(threshold=threshold)
+                )
+            )
+            result["aabb"].setdefault(str(threshold), {})[population] = asdict(
+                object_scores(predictions, targets, gated)
             )
 
+        if population == "visible" and (directory / "object_surfaces.npz").exists():
+            with np.load(directory / "object_surfaces.npz") as surfaces:
+                result["surfaces"] = object_surface_scores(
+                    graph, predictions, targets, surfaces, matches
+                )
+
+    observed_path = directory / "observed_objects.json"
+    if observed_path.exists():
+        voxel_size = (
+            task["hydra"]
+            .get("active_window", {})
+            .get("tracker", {})
+            .get("voxel_size", 0.1)
+        )
+        result["annotation_geometry"] = observed_object_scores(
+            predictions, visible, json.loads(observed_path.read_text()), voxel_size
+        )
+
+    return result
+
+
+def evaluate_object_result(directory):
+    """Score a saved result against instance annotations and optional surfaces."""
+    directory = Path(directory)
+    task = json.loads((directory / "task.json").read_text())
+    config = EvaluationConfig.model_validate(task.get("evaluation") or {})
+    graph = load_result(directory)
+    reference = object_reference(task)
+    result = {
+        **result_metadata(task),
+        "objects": object_report(directory, task, graph, reference, config),
+    }
     write_json(directory / "object_metrics.json", result)
     return result
 
@@ -232,7 +207,7 @@ def observed_object_scores(predictions, reference, bounds, voxel_size):
     annotation_boxes = []
     overlaps = []
     for obj in reference:
-        observed = bounds.get(str(obj["id"]))
+        observed = bounds.get(str(obj.id))
         if observed is None:
             continue
 
@@ -240,17 +215,21 @@ def observed_object_scores(predictions, reference, bounds, voxel_size):
         lower = cells[0] * voxel_size
         upper = (cells[1] + 1) * voxel_size
         box = np.array([lower, upper])
-        annotation_boxes.append({**obj, "box": box})
-        overlaps.append({"id": obj["id"], "iou": box_iou(box, obj["box"])})
+        annotation_boxes.append(Object.from_box(obj.id, obj.label, box))
+        overlaps.append({"id": obj.id, "iou": box_iou(box, obj.box)})
 
-    return {
-        "per_instance_iou": overlaps,
-        "full_extent": {
-            str(threshold): object_scores(annotation_boxes, reference, threshold)
-            for threshold in _IOU_THRESHOLDS
-        },
-        "observed_extent": {
-            str(threshold): object_scores(predictions, annotation_boxes, threshold)
-            for threshold in _IOU_THRESHOLDS
-        },
-    }
+    result = {"per_instance_iou": overlaps}
+    for name, candidates, targets in (
+        ("full_extent", annotation_boxes, reference),
+        ("observed_extent", predictions, annotation_boxes),
+    ):
+        result[name] = {}
+        for threshold in _IOU_THRESHOLDS:
+            matches = match_objects(
+                candidates, targets, IoUAssociation(threshold=threshold)
+            )
+            result[name][str(threshold)] = asdict(
+                object_scores(candidates, targets, matches)
+            )
+
+    return result

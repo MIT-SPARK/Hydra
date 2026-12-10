@@ -15,6 +15,7 @@ from hydra_python.datasets.artifacts import publish, validate_result, write_json
 from hydra_python.datasets.models import ImageEncoder, YoloePredictor, semantic_labels
 from hydra_python.datasets.readers import open_scene
 from hydra_python.datasets.types import SceneSpec
+from hydra_python.evaluation.config import EvaluationConfig
 
 
 def pipeline_config(task, staging):
@@ -165,6 +166,10 @@ def _build_store(staging):
 def process(task, staging):
     import hydra_python as hydra
 
+    evaluation = task.get("evaluation")
+    evaluation = (
+        EvaluationConfig.model_validate(evaluation) if evaluation is not None else None
+    )
     if hydra.BINDINGS_ERROR is not None:
         raise RuntimeError(
             "Hydra native Python bindings are required"
@@ -193,7 +198,7 @@ def process(task, staging):
             else nullcontext()
         )
         with plugins:
-            return _run_pipeline(task, staging, reader, context, encoder)
+            return _run_pipeline(task, staging, reader, context, encoder, evaluation)
     finally:
         if hasattr(reader, "close"):
             reader.close()
@@ -201,7 +206,7 @@ def process(task, staging):
         hydra.set_log_to_stderr()
 
 
-def _run_pipeline(task, staging, reader, context, encoder=None):
+def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None):
     import hydra_python as hydra
 
     pipeline = None
@@ -217,10 +222,10 @@ def _run_pipeline(task, staging, reader, context, encoder=None):
         )
         pipeline.start()
         observations = None
-        if task.get("evaluation"):
+        if evaluation is not None:
             from hydra_python.evaluation.observations import Observations
 
-            observations = Observations(calibration, task["evaluation"])
+            observations = Observations(calibration, evaluation)
 
         processed = _feed_frames(
             task, pipeline, reader, sensor, context.labelspace, encoder, observations

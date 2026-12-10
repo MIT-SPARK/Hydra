@@ -7,14 +7,13 @@ import numpy as np
 DEFAULT_FOLDERS = ("frontend", "backend", "pgmo", "lcd", "topology", "timing")
 
 
-def collect_timing_info(path, include_stamps=False, default_folders=None):
+def collect_timing_info(path):
     """Read legacy nested logs and current Hydra timing exports.
 
-    Values have shape (N, 1), or (N, 2) with nanosecond timestamps first.
+    Values have shape (N, 2): nanosecond timestamp, elapsed seconds.
     """
     result = {}
-    folders = DEFAULT_FOLDERS if default_folders is None else default_folders
-    for folder in folders:
+    for folder in DEFAULT_FOLDERS:
         for filename in sorted((Path(path) / folder).glob("*timing_raw.csv")):
             stem = filename.name.removesuffix("_timing_raw.csv")
             if folder == "timing":
@@ -27,28 +26,22 @@ def collect_timing_info(path, include_stamps=False, default_folders=None):
             else:
                 name = folder + "/" + stem
 
-            values = np.loadtxt(filename, delimiter=",", skiprows=1, ndmin=2)
-            if not values.size:
+            with filename.open() as stream:
+                next(stream, None)
+                rows = [line for line in stream if line.strip()]
+
+            if not rows:
                 continue
 
-            result[name] = values if include_stamps else values[:, 1:2]
+            values = np.loadtxt(rows, delimiter=",", ndmin=2)
+            if values.shape[1] != 2:
+                raise ValueError(
+                    f"Expected timestamp(ns),elapsed(s) columns in {filename}"
+                )
+
+            result[name] = values
 
     return result
-
-
-def compute_timing_statistics(timing_data, order):
-    """Return mean and standard deviation in seconds, preserving requested order."""
-    means = np.full((1, len(order)), np.nan)
-    stddevs = np.full((1, len(order)), np.nan)
-    for index, timer in enumerate(order):
-        if timer not in timing_data:
-            continue
-
-        values = timing_data[timer][:, -1]
-        means[0, index] = values.mean()
-        stddevs[0, index] = values.std()
-
-    return means, stddevs
 
 
 def processing_rates(path, *, exclude_final_update=False):
@@ -58,7 +51,7 @@ def processing_rates(path, *, exclude_final_update=False):
     Input rates always include every frame; counts include shutdown work.
     """
     result = {}
-    timing = collect_timing_info(path, include_stamps=True)
+    timing = collect_timing_info(path)
     for name in (
         "active_window/all",
         "active_window/update_map",

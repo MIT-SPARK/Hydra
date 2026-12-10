@@ -10,6 +10,9 @@ import yaml
 
 from hydra_python.datasets.readers import READERS, discover
 from hydra_python.datasets.tasks import plan, read_task
+from hydra_python.evaluation.config import TrajectoryConfig
+
+_TRAJECTORY_DEFAULTS = TrajectoryConfig()
 
 
 @click.group(name="dataset")
@@ -79,17 +82,79 @@ def validate_command(result):
 
 @cli.command("evaluate-mp3d")
 @click.argument("result", type=click.Path(exists=True, path_type=Path))
-def evaluate_mp3d_command(result):
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
+def evaluate_mp3d_command(result, as_json):
     """Measure places, objects, and regions against MP3D annotations."""
     from hydra_python.evaluation import evaluate_mp3d
 
-    click.echo(json.dumps(evaluate_mp3d(result), indent=2))
+    _show_evaluation(evaluate_mp3d(result), result / "metrics.json", as_json)
 
 
 @cli.command("evaluate-objects")
 @click.argument("result", type=click.Path(exists=True, path_type=Path))
-def evaluate_objects_command(result):
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
+def evaluate_objects_command(result, as_json):
     """Compare saved MP3D or ScanNet objects with instance annotations."""
     from hydra_python.evaluation import evaluate_object_result
 
-    click.echo(json.dumps(evaluate_object_result(result), indent=2))
+    _show_evaluation(
+        evaluate_object_result(result), result / "object_metrics.json", as_json
+    )
+
+
+@cli.command("evaluate-trajectory")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--reference", required=True, type=click.Path(exists=True, path_type=Path)
+)
+@click.option("--agent", default=_TRAJECTORY_DEFAULTS.agent, show_default=True)
+@click.option(
+    "--alignment",
+    type=click.Choice(["se3", "origin", "none"]),
+    default=_TRAJECTORY_DEFAULTS.alignment,
+    show_default=True,
+)
+@click.option(
+    "--max-time-diff-s", default=_TRAJECTORY_DEFAULTS.max_time_diff_s, show_default=True
+)
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
+def evaluate_trajectory_command(
+    result, reference, agent, alignment, max_time_diff_s, as_json
+):
+    """Compare graph agent poses with a timestamped reference CSV."""
+    import spark_dsg
+
+    from hydra_python.datasets.artifacts import write_json
+    from hydra_python.evaluation import (
+        graph_trajectory,
+        read_trajectory,
+        trajectory_scores,
+    )
+
+    config = TrajectoryConfig(
+        agent=agent, alignment=alignment, max_time_diff_s=max_time_diff_s
+    )
+    graph = spark_dsg.SceneGraph.load(result / "backend/dsg.sparkdsg")
+    report = trajectory_scores(
+        graph_trajectory(graph, config.agent), read_trajectory(reference), config
+    )
+    path = result / "trajectory_metrics.json"
+    write_json(path, report)
+    _show_evaluation(report, path, as_json)
+
+
+def _show_evaluation(report, path, as_json):
+    if as_json:
+        click.echo(json.dumps(report, indent=2, allow_nan=False))
+        return
+
+    from hydra_python.evaluation.display import print_summary
+
+    print_summary(report)
+    click.echo(f"Report: {path}")

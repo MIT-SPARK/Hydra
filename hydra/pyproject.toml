@@ -15,6 +15,7 @@ dependencies = [
     "numpy",
     "pyyaml",
     "rich",
+    "pydantic>=2,<3",
     "scipy",
 ]
 authors = [
@@ -27,7 +28,7 @@ classifiers = [
 
 [project.optional-dependencies]
 plot = ["matplotlib", "seaborn", "pandas"]
-evaluation = ["shapely>=2", "plyfile"]
+evaluation = ["shapely>=2", "plyfile", "evo", "scikit-learn"]
 
 [project.urls]
 Repository = "https://github.com/MIT-SPARK/Hydra"

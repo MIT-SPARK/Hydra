@@ -7,41 +7,37 @@ def connectivity_scores(node_levels, edges, expected_connections):
     """Recall of reachable floor pairs, keyed by navmesh island and floor IDs."""
     from itertools import combinations
 
-    adjacent = {node: set() for node in node_levels}
-    for source, target in edges:
-        adjacent[source].add(target)
-        adjacent[target].add(source)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
 
-    remaining = set(node_levels)
-    recovered = set()
-    components = 0
-    while remaining:
-        pending = [remaining.pop()]
-        levels = {}
-        while pending:
-            current = pending.pop()
-            level = node_levels[current]
-            if level is not None:
-                island, floor = level
-                levels.setdefault(island, set()).add(floor)
+    indices = {node: index for index, node in enumerate(node_levels)}
+    rows, cols = (
+        np.array([(indices[a], indices[b]) for a, b in edges], dtype=int)
+        .reshape(-1, 2)
+        .T
+    )
+    adjacency = coo_matrix(
+        (np.ones(len(rows)), (rows, cols)), shape=(len(indices), len(indices))
+    )
+    components, labels = connected_components(adjacency, directed=False)
+    levels = {}
+    for node, component in zip(node_levels, labels):
+        if node_levels[node] is None:
+            continue
 
-            unseen = adjacent[current] & remaining
-            remaining.difference_update(unseen)
-            pending.extend(unseen)
+        island, floor = node_levels[node]
+        levels.setdefault((component, island), set()).add(floor)
 
-        for island, floors in levels.items():
-            recovered.update(
-                (island, first, second)
-                for first, second in combinations(sorted(floors), 2)
-            )
-
-        components += 1
-
+    recovered = {
+        (island, first, second)
+        for (_, island), floors in levels.items()
+        for first, second in combinations(sorted(floors), 2)
+    }
     expected = set(expected_connections)
     recovered_count = len(expected & recovered)
     recall = recovered_count / len(expected) if expected else None
     return {
-        "components": components,
+        "components": int(components),
         "expected_floor_connections": len(expected),
         "recovered_floor_connections": recovered_count,
         "floor_connection_recall": recall,
@@ -56,13 +52,13 @@ def triangle_areas(triangles):
     return np.linalg.norm(normals, axis=1) / 2
 
 
-def sample_navmesh(vertices, faces, count=30000, seed=42):
+def sample_mesh(vertices, faces, count=30000, seed=42):
     """Uniform samples over triangle area; each sample has equal area weight."""
     triangles = np.asarray(vertices)[np.asarray(faces).reshape(-1, 3)]
     areas = triangle_areas(triangles)
     total_area = areas.sum()
     if total_area <= 0:
-        raise ValueError("Navigation mesh has no positive-area triangles")
+        raise ValueError("Mesh has no positive-area triangles")
 
     rng = np.random.default_rng(seed)
     probabilities = areas / total_area

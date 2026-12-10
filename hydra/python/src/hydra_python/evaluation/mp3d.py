@@ -8,23 +8,19 @@ from pathlib import Path
 import numpy as np
 
 from hydra_python.datasets.artifacts import load_result, write_json
+from hydra_python.evaluation.config import EvaluationConfig
 from hydra_python.evaluation.geometry import (
     assign_places,
     connectivity_scores,
     footprint_samples,
     navmesh_support,
-    sample_navmesh,
+    sample_mesh,
 )
 from hydra_python.evaluation.object_results import (
-    get_association_iou,
-    object_metrics,
     object_reference,
+    object_report,
     result_metadata,
 )
-from hydra_python.evaluation.object_results import (
-    reference_objects as reference_objects,
-)
-from hydra_python.evaluation.objects import graph_object_boxes
 from hydra_python.evaluation.regions import region_scores
 from hydra_python.evaluation.timing import processing_rates
 
@@ -329,10 +325,11 @@ def evaluate_mp3d(directory, *, samples=30000):
 
     directory = Path(directory)
     task = json.loads((directory / "task.json").read_text())
+    config = EvaluationConfig.model_validate(task.get("evaluation") or {})
     scene = task["scene"]
     root = Path(scene["path"])
     nav, vertices, faces = _load_navmesh(root, scene["scene_id"])
-    points = sample_navmesh(vertices, faces, samples)
+    points = sample_mesh(vertices, faces, samples)
     graph = load_result(directory)
     places = graph_places(graph)
     assigned = assign_places(points, places)
@@ -347,10 +344,7 @@ def evaluate_mp3d(directory, *, samples=30000):
     )
     floor_known = rooms.reference != 0
     targets = object_reference(task, mp3d_info=info)
-    visibility = json.loads((directory / "visible_objects.json").read_text())
-    objects = object_metrics(
-        graph_object_boxes(graph), targets, visibility, get_association_iou(task)
-    )
+    objects = object_report(directory, task, graph, targets, config)
     is_khronos = task["hydra"]["active_window"].get("type") == "ActiveWindow"
     unsupported_area = float(1 - supported.mean()) if supported.size else None
     unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
@@ -372,8 +366,7 @@ def evaluate_mp3d(directory, *, samples=30000):
         ),
         "regions": rooms.scores(),
         "regions_observed": rooms.scores(observed),
-        "objects_aabb": objects["objects_aabb"],
-        "object_association": objects["object_association"],
+        "objects": objects,
     }
     write_json(directory / "metrics.json", result)
     np.savez_compressed(

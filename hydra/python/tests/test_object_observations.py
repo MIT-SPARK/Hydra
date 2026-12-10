@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from hydra_python.datasets.types import Frame
+from hydra_python.evaluation.config import EvaluationConfig
 from hydra_python.evaluation.observations import Observations
 
 
@@ -10,7 +11,9 @@ def test_observed_object_bounds_keep_identities_and_transform_depth(tmp_path):
     camera = SimpleNamespace(
         width=2, height=1, fx=1, fy=1, cx=0, cy=0, min_range=0.1, max_range=3
     )
-    observations = Observations(camera, {"object_bounds": True, "object_stride": 1})
+    observations = Observations(
+        camera, EvaluationConfig(object_bounds=True, object_stride=1)
+    )
     pose = np.eye(4)
     pose[0, 3] = 10
     frame = Frame(
@@ -38,11 +41,9 @@ def test_object_geometry_preserves_identity_without_assuming_label_mapping(tmp_p
     )
     observations = Observations(
         camera,
-        {
-            "object_surface_resolution": 0.02,
-            "object_bounds": True,
-            "object_stride": 1,
-        },
+        EvaluationConfig(
+            object_surface_resolution=0.02, object_bounds=True, object_stride=1
+        ),
     )
     pose = np.eye(4)
     pose[0, 3] = -10

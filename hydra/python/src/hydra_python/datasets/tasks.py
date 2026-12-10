@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from hydra_python.datasets.readers import discover
+from hydra_python.evaluation.config import EvaluationConfig
 
 
 def task_id(task):
@@ -75,6 +76,12 @@ def load_pipeline_settings(settings):
 def plan(config):
     for dataset in config["datasets"]:
         settings = {**config, **dataset}
+        evaluation = settings.get("evaluation")
+        if evaluation is not None:
+            evaluation = EvaluationConfig.model_validate(evaluation).model_dump(
+                mode="json"
+            )
+
         pipeline = load_pipeline_settings(settings.get("hydra", {}))
         dtype = dataset["type"]
         droot = dataset["root"]
@@ -95,9 +102,12 @@ def plan(config):
                             "labelspace", settings.get("labelspace")
                         ),
                     }
-                    for key in ("embeddings", "provenance", "evaluation"):
+                    for key in ("embeddings", "provenance"):
                         if key in settings:
                             task[key] = settings[key]
+
+                    if evaluation is not None:
+                        task["evaluation"] = evaluation
 
                     task["task_id"] = task_id(task)
                     yield task

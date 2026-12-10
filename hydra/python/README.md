@@ -208,16 +208,15 @@ For dataset processing, see the [runner guide](../../doc/dataset_runner.md#habit
 
 ### Timing
 
-After running hydra, you can evaluate the timing performance of various components by
+Inspect or plot timing from a saved run:
+
+```bash
+hydra timing show /path/to/results
+hydra timing plot /path/to/results
+hydra timing timeline /path/to/results
 ```
-# -t will plot the elapsed time against dataset time, omitting it will show distributions
-hydra-python timing plot /path/to/results [-t]
-```
-or
-```
-hydra-python timing show /path/to/results
-```
-will show (a very coarse) breakdown of timing by layer.
+
+Timer names use `component/timer`, such as `frontend/spin` or `backend/update`.
 
 For runs recorded with `save_raw_timing: true`, inspect processing times and dataset-time update rates:
 
@@ -232,12 +231,21 @@ rates = processing_rates('/results/TASK_ID')
 Compare reference and predicted graph objects:
 
 ```python
-from hydra_python.evaluation import score_objects
+from hydra_python.evaluation import CentroidAssociation, graph_objects, match_objects, object_scores
 
-scores = score_objects(reference_graph, predicted_graph, tolerance_m=0.25)
+predictions = graph_objects(predicted_graph)
+reference = graph_objects(reference_graph)
+matches = match_objects(predictions, reference, CentroidAssociation(threshold=0.25))
+scores = object_scores(predictions, reference, matches)
+print(scores.precision, scores.recall, scores.f1)
 ```
 
-Objects match when their categories agree and their positions are within `tolerance_m`.
+Objects match when their categories agree and their node centroids are within 0.25 meters.
+Omit the association argument to use the default IoU gate of 0.10.
 Matching is one-to-one, so duplicate predictions count against precision.
 For dataset-level navigation, room, and object metrics, see [MP3D evaluation](../../doc/dataset_runner.md#mp3d-evaluation).
 For saved object and annotation-bound comparisons on ScanNet or MP3D, see [object evaluation](../../doc/dataset_runner.md#object-evaluation).
+
+Room and place evaluators are available from `hydra_python.evaluation` as `RoomEvaluator` and `PlaceEvaluator`.
+Construct these with `from_file`, then call `eval(graph)` to reuse their reference geometry across graphs.
+For trajectory alignment and error, see [trajectory evaluation](../../doc/dataset_runner.md#trajectory-evaluation).

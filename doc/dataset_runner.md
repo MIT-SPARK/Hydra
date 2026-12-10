@@ -170,6 +170,28 @@ Both evaluation reports record the depth source and annotation tolerance.
 Set `hydra.paths: [khronos]` and `hydra.active_window.type: ActiveWindow`.
 Use `hydra.active_window.min_output_separation` for its output interval in seconds.
 
+## Evaluation settings
+
+Evaluation commands display a terminal summary and save the full JSON report.
+Add `--json` to print the full report to stdout for scripts.
+Install Hydra's `evaluation` extra for reference geometry and trajectory evaluation.
+
+Configure observations before planning tasks:
+
+```yaml
+evaluation:
+  floor_labels: [2, 16]
+  object_bounds: true
+  object_stride: 4
+  object_surface_resolution: 0.02
+  object_association: {method: iou, threshold: 0.1}
+```
+
+Evaluation settings are validated during planning and before pipeline startup.
+Unknown settings and invalid values are errors.
+Omit `evaluation` or set it to `null` to disable observation recording; `{}` enables recording with defaults.
+Bounds and surface recording default to disabled, the pixel stride defaults to 4, and floor labels default to an empty list.
+
 ## MP3D evaluation
 
 For an MP3D run recorded with the settings below, evaluate the result in the Habitat environment with Hydra's `evaluation` extra installed:
@@ -218,10 +240,14 @@ The evaluator writes `object_metrics.json` with axis-aligned box scores for all 
 Per-object diagnostics report the best overlap with any category, the best overlap with the correct category, and the predicted-to-reference extent ratio along each world axis.
 Diagnostic candidates may repeat across references; precision, recall, and F1 use one-to-one matches.
 
-`object_association` reports detection precision, recall, F1, and mean IoU using a minimum association IoU of 0.10.
-Set `evaluation.object_association_iou: 0.05` for a looser gate.
-Mean IoU includes only associated pairs and is `null` when none are associated; unmatched predictions and references still affect F1.
-`objects_aabb` additionally reports scores at IoU 0.05, 0.10, 0.25, 0.50, and the configured gate.
+Both reports contain the same `objects` section, with detection scores under `all` and `visible`.
+The default association requires matching categories and IoU of at least 0.10.
+For position-based association, set `evaluation.object_association: {method: centroid, threshold: 0.5}`; the threshold is in meters.
+Graph centroids use node positions, and reference centroids use annotation box centers.
+Both strategies match one-to-one and maximize the number of valid associations before optimizing overlap or distance.
+Precision, recall, and F1 measure object presence; mean IoU and localization error describe the associated geometry separately.
+Mean IoU is `null` when no pairs match, and recall and F1 are `null` when no reference objects exist.
+`objects.aabb` additionally reports IoU-gated scores at 0.05, 0.10, 0.25, 0.50, and the configured IoU threshold.
 
 For ScanNet, reference boxes come from mesh instances in the native sensor trajectory frame and use NYU40 category IDs.
 Configure the run's labelspace and semantic mapping to use those IDs.
@@ -245,14 +271,34 @@ To also record visible annotated surfaces, set `evaluation.object_surface_resolu
 The run stores deduplicated 2 cm cells per annotated instance in `object_surfaces.npz`.
 Instance identities are preserved independently of the image label vocabulary.
 
-`evaluate-objects` reports nearest-point precision and recall at 5 cm and 10 cm using the same association gate as object F1.
-`object_surfaces.matched_macro` averages scores over associations with recorded reference surfaces, and `scored_matches` gives their count.
+`evaluate-objects` reports nearest-point precision and recall at 5 cm and 10 cm using the same associations as object F1.
+`objects.surfaces.matched_macro` averages scores over associations with recorded reference surfaces, and `scored_matches` gives their count.
 These means are `null` when no associations can be scored.
-`object_surfaces.macro` also includes missed objects and missing reference surfaces with zero scores.
+`objects.surfaces.macro` also includes missed objects and missing reference surfaces with zero scores.
 References without recorded surfaces are listed separately in the report.
 Khronos triangle meshes are sampled uniformly over area; point clouds use retained vertices.
 Hydra objects use their associated scene-mesh vertices in world coordinates.
 These scores compare observed depth surfaces, while object F1 uses the full annotation boxes.
+
+## Trajectory evaluation
+
+Compare saved agent poses with a reference trajectory:
+
+```bash
+hydra dataset evaluate-trajectory /results/TASK_ID --reference trajectory.csv
+hydra dataset evaluate-trajectory /results/TASK_ID --reference trajectory.csv --agent b --alignment origin --json
+```
+
+The CSV has a header followed by `timestamp_ns,x,y,z,qw,qx,qy,qz` rows, with positions in meters and body-to-world orientations.
+The header names are ignored, and additional columns such as velocity and bias are allowed.
+The default agent partition is `a`.
+Evaluation associates timestamps within 0.01 seconds and aligns with a rigid SE(3) transform without scale correction.
+Use `--max-time-diff-s` to change the timestamp tolerance, `--alignment origin` to align the first matched poses, or `--alignment none` when both trajectories already share a frame.
+SE(3) alignment requires enough non-collinear matched positions to determine a rigid transform.
+
+`trajectory_metrics.json` contains the alignment transform, matched reference timestamps, per-pose translation and rotation errors, and their RMSE in meters and degrees.
+Evaluation does not modify either trajectory or the saved graph.
+To align a graph explicitly, clone it and call `transform` with the returned `reference_T_prediction` matrix.
 
 ## Results
 

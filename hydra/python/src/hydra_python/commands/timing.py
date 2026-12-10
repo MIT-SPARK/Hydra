@@ -5,13 +5,13 @@ import sys
 
 import click
 
-import hydra_python.timing as timing
+from hydra_python import timing
+from hydra_python.evaluation.timing import collect_timing_info
 
 
 @click.group(name="timing")
 def cli():
     """Display info about Hydra timing in various ways."""
-    pass
 
 
 @cli.command(name="show")
@@ -27,7 +27,7 @@ def cli():
 def show(result_path, keys):
     """Print timing distribution from Hydra's output at RESULT_PATH."""
     result_path = pathlib.Path(result_path).expanduser().absolute()
-    durations = timing.collect_timing_info(result_path)
+    durations = collect_timing_info(result_path)
     if len(durations) == 0:
         click.secho(f"Result path {result_path} does not contain timing info", fg="red")
         sys.exit(1)
@@ -52,7 +52,7 @@ def show(result_path, keys):
 def plot(result_path, keys):
     """Plot timing distribution from Hydra's output at RESULT_PATH."""
     result_path = pathlib.Path(result_path).expanduser().absolute()
-    durations = timing.collect_timing_info(result_path)
+    durations = collect_timing_info(result_path)
     if len(durations) == 0:
         click.secho(f"Result path {result_path} does not contain timing info", fg="red")
         sys.exit(1)
@@ -73,7 +73,7 @@ def plot(result_path, keys):
 def timeline(result_path, keys):
     """Plot timing information against time from Hydra's output at RESULT_PATH."""
     result_path = pathlib.Path(result_path).expanduser().absolute()
-    durations = timing.collect_timing_info(result_path)
+    durations = collect_timing_info(result_path)
     if len(durations) == 0:
         click.secho(f"Result path {result_path} does not contain timing info", fg="red")
         sys.exit(1)
@@ -88,7 +88,7 @@ def timeline(result_path, keys):
     "--key",
     "keys",
     multiple=True,
-    default=("frontend_spin", "backend_spin"),
+    default=("frontend/spin", "backend/update"),
     help="timer names to use for comparison",
 )
 @click.option(
@@ -103,5 +103,5 @@ def compare(results, keys, use_bar):
         return
 
     paths = [pathlib.Path(x).expanduser().absolute() for x in results]
-    results = {path.stem: timing.collect_timing_info(path) for path in paths}
+    results = {path.stem: collect_timing_info(path) for path in paths}
     timing.plot_comparison(results, keys, use_bars=use_bar)

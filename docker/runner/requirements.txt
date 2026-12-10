@@ -9,3 +9,4 @@ scipy==1.15.3
 markdown-it-py==3.0.0
 mdurl==0.1.2
 Pygments==2.19.1
+pydantic==2.14.4

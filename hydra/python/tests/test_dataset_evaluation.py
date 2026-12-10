@@ -1,11 +1,14 @@
 import numpy as np
 import pytest
 from hydra_python.evaluation import (
+    IoUAssociation,
+    Object,
     assign_places,
+    match_objects,
     navmesh_support,
     object_scores,
     region_scores,
-    sample_navmesh,
+    sample_mesh,
 )
 from hydra_python.evaluation.geometry import connectivity_scores
 from hydra_python.evaluation.mp3d import room_label_ids
@@ -35,7 +38,7 @@ def test_navmesh_sampling_weights_triangle_area():
         [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 3], [2, 0, 3], [0, 2, 3]]
     )
     faces = np.array([[0, 1, 2], [3, 4, 5]])
-    samples = sample_navmesh(vertices, faces, count=1000)
+    samples = sample_mesh(vertices, faces, count=1000)
     assert samples.shape == (1000, 3)
     assert np.mean(samples[:, 2] == 3) == pytest.approx(0.8, abs=0.04)
 
@@ -50,19 +53,23 @@ def test_navmesh_support_distinguishes_overlapping_levels():
 
 
 def test_duplicate_and_wrong_category_objects_are_false_positives():
-    chair = {"label": 3, "box": [[0, 0, 0], [1, 1, 1]]}
-    wrong = {**chair, "label": 5}
-    result = object_scores([chair, chair, wrong], [chair], 0.5)
-    assert result["matched"] == 1
-    assert result["recall"] == 1
-    assert result["precision"] == 1 / 3
-    assert result["duplicate_rate"] == 1 / 3
-    assert object_scores([], [chair], 0.5)["recall"] == 0
-
-
-def test_object_matching_rejects_zero_iou_threshold():
-    with pytest.raises(ValueError, match="threshold"):
-        object_scores([], [], 0)
+    chair = Object.from_box(0, 3, [[0, 0, 0], [1, 1, 1]])
+    wrong = Object.from_box(1, 5, chair.box)
+    result = object_scores(
+        [chair, chair, wrong],
+        [chair],
+        match_objects([chair, chair, wrong], [chair], IoUAssociation(threshold=0.5)),
+    )
+    assert result.matched == 1
+    assert result.recall == 1
+    assert result.precision == 1 / 3
+    assert result.duplicate_rate == 1 / 3
+    assert (
+        object_scores(
+            [], [chair], match_objects([], [chair], IoUAssociation(threshold=0.5))
+        ).recall
+        == 0
+    )
 
 
 def test_floor_connectivity_distinguishes_disconnected_islands():
@@ -86,3 +93,13 @@ def test_region_metrics_penalize_missing_and_incorrect_labels():
     wrong = region_scores(rooms, rooms, labels, labels[::-1])
     assert wrong["macro_iou"] == 0
     assert wrong["adjusted_rand"] == 1
+
+
+def test_unassigned_singleton_rooms_do_not_form_a_perfect_partition():
+    rooms = np.array([1, 2])
+    labels = np.array([3, 4])
+    result = region_scores(
+        rooms, np.zeros(2, dtype=int), labels, np.zeros(2, dtype=int)
+    )
+    assert result["adjusted_rand"] == 0
+    assert result["matched_room_iou"] == 0

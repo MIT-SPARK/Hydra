@@ -2,12 +2,8 @@
 
 import numpy as np
 
-from hydra_python.evaluation.geometry import sample_navmesh, triangle_areas
-from hydra_python.evaluation.objects import (
-    DEFAULT_ASSOCIATION_IOU,
-    graph_object_boxes,
-    match_object_boxes,
-)
+from hydra_python.evaluation.geometry import sample_mesh, triangle_areas
+from hydra_python.evaluation.objects import box_iou
 
 _SURFACE_THRESHOLDS_M = (0.05, 0.1)
 
@@ -46,35 +42,31 @@ def sample_object_shape(attributes):
     if len(faces):
         area = triangle_areas(vertices[faces]).sum()
         count = max(1000, min(100000, int(area / 0.0001)))
-        vertices = sample_navmesh(vertices, faces, count=count)
+        vertices = sample_mesh(vertices, faces, count=count)
 
     return vertices + attributes.bounding_box.world_P_center
 
 
-def object_surface_scores(
-    graph, reference, surfaces, association_iou=DEFAULT_ASSOCIATION_IOU
-):
-    """Score category-aware one-to-one IoU matches, assigning zero to missed objects."""
-    nodes = list(graph.get_layer("OBJECTS").nodes)
-    predictions = graph_object_boxes(graph)
-    targets = list(reference)
-    pairs, _ = match_object_boxes(predictions, targets, association_iou)
-    matches = {target: (prediction, iou) for prediction, target, iou in pairs}
+def object_surface_scores(graph, predictions, reference, surfaces, associations):
+    """Measure geometry of existing associations, assigning zero to missed objects."""
+    matches = {target: prediction for prediction, target in associations.pairs}
     result = []
-    for j, target in enumerate(targets):
-        match = matches.get(j)
+    for j, target in enumerate(reference):
+        index = matches.get(j)
         prediction = np.empty((0, 3))
         prediction_id = None
         iou = None
-        if match is not None:
-            index, iou = match
-            prediction = _graph_object_points(graph, nodes[index].attributes)
-            prediction_id = predictions[index]["id"]
+        if index is not None:
+            prediction_id = predictions[index].id
+            iou = box_iou(predictions[index].box, target.box)
+            prediction = _graph_object_points(
+                graph, graph.get_node(prediction_id).attributes
+            )
 
-        observed = surfaces.get(str(target["id"]), np.empty((0, 3)))
+        observed = surfaces.get(str(target.id), np.empty((0, 3)))
         result.append(
             {
-                "reference_id": target["id"],
+                "reference_id": target.id,
                 "prediction_id": prediction_id,
                 "iou": iou,
                 "predicted_points": len(prediction),
@@ -89,8 +81,7 @@ def object_surface_scores(
         if obj["prediction_id"] is not None and obj["reference_points"]
     ]
     return {
-        "association_iou": association_iou,
-        "matched_objects": len(pairs),
+        "matched_objects": len(associations.pairs),
         "scored_matches": len(matched),
         "per_object": result,
         "missing_reference_geometry": [

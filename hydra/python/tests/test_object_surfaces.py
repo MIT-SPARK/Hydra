@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 import spark_dsg
+from hydra_python.evaluation import Object, graph_objects, match_objects
 from hydra_python.evaluation.object_surfaces import (
     object_surface_scores,
     point_surface_scores,
@@ -30,10 +31,10 @@ def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects
     attrs.mesh().set_pos(1, [0.2, 0.0, 0.0])
     graph.add_node(spark_dsg.DsgLayers.OBJECTS, spark_dsg.NodeSymbol("O", 1), attrs)
     reference = [
-        {"id": 1, "label": 3, "box": [[-4.5, 0.5, 2.5], [0.5, 1.5, 3.5]]},
-        {"id": 2, "label": 4, "box": [[9.0, 9.0, 9.0], [10.0, 10.0, 10.0]]},
+        Object.from_box(1, 3, [[-4.5, 0.5, 2.5], [0.5, 1.5, 3.5]]),
+        Object.from_box(2, 4, [[9.0, 9.0, 9.0], [10.0, 10.0, 10.0]]),
     ]
-    result = object_surface_scores(
+    result = surface_report(
         graph,
         reference,
         {
@@ -54,10 +55,8 @@ def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects
 
 
 def test_missing_reference_geometry_remains_visible_in_the_report():
-    result = object_surface_scores(
-        spark_dsg.SceneGraph(),
-        [{"id": 7, "label": 3, "box": [[0, 0, 0], [1, 1, 1]]}],
-        {},
+    result = surface_report(
+        spark_dsg.SceneGraph(), [Object.from_box(7, 3, [[0, 0, 0], [1, 1, 1]])], {}
     )
     assert result["matched_macro"]["0.05"] == {"precision": None, "recall": None}
     assert result["missing_reference_geometry"] == [7]
@@ -77,10 +76,16 @@ def test_hydra_surface_geometry_uses_scene_mesh_coordinates():
     attrs.semantic_label = 3
     attrs.mesh_connections = [0, 1]
     graph.add_node(spark_dsg.DsgLayers.OBJECTS, spark_dsg.NodeSymbol("O", 1), attrs)
-    result = object_surface_scores(
+    result = surface_report(
         graph,
-        [{"id": 1, "label": 3, "box": [[-2.5, 0.5, 2.5], [-1.5, 1.5, 3.5]]}],
+        [Object.from_box(1, 3, [[-2.5, 0.5, 2.5], [-1.5, 1.5, 3.5]])],
         {"1": np.array([[-2.0, 1.0, 3.0], [-1.8, 1.0, 3.0]])},
     )
     assert result["per_object"][0]["predicted_points"] == 2
     assert result["macro"]["0.05"] == {"precision": 1.0, "recall": 1.0}
+
+
+def surface_report(graph, reference, surfaces):
+    predictions = graph_objects(graph)
+    matches = match_objects(predictions, reference)
+    return object_surface_scores(graph, predictions, reference, surfaces, matches)
