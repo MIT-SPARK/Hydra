@@ -114,6 +114,8 @@ semantics:
 
 Each prompt maps to the corresponding `label_ids` entry in the run's labelspace;
 0 is unknown. The `model` fields use semantic_inference's YOLOE settings.
+Set `labelspace.invalid_labels: []` to reconstruct geometry where predictions are unknown.
+Keeping 0 invalid also masks those depth measurements.
 
 ## Habitat trajectories
 
@@ -131,20 +133,18 @@ For supplied poses, use
 `trajectory: {type: supplied, poses: /poses/scene.txt, convention: world-optical}`.
 The pose file contains one flattened 4×4 sensor pose per line. Use
 `convention: habitat-camera` for Habitat axes, or `type: hovsg` for HOV-SG exports.
+For seeded trajectories, `return_to_start: true` reserves distance and frame budget for a return leg.
 
 ## Khronos
 
 Set `hydra.paths: [khronos]` and `hydra.active_window.type: ActiveWindow`.
 Use `hydra.active_window.min_output_separation` for its output interval in seconds.
 
-## MP3D instances and open-vocabulary regions
+## MP3D mapping and evaluation
 
-Use `hydra/config/datasets/mp3d_open_regions.yaml` with the `ade20k_mp3d` labelspace as a starting point for Khronos instance tracking and multi-floor places.
-Its detector excludes structural categories and unknown instances; adapt that filter when changing taxonomies.
-For learned masks, set `labelspace.invalid_labels: []` to retain geometry where the model predicts unknown label 0.
-Keeping 0 invalid masks those depth measurements from reconstruction as well.
-
-Supply `embeddings` alongside the run's `semantics` configuration:
+Start with `hydra/config/datasets/mp3d_open_regions.yaml` and the `ade20k_mp3d` labelspace for Khronos instance tracking and multi-floor places.
+The detector excludes structural categories and unknown instances; adapt the filter when changing taxonomies.
+Add image embeddings, region queries, and evaluation observations to the run configuration:
 
 ```yaml
 embeddings:
@@ -155,24 +155,20 @@ embeddings:
 evaluation: {floor_labels: [2, 16]}
 ```
 
-Image and text embeddings use the same local SigLIP snapshot.
-Region prompt order determines region label IDs, starting at 1.
-Templates add text context without changing region names or label order.
-Calibrate the region clustering `score_threshold` when changing embedding models; the MP3D configuration uses SigLIP2 cosine similarities.
-The optional evaluation records use annotations only for scoring visibility and observed floor area; they do not supply predictions to Hydra.
+Image features and region queries use the same local model snapshot.
+Prompt order assigns region label IDs starting at 1.
+The `evaluation` section records annotated floor observations and object visibility for scoring; these annotations are separate from learned predictions.
 
-For 10 Hz imagery at 1 m/s, use `trajectory: {type: seeded, seed: 42, fps: 10, step_m: 0.1, max_distance_m: 300, max_frames: 4000, return_to_start: true}`.
-Returning to the start reserves route budget for the final leg.
-`active_window.min_output_separation: 0.2` limits frontend and backend updates while reconstruction and tracking consume every submitted frame.
-Rates refer to dataset time; the batch runner processes without wall-clock pacing.
-Enable `hydra.save_raw_timing: true` to verify the actual rates with `hydra_python.evaluation.processing_rates`.
+Install `hydra_python[evaluation]` and use the Habitat environment to evaluate a completed run:
 
-The existing `traversability` frontend supports overlapping floors through `MultiSurfaceTraversabilityEstimator` and height-aware `RegionGrowingTraversabilityClustering`.
-The clustering setting `support_height_below_body_m` must match the supplied poses: the Habitat reader uses camera poses, so set it to 1.5 m.
-The estimator owns clearance settings; clustering owns step, slope, seed, and region-height limits.
-Set `estimator.clearance_m` and `estimator.clearance_radius_m` to the required agent height and radius; a zero radius checks only a vertical column.
-Only surfaces reached from observed support near the trajectory enter the graph; archived places persist across floor changes.
-Use region-growing clustering for this estimator; block clustering supports a single surface only.
+```bash
+hydra dataset evaluate-mp3d /results/TASK_ID
+```
+
+This writes `metrics.json` and `evaluation_samples.npz` beside the saved graph.
+Coverage and room scores distinguish overlapping floors and report both whole-scene and observed-area results.
+Object scores compare axis-aligned envelopes of the annotated and predicted boxes.
+To include processing rates, enable `hydra.save_raw_timing: true` before mapping.
 
 ## Results
 

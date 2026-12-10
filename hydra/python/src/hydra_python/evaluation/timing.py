@@ -1,4 +1,4 @@
-"""Timing readers adapted from odsg_evaluation.utilities.timing."""
+"""Read Hydra processing times and dataset-time update rates."""
 
 from pathlib import Path
 
@@ -69,11 +69,11 @@ def processing_rates(path, *, exclude_final_update=False):
             continue
 
         values = timing[name]
-        stamps = np.unique(values[:, 0].astype(np.int64))
-        gaps = np.diff(stamps) / 1e9
+        stamps = values[:, 0].astype(np.int64)
+        gaps = np.diff(np.unique(stamps)) / 1e9
         all_max_hz = float(1 / gaps.min()) if len(gaps) else None
         if exclude_final_update and name in ("frontend/spin", "backend/update"):
-            gaps = np.diff(stamps[:-1]) / 1e9
+            gaps = np.diff(np.unique(stamps[:-1])) / 1e9
 
         result[name] = {
             "count": len(values),

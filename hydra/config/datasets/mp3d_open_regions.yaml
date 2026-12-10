@@ -48,7 +48,7 @@ frontend:
       max_step_m: 0.2
       num_orientation_bins: 20
       max_height_variation_m: 0.2
-      support_height_below_body_m: 1.5
+      support_height_below_body_m: 1.5  # Habitat supplies camera poses.
   graph_connector:
     layers:
       - parent_layer: PLACES

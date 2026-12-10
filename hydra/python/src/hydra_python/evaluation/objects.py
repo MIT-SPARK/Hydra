@@ -72,7 +72,6 @@ def object_scores(predictions, reference, threshold):
 def find_object_matches(reference, prediction, tolerance_m=0.1, labels_to_skip=None):
     """Match graph objects by category and distance, with one-to-one assignment.
 
-    Adapted from odsg_evaluation's graph API; duplicate predictions cannot reuse a target.
     Returns prediction node IDs mapped to reference node IDs.
     """
     if not np.isfinite(tolerance_m) or tolerance_m < 0:
@@ -112,7 +111,7 @@ def find_object_matches(reference, prediction, tolerance_m=0.1, labels_to_skip=N
 def score_objects(
     reference, prediction, tolerance_m=0.1, no_iou=False, labels_to_skip=None
 ):
-    """Evaluate graph objects using the migrated odsg_evaluation entry point.
+    """Evaluate object positions and box overlap using one-to-one category matches.
 
     Precision and recall use one-to-one matches and exclude skipped categories.
     Empty predictions score zero; no reference objects produce undefined recall (None).

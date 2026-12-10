@@ -221,7 +221,7 @@ will show (a very coarse) breakdown of timing by layer.
 
 ### Evaluating saved scene graphs
 
-Use the `hydra_python.evaluation` library to compare objects or inspect processing rates:
+Compare graph objects and inspect processing rates with `hydra_python.evaluation`:
 
 ```python
 from hydra_python.evaluation import processing_rates, score_objects
@@ -230,19 +230,5 @@ scores = score_objects(reference_graph, predicted_graph, tolerance_m=0.25)
 rates = processing_rates('/results/TASK_ID')
 ```
 
-Object matching is one-to-one: duplicate predictions count against precision.
-`find_object_matches`, `score_objects`, `collect_timing_info`, and `compute_timing_statistics` bring graph evaluation and timing readers from `odsg_evaluation` into Hydra.
-Timing readers support both the older nested folders and current `timing/` exports.
-The library's geometry and metric functions do not require Habitat, inference models, ROS, or the standalone evaluation package.
-
-For MP3D batch results with evaluation observations enabled, run:
-
-```bash
-hydra dataset evaluate-mp3d /results/TASK_ID
-```
-
-This writes `metrics.json` and `evaluation_samples.npz` beside the saved graph.
-Navmesh coverage uses area-uniform samples with a vertical tolerance, preserving overlapping floors.
-Whole-scene and observed-area scores are reported separately; object box scores use axis-aligned envelopes of the reference and predicted 3D boxes.
-Floor connectivity counts floor pairs joined through navmesh-supported graph edges, with separate scores for the whole scene and observed floors.
-Habitat is required for this dataset-specific evaluator.
+Object matching is one-to-one, so duplicate predictions count against precision.
+For MP3D navigation coverage and room evaluation, see the [dataset runner guide](../../doc/dataset_runner.md#mp3d-mapping-and-evaluation).

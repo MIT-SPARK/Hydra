@@ -30,16 +30,23 @@ def test_stacked_place_coverage_uses_height():
     assert assign_places(points, places[:1]).tolist() == [1, 0, 0]
 
 
-def test_navmesh_samples_and_support_preserve_levels():
+def test_navmesh_sampling_weights_triangle_area():
+    vertices = np.array(
+        [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 3], [2, 0, 3], [0, 2, 3]]
+    )
+    faces = np.array([[0, 1, 2], [3, 4, 5]])
+    samples = sample_navmesh(vertices, faces, count=1000)
+    assert samples.shape == (1000, 3)
+    assert np.mean(samples[:, 2] == 3) == pytest.approx(0.8, abs=0.04)
+
+
+def test_navmesh_support_distinguishes_overlapping_levels():
     vertices = np.array(
         [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 3], [1, 0, 3], [0, 1, 3]]
     )
     faces = np.array([[0, 1, 2], [3, 4, 5]])
-    samples = sample_navmesh(vertices, faces, count=1000)
-    assert np.sum(samples[:, 2] == 0) > 400
-    assert np.sum(samples[:, 2] == 3) > 400
-    assert navmesh_support(samples, vertices, faces).all()
-    assert not navmesh_support(samples + [0, 0, 1], vertices, faces).any()
+    points = np.array([[0.25, 0.25, 0], [0.25, 0.25, 3], [0.25, 0.25, 1.5]])
+    assert navmesh_support(points, vertices, faces).tolist() == [True, True, False]
 
 
 def test_duplicate_and_wrong_category_objects_are_false_positives():

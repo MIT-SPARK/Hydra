@@ -12,7 +12,6 @@ from hydra_python.evaluation.geometry import (
 from hydra_python.evaluation.objects import object_scores
 from hydra_python.evaluation.regions import region_scores
 
-# Vocabulary adapted from odsg_evaluation.utilities.room_category_labeling.
 ROOM_NAME_MAP = {
     "a": "bathroom",
     "b": "bedroom",
@@ -202,9 +201,75 @@ def cross_floor_rooms(predicted, floors, floor_known):
     return crossing / len(rooms) if len(rooms) else None
 
 
+def _graph_edge_support(graph, vertices, faces):
+    segments = []
+    for edge in graph.get_layer("PLACES").edges:
+        first = graph.get_node(edge.source).attributes.position
+        second = graph.get_node(edge.target).attributes.position
+        count = max(2, int(np.ceil(np.linalg.norm(second - first) / 0.1)) + 1)
+        segments.append(np.linspace(first, second, count))
+
+    edge_support = []
+    if segments:
+        support = navmesh_support(np.vstack(segments), vertices, faces)
+        offsets = np.cumsum([len(segment) for segment in segments])[:-1]
+        edge_support = [part.all() for part in np.split(support, offsets)]
+
+    return edge_support
+
+
+def _floor_coverage(
+    reference,
+    predicted,
+    truth_labels,
+    predicted_labels,
+    floor,
+    floor_known,
+    assigned,
+    observed,
+):
+    by_floor = {}
+    groups = {
+        str(level): floor_known & (floor == level)
+        for level in np.unique(floor[floor_known])
+    }
+    groups["unassigned"] = ~floor_known
+    for level, mask in groups.items():
+        if not mask.any():
+            continue
+
+        seen = mask & observed
+        by_floor[str(level)] = {
+            "navmesh_coverage": float((assigned[mask] != 0).mean()),
+            "observed_fraction": float(observed[mask].mean()),
+            "observed_coverage": float((assigned[seen] != 0).mean())
+            if seen.any()
+            else None,
+            "regions": region_scores(
+                reference[mask],
+                predicted[mask],
+                truth_labels[mask],
+                predicted_labels[mask],
+            ),
+        }
+
+    return by_floor
+
+
+def _evaluator_fingerprint():
+    import hashlib
+    from pathlib import Path
+
+    identity = hashlib.sha256()
+    for source in sorted(Path(__file__).parent.glob("*.py")):
+        identity.update(source.name.encode())
+        identity.update(source.read_bytes())
+
+    return identity.hexdigest()
+
+
 def evaluate_mp3d(directory, *, samples=30000):
     """Evaluate a saved MP3D result using its task and observation artifacts."""
-    import hashlib
     import json
     from pathlib import Path
 
@@ -237,18 +302,7 @@ def evaluate_mp3d(directory, *, samples=30000):
     )
     footprints = footprint_samples(places)
     supported = navmesh_support(footprints, vertices, faces)
-    segments = []
-    for edge in graph.get_layer("PLACES").edges:
-        first = graph.get_node(edge.source).attributes.position
-        second = graph.get_node(edge.target).attributes.position
-        count = max(2, int(np.ceil(np.linalg.norm(second - first) / 0.1)) + 1)
-        segments.append(np.linspace(first, second, count))
-
-    edge_support = []
-    if segments:
-        support = navmesh_support(np.vstack(segments), vertices, faces)
-        offsets = np.cumsum([len(segment) for segment in segments])[:-1]
-        edge_support = [part.all() for part in np.split(support, offsets)]
+    edge_support = _graph_edge_support(graph, vertices, faces)
 
     info = load_mp3d_info(root / f"{scene['scene_id']}.house")
     reference = room_reference(points, info)
@@ -274,30 +328,16 @@ def evaluate_mp3d(directory, *, samples=30000):
     floor = np.array(
         [region_info[int(i)]["level_index"] if i else 0 for i in reference]
     )
-    by_floor = {}
-    groups = {
-        str(level): floor_known & (floor == level)
-        for level in np.unique(floor[floor_known])
-    }
-    groups["unassigned"] = ~floor_known
-    for level, mask in groups.items():
-        if not mask.any():
-            continue
-
-        seen = mask & observed
-        by_floor[str(level)] = {
-            "navmesh_coverage": float((assigned[mask] != 0).mean()),
-            "observed_fraction": float(observed[mask].mean()),
-            "observed_coverage": float((assigned[seen] != 0).mean())
-            if seen.any()
-            else None,
-            "regions": region_scores(
-                reference[mask],
-                predicted[mask],
-                truth_labels[mask],
-                predicted_labels[mask],
-            ),
-        }
+    by_floor = _floor_coverage(
+        reference,
+        predicted,
+        truth_labels,
+        predicted_labels,
+        floor,
+        floor_known,
+        assigned,
+        observed,
+    )
 
     targets = reference_objects(
         info, scene["options"]["category_mapping"], task["labelspace"]["object_labels"]
@@ -317,13 +357,8 @@ def evaluate_mp3d(directory, *, samples=30000):
 
     from hydra_python.evaluation.timing import processing_rates
 
-    identity = hashlib.sha256()
-    for source in sorted(Path(__file__).parent.glob("*.py")):
-        identity.update(source.name.encode())
-        identity.update(source.read_bytes())
-
     result = {
-        "evaluator_sha256": identity.hexdigest(),
+        "evaluator_sha256": _evaluator_fingerprint(),
         "rates": processing_rates(
             directory,
             exclude_final_update=task["hydra"]["active_window"].get("type")

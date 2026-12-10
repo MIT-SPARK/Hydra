@@ -26,6 +26,5 @@ class Frame:
     rgb: np.ndarray
     depth: np.ndarray
     labels: np.ndarray | None = None
-    # Zero is background; instance IDs must fit the native signed 16-bit image.
     instances: np.ndarray | None = None
     feature: np.ndarray | None = None
