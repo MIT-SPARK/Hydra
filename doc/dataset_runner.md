@@ -142,7 +142,11 @@ Use `hydra.active_window.min_output_separation` for its output interval in secon
 
 ## MP3D mapping and evaluation
 
-Start with `hydra/config/datasets/mp3d_open_regions.yaml` and the `ade20k_mp3d` labelspace for Khronos instance tracking and multi-floor places.
+Start with `hydra/config/datasets/mp3d_open_regions.yaml` and the `ade20k_mp3d` labelspace for Khronos instance tracking and open-vocabulary regions.
+
+> :warning:**Warning**<br>
+> The example uses a single-surface traversability estimator and does not preserve overlapping floors.
+
 The detector excludes structural categories and unknown instances; adapt the filter when changing taxonomies.
 Add image embeddings, region queries, and evaluation observations to the run configuration:
 
