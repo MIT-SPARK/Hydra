@@ -34,11 +34,11 @@ class AnnotationImages:
         if self.path is None:
             return None
 
-        source = (
-            io.BytesIO(self.archive.read(self.members[str(frame_id)]))
-            if self.archive
-            else self.path / f"{frame_id}.png"
-        )
+        if self.archive is None:
+            source = self.path / f"{frame_id}.png"
+        else:
+            source = io.BytesIO(self.archive.read(self.members[str(frame_id)]))
+
         return iio.imread(source).astype(np.int32)
 
     def close(self):
@@ -86,7 +86,11 @@ class ScanNetReader:
             (ch + self.image_stride - 1) // self.image_stride,
         )
         self.labels = AnnotationImages(scene.options.get("labels"))
-        self.instances = AnnotationImages(scene.options.get("instances"))
+        try:
+            self.instances = AnnotationImages(scene.options.get("instances"))
+        except Exception:
+            self.labels.close()
+            raise
 
     def close(self):
         self.labels.close()
@@ -94,11 +98,10 @@ class ScanNetReader:
 
     def annotation(self, source, index):
         image = source.read(index)
-        return (
-            image[:: self.image_stride, :: self.image_stride]
-            if image is not None
-            else None
-        )
+        if image is None:
+            return None
+
+        return image[:: self.image_stride, :: self.image_stride]
 
     @staticmethod
     def read(stream, fmt):
@@ -137,16 +140,16 @@ class ScanNetReader:
                     )
 
                 yield Frame(
-                    str(index),
-                    stamp,
-                    pose,
-                    rgb[:: self.image_stride, :: self.image_stride].copy(),
-                    align_depth(
+                    source_id=str(index),
+                    timestamp_ns=stamp,
+                    world_T_body=pose,
+                    rgb=rgb[:: self.image_stride, :: self.image_stride].copy(),
+                    depth=align_depth(
                         depth * self.depth_scale,
                         self.depth_camera,
                         self.camera,
                         self.color_T_depth,
                     ),
-                    self.annotation(self.labels, index),
-                    self.annotation(self.instances, index),
+                    labels=self.annotation(self.labels, index),
+                    instances=self.annotation(self.instances, index),
                 )

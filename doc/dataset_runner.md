@@ -193,6 +193,34 @@ For Khronos instance tracking and open-vocabulary regions, load `hydra/config/da
 Its object filter excludes structural categories, so update that filter when changing taxonomies.
 Plan and run the tasks using the [commands above](#configure-and-run), then evaluate the resulting directory.
 
+## Object evaluation
+
+For a saved ScanNet or MP3D run, compare extracted objects with instance annotations:
+
+```bash
+hydra dataset evaluate-objects /results/TASK_ID
+```
+
+Install Hydra's `evaluation` extra to read ScanNet reference meshes.
+The evaluator writes `object_metrics.json` with axis-aligned box scores for all reference objects and for objects seen in at least three frames with at least 100 valid pixels per frame.
+Per-object diagnostics report the best overlap with any category, the best overlap with the correct category, and the predicted-to-reference extent ratio along each world axis.
+Diagnostic candidates may repeat across references; precision, recall, and F1 use one-to-one matches.
+
+For ScanNet, reference boxes come from mesh instances in the native sensor trajectory frame and use NYU40 category IDs.
+Configure the run's labelspace and semantic mapping to use those IDs.
+Use `options.category_file` to override the default `scannetv2-labels.combined.tsv` in the ScanNet dataset root.
+
+To also compare reconstructed objects against the annotated surfaces seen during the run, enable these observations before planning tasks:
+
+```yaml
+evaluation: {object_bounds: true, object_stride: 4}
+```
+
+`object_stride` samples the annotation images on every fourth row and column in this example.
+The resulting `observed_objects.json` records world-frame bounds separately for each annotated instance.
+The evaluator expands these bounds to voxel edges using the tracker's `voxel_size`, or 0.1 m when no tracker voxel size is configured.
+These bounds use unfiltered depth extrema, so depth and annotation outliers can enlarge them.
+
 ## Results
 
 Results are saved under `/results/TASK_ID`, containing `backend/dsg.sparkdsg`,

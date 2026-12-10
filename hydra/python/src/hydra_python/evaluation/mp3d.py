@@ -15,7 +15,7 @@ from hydra_python.evaluation.geometry import (
     navmesh_support,
     sample_navmesh,
 )
-from hydra_python.evaluation.objects import object_scores
+from hydra_python.evaluation.objects import graph_object_boxes, object_scores
 from hydra_python.evaluation.regions import region_scores
 from hydra_python.evaluation.timing import processing_rates
 
@@ -338,15 +338,7 @@ def _assign_rooms(graph, places, assigned, points, info, prompts):
 
 def _object_metrics(graph, targets, visibility):
     visible = [obj for obj in targets if visibility.get(str(obj["id"]), 0) >= 3]
-    predictions = []
-    for node in graph.get_layer("OBJECTS").nodes:
-        corners = np.asarray(node.attributes.bounding_box.corners())
-        predictions.append(
-            {
-                "label": node.attributes.semantic_label,
-                "box": [corners.min(axis=0), corners.max(axis=0)],
-            }
-        )
+    predictions = graph_object_boxes(graph)
 
     return {
         str(threshold): {

@@ -49,7 +49,8 @@ class Observations:
         rows = rows * 4
         cols = cols * 4
         points = self.points(frame, rows, cols)
-        self.surface_cells.update(map(tuple, np.floor(points / 0.1).astype(np.int32)))
+        cells = np.floor(points / 0.1).astype(np.int32)
+        self.surface_cells.update(map(tuple, cells))
 
     def points(self, frame, rows, cols):
         depth = frame.depth[rows, cols]
@@ -63,8 +64,8 @@ class Observations:
         rows, cols = np.where(
             valid[::stride, ::stride] & (frame.instances[::stride, ::stride] != 0)
         )
-        rows *= stride
-        cols *= stride
+        rows = rows * stride
+        cols = cols * stride
         points = self.points(frame, rows, cols)
         ids, inverse = np.unique(frame.instances[rows, cols], return_inverse=True)
         lower = np.full((len(ids), 3), np.inf)

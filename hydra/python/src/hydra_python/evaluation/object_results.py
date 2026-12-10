@@ -6,8 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
+from hydra_python.datasets.artifacts import load_result, write_json
 from hydra_python.evaluation.objects import (
     box_iou,
+    graph_object_boxes,
     object_box_diagnostics,
     object_scores,
 )
@@ -66,22 +68,6 @@ def scannet_reference(scene, object_labels):
     return result
 
 
-def graph_object_boxes(graph):
-    """Convert graph bounding boxes to world-frame axis-aligned envelopes."""
-    result = []
-    for node in graph.get_layer("OBJECTS").nodes:
-        corners = np.asarray(node.attributes.bounding_box.corners())
-        result.append(
-            {
-                "id": node.id.value,
-                "label": node.attributes.semantic_label,
-                "box": [corners.min(axis=0), corners.max(axis=0)],
-            }
-        )
-
-    return result
-
-
 def object_reference(task):
     scene = task["scene"]
     if scene["dataset"] == "scannet":
@@ -103,30 +89,35 @@ def object_reference(task):
     raise ValueError(f"Object references are unavailable for {scene['dataset']}")
 
 
+def _reference_counts(reference, visible):
+    volumes = []
+    for obj in visible:
+        lower, upper = np.asarray(obj["box"])
+        volumes.append(np.prod(upper - lower))
+
+    volumes = np.asarray(volumes)
+    return {
+        "all": len(reference),
+        "visible": len(visible),
+        "visible_below_volume_m3": {
+            str(threshold): int(np.count_nonzero(volumes < threshold))
+            for threshold in (0.001, 0.01, 0.1)
+        },
+    }
+
+
 def evaluate_object_result(directory):
     """Score saved objects and diagnose annotation geometry and size filtering."""
-    from hydra_python.datasets.artifacts import load_result, write_json
-
     directory = Path(directory)
     task = json.loads((directory / "task.json").read_text())
     reference = object_reference(task)
     visibility = json.loads((directory / "visible_objects.json").read_text())
     visible = [obj for obj in reference if visibility.get(str(obj["id"]), 0) >= 3]
     predictions = graph_object_boxes(load_result(directory))
-    volumes = np.array(
-        [np.prod(np.asarray(obj["box"])[1] - obj["box"][0]) for obj in visible]
-    )
     result = {
         "scene": task["scene"]["scene_id"],
         "semantics": task["semantics"]["type"],
-        "reference": {
-            "all": len(reference),
-            "visible": len(visible),
-            "visible_below_volume_m3": {
-                str(threshold): int(np.sum(volumes < threshold))
-                for threshold in (0.001, 0.01, 0.1)
-            },
-        },
+        "reference": _reference_counts(reference, visible),
         "objects_aabb": {
             str(threshold): {
                 "all": object_scores(predictions, reference, threshold),
@@ -139,7 +130,8 @@ def evaluate_object_result(directory):
     observed_path = directory / "observed_objects.json"
     if observed_path.exists():
         bounds = json.loads(observed_path.read_text())
-        voxel_size = task["hydra"]["active_window"]["tracker"].get("voxel_size", 0.1)
+        active_window = task["hydra"].get("active_window", {})
+        voxel_size = active_window.get("tracker", {}).get("voxel_size", 0.1)
         result["annotation_geometry"] = observed_object_scores(
             predictions, visible, bounds, voxel_size
         )
@@ -150,19 +142,20 @@ def evaluate_object_result(directory):
 
 def observed_object_scores(predictions, reference, bounds, voxel_size):
     """Distinguish recovery of observed surfaces from recovery of full object extents."""
+    if not np.isfinite(voxel_size) or voxel_size <= 0:
+        raise ValueError("Object observation voxel size must be finite and positive")
+
     annotation_boxes = []
     overlaps = []
     for obj in reference:
-        if str(obj["id"]) not in bounds:
+        observed = bounds.get(str(obj["id"]))
+        if observed is None:
             continue
 
-        box = np.asarray(bounds[str(obj["id"])])
-        box = np.array(
-            [
-                np.floor(box[0] / voxel_size) * voxel_size,
-                (np.floor(box[1] / voxel_size) + 1) * voxel_size,
-            ]
-        )
+        cells = np.floor(np.asarray(observed) / voxel_size)
+        lower = cells[0] * voxel_size
+        upper = (cells[1] + 1) * voxel_size
+        box = np.array([lower, upper])
         annotation_boxes.append({**obj, "box": box})
         overlaps.append({"id": obj["id"], "iou": box_iou(box, obj["box"])})
 

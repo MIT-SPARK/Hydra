@@ -63,6 +63,22 @@ def object_scores(predictions, reference, threshold):
     }
 
 
+def graph_object_boxes(graph):
+    """Convert graph bounding boxes to world-frame axis-aligned envelopes."""
+    result = []
+    for node in graph.get_layer("OBJECTS").nodes:
+        corners = np.asarray(node.attributes.bounding_box.corners())
+        result.append(
+            {
+                "id": node.id.value,
+                "label": node.attributes.semantic_label,
+                "box": [corners.min(axis=0), corners.max(axis=0)],
+            }
+        )
+
+    return result
+
+
 def object_box_diagnostics(predictions, reference):
     """Inspect each target's best overlap; candidates may repeat across targets.
 
@@ -71,25 +87,27 @@ def object_box_diagnostics(predictions, reference):
     """
     result = []
     for target in reference:
-        overlaps = [
-            box_iou(candidate["box"], target["box"]) for candidate in predictions
-        ]
-        candidates = [
-            index
-            for index, candidate in enumerate(predictions)
-            if candidate["label"] == target["label"]
-        ]
-        best = max(candidates, key=overlaps.__getitem__) if candidates else None
-        if best is not None and overlaps[best] == 0:
-            best = None
+        best = None
+        same_category_iou = 0.0
+        any_category_iou = 0.0
+        for candidate in predictions:
+            overlap = box_iou(candidate["box"], target["box"])
+            any_category_iou = max(any_category_iou, overlap)
+            if candidate["label"] == target["label"] and overlap > same_category_iou:
+                best = candidate
+                same_category_iou = overlap
 
-        dimensions = np.diff(np.asarray(target["box"]), axis=0)[0]
+        lower, upper = np.asarray(target["box"])
+        dimensions = upper - lower
+        prediction_id = None
         ratios = None
         if best is not None:
-            predicted = np.diff(np.asarray(predictions[best]["box"]), axis=0)[0]
+            lower, upper = np.asarray(best["box"])
+            predicted_dimensions = upper - lower
+            prediction_id = best.get("id")
             ratios = [
-                float(first / second) if second > 0 else None
-                for first, second in zip(predicted, dimensions)
+                float(predicted / actual) if actual > 0 else None
+                for predicted, actual in zip(predicted_dimensions, dimensions)
             ]
 
         result.append(
@@ -97,11 +115,9 @@ def object_box_diagnostics(predictions, reference):
                 "reference_id": target["id"],
                 "label": target["label"],
                 "reference_dimensions_m": dimensions.tolist(),
-                "best_same_category_iou": overlaps[best] if best is not None else 0.0,
-                "best_any_category_iou": max(overlaps, default=0.0),
-                "prediction_id": predictions[best].get("id")
-                if best is not None
-                else None,
+                "best_same_category_iou": same_category_iou,
+                "best_any_category_iou": any_category_iou,
+                "prediction_id": prediction_id,
                 "extent_ratio": ratios,
             }
         )
