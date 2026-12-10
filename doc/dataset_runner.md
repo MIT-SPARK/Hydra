@@ -202,6 +202,7 @@ hydra dataset evaluate-objects /results/TASK_ID
 ```
 
 Install Hydra's `evaluation` extra to read ScanNet reference meshes.
+This command uses the same object scores as `evaluate-mp3d`, with additional per-object and annotation-bound diagnostics.
 The evaluator writes `object_metrics.json` with axis-aligned box scores for all reference objects and for objects seen in at least three frames with at least 100 valid pixels per frame.
 Per-object diagnostics report the best overlap with any category, the best overlap with the correct category, and the predicted-to-reference extent ratio along each world axis.
 Diagnostic candidates may repeat across references; precision, recall, and F1 use one-to-one matches.

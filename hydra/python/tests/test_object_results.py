@@ -6,9 +6,25 @@ import numpy as np
 import pytest
 from hydra_python.evaluation.object_results import (
     evaluate_object_result,
+    object_metrics,
     observed_object_scores,
     scannet_reference,
 )
+
+
+def test_object_metrics_use_the_same_thresholds_for_all_and_visible_references():
+    reference = [
+        {"id": 1, "label": 3, "box": [[0, 0, 0], [1, 1, 1]]},
+        {"id": 2, "label": 4, "box": [[2, 0, 0], [3, 1, 1]]},
+    ]
+    predictions = [{"label": 3, "box": [[0, 0, 0], [1, 1, 0.4]]}]
+    result = object_metrics(predictions, reference, {"1": 3, "2": 2})
+    assert result["reference"]["all"] == 2
+    assert result["reference"]["visible"] == 1
+    assert result["objects_aabb"]["0.25"]["all"]["recall"] == 0.5
+    assert result["objects_aabb"]["0.25"]["visible"]["recall"] == 1
+    assert result["objects_aabb"]["0.5"]["all"]["matched"] == 0
+    assert result["objects_aabb"]["0.5"]["visible"]["matched"] == 0
 
 
 def test_observed_geometry_distinguishes_hidden_extent_from_reconstruction_loss():

@@ -14,6 +14,30 @@ from hydra_python.evaluation.objects import (
     object_scores,
 )
 
+_IOU_THRESHOLDS = (0.25, 0.5)
+
+
+def reference_objects(info, category_mapping, object_labels):
+    categories = {row["category_index"]: row["mpcat40_name"] for row in info["C"]}
+    result = []
+    for obj in info["O"]:
+        label = category_mapping.get(categories.get(obj["category_index"]), 0)
+        if label not in object_labels:
+            continue
+
+        third_axis = np.cross(obj["a0"], obj["a1"])
+        axes = np.column_stack((obj["a0"], obj["a1"], third_axis))
+        extent = np.abs(axes) @ obj["r"]
+        result.append(
+            {
+                "id": obj["object_index"] + 1,
+                "label": label,
+                "box": [obj["pos"] - extent, obj["pos"] + extent],
+            }
+        )
+
+    return result
+
 
 def scannet_reference(scene, object_labels):
     """Read ScanNet NYU40 instance boxes in the native sensor trajectory frame."""
@@ -68,7 +92,8 @@ def scannet_reference(scene, object_labels):
     return result
 
 
-def object_reference(task):
+def object_reference(task, *, mp3d_info=None):
+    """Load reference boxes, optionally reusing already loaded MP3D annotations."""
     scene = task["scene"]
     if scene["dataset"] == "scannet":
         return scannet_reference(scene, task["labelspace"]["object_labels"])
@@ -76,12 +101,12 @@ def object_reference(task):
     if scene["dataset"] == "mp3d":
         from spark_dsg.mp3d import load_mp3d_info
 
-        from hydra_python.evaluation.mp3d import reference_objects
+        if mp3d_info is None:
+            root = Path(scene["path"])
+            mp3d_info = load_mp3d_info(root / f"{scene['scene_id']}.house")
 
-        root = Path(scene["path"])
-        info = load_mp3d_info(root / f"{scene['scene_id']}.house")
         return reference_objects(
-            info,
+            mp3d_info,
             scene["options"]["category_mapping"],
             task["labelspace"]["object_labels"],
         )
@@ -106,26 +131,37 @@ def _reference_counts(reference, visible):
     }
 
 
-def evaluate_object_result(directory):
-    """Score saved objects and diagnose annotation geometry and size filtering."""
-    directory = Path(directory)
-    task = json.loads((directory / "task.json").read_text())
-    reference = object_reference(task)
-    visibility = json.loads((directory / "visible_objects.json").read_text())
-    visible = [obj for obj in reference if visibility.get(str(obj["id"]), 0) >= 3]
-    predictions = graph_object_boxes(load_result(directory))
-    result = {
-        "scene": task["scene"]["scene_id"],
-        "semantics": task["semantics"]["type"],
+def _visible_objects(reference, visibility):
+    return [obj for obj in reference if visibility.get(str(obj["id"]), 0) >= 3]
+
+
+def object_metrics(predictions, reference, visibility):
+    """Report full-scene and visible-object scores using the same matching policy."""
+    visible = _visible_objects(reference, visibility)
+    return {
         "reference": _reference_counts(reference, visible),
         "objects_aabb": {
             str(threshold): {
                 "all": object_scores(predictions, reference, threshold),
                 "visible": object_scores(predictions, visible, threshold),
             }
-            for threshold in (0.25, 0.5)
+            for threshold in _IOU_THRESHOLDS
         },
         "visible_object_diagnostics": object_box_diagnostics(predictions, visible),
+    }
+
+
+def evaluate_object_result(directory):
+    """Score saved objects and diagnose annotation geometry and size filtering."""
+    directory = Path(directory)
+    task = json.loads((directory / "task.json").read_text())
+    reference = object_reference(task)
+    visibility = json.loads((directory / "visible_objects.json").read_text())
+    predictions = graph_object_boxes(load_result(directory))
+    result = {
+        "scene": task["scene"]["scene_id"],
+        "semantics": task["semantics"]["type"],
+        **object_metrics(predictions, reference, visibility),
     }
     observed_path = directory / "observed_objects.json"
     if observed_path.exists():
@@ -133,7 +169,7 @@ def evaluate_object_result(directory):
         active_window = task["hydra"].get("active_window", {})
         voxel_size = active_window.get("tracker", {}).get("voxel_size", 0.1)
         result["annotation_geometry"] = observed_object_scores(
-            predictions, visible, bounds, voxel_size
+            predictions, _visible_objects(reference, visibility), bounds, voxel_size
         )
 
     write_json(directory / "object_metrics.json", result)
@@ -163,10 +199,10 @@ def observed_object_scores(predictions, reference, bounds, voxel_size):
         "per_instance_iou": overlaps,
         "full_extent": {
             str(threshold): object_scores(annotation_boxes, reference, threshold)
-            for threshold in (0.25, 0.5)
+            for threshold in _IOU_THRESHOLDS
         },
         "observed_extent": {
             str(threshold): object_scores(predictions, annotation_boxes, threshold)
-            for threshold in (0.25, 0.5)
+            for threshold in _IOU_THRESHOLDS
         },
     }

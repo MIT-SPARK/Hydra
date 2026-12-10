@@ -15,7 +15,14 @@ from hydra_python.evaluation.geometry import (
     navmesh_support,
     sample_navmesh,
 )
-from hydra_python.evaluation.objects import graph_object_boxes, object_scores
+from hydra_python.evaluation.object_results import (
+    object_metrics,
+    object_reference,
+)
+from hydra_python.evaluation.object_results import (
+    reference_objects as reference_objects,
+)
+from hydra_python.evaluation.objects import graph_object_boxes
 from hydra_python.evaluation.regions import region_scores
 from hydra_python.evaluation.timing import processing_rates
 
@@ -130,28 +137,6 @@ def room_reference(points, info):
         mask = (dz < 1.0) & (dz < best) & inside
         result[mask] = region["region_index"] + 1
         best[mask] = dz[mask]
-
-    return result
-
-
-def reference_objects(info, category_mapping, object_labels):
-    categories = {row["category_index"]: row["mpcat40_name"] for row in info["C"]}
-    result = []
-    for obj in info["O"]:
-        label = category_mapping.get(categories.get(obj["category_index"]), 0)
-        if label not in object_labels:
-            continue
-
-        third_axis = np.cross(obj["a0"], obj["a1"])
-        axes = np.column_stack((obj["a0"], obj["a1"], third_axis))
-        extent = np.abs(axes) @ obj["r"]
-        result.append(
-            {
-                "id": obj["object_index"] + 1,
-                "label": label,
-                "box": [obj["pos"] - extent, obj["pos"] + extent],
-            }
-        )
 
     return result
 
@@ -336,19 +321,6 @@ def _assign_rooms(graph, places, assigned, points, info, prompts):
     )
 
 
-def _object_metrics(graph, targets, visibility):
-    visible = [obj for obj in targets if visibility.get(str(obj["id"]), 0) >= 3]
-    predictions = graph_object_boxes(graph)
-
-    return {
-        str(threshold): {
-            "all": object_scores(predictions, targets, threshold),
-            "visible": object_scores(predictions, visible, threshold),
-        }
-        for threshold in (0.25, 0.5)
-    }
-
-
 def evaluate_mp3d(directory, *, samples=30000):
     """Evaluate a saved MP3D result using its task and observation artifacts."""
     from spark_dsg.mp3d import load_mp3d_info
@@ -372,10 +344,9 @@ def evaluate_mp3d(directory, *, samples=30000):
         graph, places, assigned, points, info, task["embeddings"]["region_prompts"]
     )
     floor_known = rooms.reference != 0
-    targets = reference_objects(
-        info, scene["options"]["category_mapping"], task["labelspace"]["object_labels"]
-    )
+    targets = object_reference(task, mp3d_info=info)
     visibility = json.loads((directory / "visible_objects.json").read_text())
+    objects = object_metrics(graph_object_boxes(graph), targets, visibility)
     is_khronos = task["hydra"]["active_window"].get("type") == "ActiveWindow"
     unsupported_area = float(1 - supported.mean()) if supported.size else None
     unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
@@ -398,7 +369,7 @@ def evaluate_mp3d(directory, *, samples=30000):
         ),
         "regions": rooms.scores(),
         "regions_observed": rooms.scores(observed),
-        "objects_aabb": _object_metrics(graph, targets, visibility),
+        "objects_aabb": objects["objects_aabb"],
     }
     write_json(directory / "metrics.json", result)
     np.savez_compressed(
