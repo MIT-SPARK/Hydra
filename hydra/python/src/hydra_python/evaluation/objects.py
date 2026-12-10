@@ -30,7 +30,7 @@ def object_scores(predictions, reference, threshold):
 
     valid = scores >= threshold
     # Prefer more valid matches before comparing their overlap.
-    match_bonus = min(scores.shape, default=0) + 1
+    match_bonus = min(scores.shape) + 1
     rewards = valid * (match_bonus + scores)
     rows, cols = linear_sum_assignment(-rewards)
     matches = [(int(i), int(j)) for i, j in zip(rows, cols) if valid[i, j]]
@@ -63,11 +63,7 @@ def object_scores(predictions, reference, threshold):
     }
 
 
-def find_object_matches(reference, prediction, tolerance_m=0.1, labels_to_skip=None):
-    """Match graph objects by category and distance, with one-to-one assignment.
-
-    Returns prediction node IDs mapped to reference node IDs.
-    """
+def _graph_object_matches(reference, prediction, tolerance_m, labels_to_skip):
     if not np.isfinite(tolerance_m) or tolerance_m < 0:
         raise ValueError("Object matching tolerance must be finite and nonnegative")
 
@@ -91,14 +87,22 @@ def find_object_matches(reference, prediction, tolerance_m=0.1, labels_to_skip=N
 
     valid = distances <= tolerance_m
     distance_scale = max(tolerance_m, 1e-12)
-    unmatched_cost = min(distances.shape, default=0) + 1
+    unmatched_cost = min(distances.shape) + 1
     costs = np.where(valid, distances / distance_scale, unmatched_cost)
     rows, cols = linear_sum_assignment(costs)
-    return {
-        candidates[i].id.value: targets[j].id.value
-        for i, j in zip(rows, cols)
-        if valid[i, j]
-    }
+    pairs = [(candidates[i], targets[j]) for i, j in zip(rows, cols) if valid[i, j]]
+    return targets, candidates, pairs
+
+
+def find_object_matches(reference, prediction, tolerance_m=0.1, labels_to_skip=None):
+    """Match graph objects by category and distance, with one-to-one assignment.
+
+    Returns prediction node IDs mapped to reference node IDs.
+    """
+    _, _, pairs = _graph_object_matches(
+        reference, prediction, tolerance_m, labels_to_skip
+    )
+    return {source.id.value: target.id.value for source, target in pairs}
 
 
 def score_objects(
@@ -109,23 +113,15 @@ def score_objects(
     Precision and recall use one-to-one matches and exclude skipped categories.
     Empty predictions score zero; no reference objects produce undefined recall (None).
     """
-    skipped = set(labels_to_skip or ())
-    targets = [
-        n
-        for n in reference.get_layer("OBJECTS").nodes
-        if n.attributes.semantic_label not in skipped
-    ]
-    candidates = [
-        n
-        for n in prediction.get_layer("OBJECTS").nodes
-        if n.attributes.semantic_label not in skipped
-    ]
-    matches = find_object_matches(reference, prediction, tolerance_m, skipped)
+    targets, candidates, pairs = _graph_object_matches(
+        reference, prediction, tolerance_m, labels_to_skip
+    )
+    matches = {source.id.value: target.id.value for source, target in pairs}
     distances = []
     iou = []
-    for source, target in matches.items():
-        first = prediction.get_node(source).attributes
-        second = reference.get_node(target).attributes
+    for source, target in pairs:
+        first = source.attributes
+        second = target.attributes
         distances.append(float(np.linalg.norm(first.position - second.position)))
         if not no_iou:
             iou.append(first.bounding_box.compute_iou(second.bounding_box))

@@ -22,10 +22,10 @@ class YoloePredictor:
         self.model.eval()
 
     def predict(self, rgb):
-        instances = self.model.segment(rgb).instances
-        categories = np.asarray(instances, dtype=np.uint32) & 0xFFFF
+        instances = np.asarray(self.model.segment(rgb).instances, dtype=np.uint32)
         # Packed predictions carry category in the low bits and instance in the high.
-        ids = np.asarray(instances, dtype=np.uint32) >> 16
+        categories = instances & 0xFFFF
+        ids = instances >> 16
         return self.labels[categories], ids.astype(np.int32)
 
     def __call__(self, rgb):

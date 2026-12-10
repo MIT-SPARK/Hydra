@@ -1,7 +1,13 @@
 """Evaluation tools for Hydra scene graphs."""
 
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
 import numpy as np
 
+from hydra_python.datasets.artifacts import load_result, write_json
 from hydra_python.evaluation.geometry import (
     assign_places,
     connectivity_scores,
@@ -11,6 +17,7 @@ from hydra_python.evaluation.geometry import (
 )
 from hydra_python.evaluation.objects import object_scores
 from hydra_python.evaluation.regions import region_scores
+from hydra_python.evaluation.timing import processing_rates
 
 ROOM_NAME_MAP = {
     "a": "bathroom",
@@ -55,6 +62,28 @@ ROOM_ALIASES = {
     "outdoor area": "outdoor",
     "junk room": "junk",
 }
+
+
+@dataclass
+class _RoomAssignments:
+    """Aligned reference and predicted rooms for navigation-mesh samples."""
+
+    reference: np.ndarray
+    predicted: np.ndarray
+    reference_labels: np.ndarray
+    predicted_labels: np.ndarray
+    floors: np.ndarray
+
+    def scores(self, mask=None):
+        if mask is None:
+            mask = slice(None)
+
+        return region_scores(
+            self.reference[mask],
+            self.predicted[mask],
+            self.reference_labels[mask],
+            self.predicted_labels[mask],
+        )
 
 
 def room_label_ids(names):
@@ -203,57 +232,46 @@ def _graph_edge_support(graph, vertices, faces):
         count = max(2, int(np.ceil(length / 0.1)) + 1)
         segments.append(np.linspace(first, second, count))
 
-    edge_support = []
-    if segments:
-        support = navmesh_support(np.vstack(segments), vertices, faces)
-        offsets = np.cumsum([len(segment) for segment in segments])[:-1]
-        edge_support = [part.all() for part in np.split(support, offsets)]
+    if not segments:
+        return []
 
-    return edge_support
+    support = navmesh_support(np.vstack(segments), vertices, faces)
+    offsets = np.cumsum([len(segment) for segment in segments])[:-1]
+    return [part.all() for part in np.split(support, offsets)]
 
 
-def _floor_coverage(
-    reference,
-    predicted,
-    truth_labels,
-    predicted_labels,
-    floor,
-    floor_known,
-    assigned,
-    observed,
-):
-    by_floor = {}
-    groups = {
-        str(level): floor_known & (floor == level)
-        for level in np.unique(floor[floor_known])
+def _place_coverage(assigned, observed):
+    mapped = assigned != 0
+    seen_mapped = mapped[observed]
+    observed_coverage = float(seen_mapped.mean()) if seen_mapped.size else None
+    return {
+        "navmesh_coverage": float(mapped.mean()),
+        "observed_fraction": float(observed.mean()),
+        "observed_coverage": observed_coverage,
     }
-    groups["unassigned"] = ~floor_known
+
+
+def _floor_coverage(rooms, assigned, observed):
+    known = rooms.reference != 0
+    groups = {
+        str(level): known & (rooms.floors == level)
+        for level in np.unique(rooms.floors[known])
+    }
+    groups["unassigned"] = ~known
+    by_floor = {}
     for level, mask in groups.items():
         if not mask.any():
             continue
 
-        seen = mask & observed
-        seen_mapped = assigned[seen] != 0
-        observed_coverage = float(seen_mapped.mean()) if seen_mapped.size else None
         by_floor[level] = {
-            "navmesh_coverage": float((assigned[mask] != 0).mean()),
-            "observed_fraction": float(observed[mask].mean()),
-            "observed_coverage": observed_coverage,
-            "regions": region_scores(
-                reference[mask],
-                predicted[mask],
-                truth_labels[mask],
-                predicted_labels[mask],
-            ),
+            **_place_coverage(assigned[mask], observed[mask]),
+            "regions": rooms.scores(mask),
         }
 
     return by_floor
 
 
 def _evaluator_fingerprint():
-    import hashlib
-    from pathlib import Path
-
     identity = hashlib.sha256()
     for source in sorted(Path(__file__).parent.glob("*.py")):
         identity.update(source.name.encode())
@@ -262,58 +280,45 @@ def _evaluator_fingerprint():
     return identity.hexdigest()
 
 
-def evaluate_mp3d(directory, *, samples=30000):
-    """Evaluate a saved MP3D result using its task and observation artifacts."""
-    import json
-    from pathlib import Path
-
+def _load_navmesh(scene_path, scene_id):
     import habitat_sim
-    from scipy.spatial import cKDTree
-    from spark_dsg.mp3d import load_mp3d_info
 
-    from hydra_python.datasets.artifacts import load_result, write_json
     from hydra_python.datasets.readers.habitat import WORLD_T_HABITAT
 
-    directory = Path(directory)
-    task = json.loads((directory / "task.json").read_text())
-    scene = task["scene"]
-    root = Path(scene["path"])
     nav = habitat_sim.PathFinder()
-    if not nav.load_nav_mesh(str(root / f"{scene['scene_id']}.navmesh")):
+    if not nav.load_nav_mesh(str(scene_path / f"{scene_id}.navmesh")):
         raise ValueError("Cannot load scene navigation mesh")
 
     vertices = np.asarray(nav.build_navmesh_vertices()) @ WORLD_T_HABITAT[:3, :3].T
     faces = np.asarray(nav.build_navmesh_vertex_indices()).reshape(-1, 3)
-    points = sample_navmesh(vertices, faces, samples)
-    graph = load_result(directory)
-    places = graph_places(graph)
-    assigned = assign_places(points, places)
+    return nav, vertices, faces
+
+
+def _observed_samples(directory, points):
+    from scipy.spatial import cKDTree
+
     observed_points = np.load(directory / "observed_surfaces.npy")
-    if len(observed_points):
-        distances, _ = cKDTree(observed_points).query(points)
-        observed = distances <= 0.2
-    else:
-        observed = np.zeros(len(points), dtype=bool)
+    if not len(observed_points):
+        return np.zeros(len(points), dtype=bool)
 
-    footprints = footprint_samples(places)
-    supported = navmesh_support(footprints, vertices, faces)
-    edge_support = _graph_edge_support(graph, vertices, faces)
+    distances, _ = cKDTree(observed_points).query(points)
+    return distances <= 0.2
 
-    info = load_mp3d_info(root / f"{scene['scene_id']}.house")
+
+def _assign_rooms(graph, places, assigned, points, info, prompts):
     reference = room_reference(points, info)
     region_info = {r["region_index"] + 1: r for r in info["R"]}
-    prompts = task["embeddings"]["region_prompts"]
     names = room_label_ids([*ROOM_NAME_MAP.values(), *prompts])
-    truth_labels = np.zeros(len(reference), dtype=np.int64)
-    floor = np.zeros(len(reference), dtype=np.int64)
+    reference_labels = np.zeros(len(reference), dtype=np.int64)
+    floors = np.zeros(len(reference), dtype=np.int64)
     for index, room_id in enumerate(reference):
         if not room_id:
             continue
 
         room = region_info[int(room_id)]
         category = ROOM_NAME_MAP.get(room["label"])
-        truth_labels[index] = names.get(category, 0)
-        floor[index] = room["level_index"]
+        reference_labels[index] = names.get(category, 0)
+        floors[index] = room["level_index"]
 
     parents = {place["id"]: place["parent"] for place in places}
     predicted = np.array([parents.get(int(i)) or 0 for i in assigned], dtype=np.int64)
@@ -326,27 +331,16 @@ def evaluate_mp3d(directory, *, samples=30000):
         room = graph.get_node(int(room_id))
         predicted_labels[index] = query_labels[room.attributes.semantic_label]
 
-    floor_known = reference != 0
-    by_floor = _floor_coverage(
-        reference,
-        predicted,
-        truth_labels,
-        predicted_labels,
-        floor,
-        floor_known,
-        assigned,
-        observed,
+    return _RoomAssignments(
+        reference, predicted, reference_labels, predicted_labels, floors
     )
 
-    targets = reference_objects(
-        info, scene["options"]["category_mapping"], task["labelspace"]["object_labels"]
-    )
-    visibility = json.loads((directory / "visible_objects.json").read_text())
+
+def _object_metrics(graph, targets, visibility):
     visible = [obj for obj in targets if visibility.get(str(obj["id"]), 0) >= 3]
     predictions = []
     for node in graph.get_layer("OBJECTS").nodes:
-        box = node.attributes.bounding_box
-        corners = np.asarray(box.corners())
+        corners = np.asarray(node.attributes.bounding_box.corners())
         predictions.append(
             {
                 "label": node.attributes.semantic_label,
@@ -354,46 +348,65 @@ def evaluate_mp3d(directory, *, samples=30000):
             }
         )
 
-    from hydra_python.evaluation.timing import processing_rates
+    return {
+        str(threshold): {
+            "all": object_scores(predictions, targets, threshold),
+            "visible": object_scores(predictions, visible, threshold),
+        }
+        for threshold in (0.25, 0.5)
+    }
 
+
+def evaluate_mp3d(directory, *, samples=30000):
+    """Evaluate a saved MP3D result using its task and observation artifacts."""
+    from spark_dsg.mp3d import load_mp3d_info
+
+    directory = Path(directory)
+    task = json.loads((directory / "task.json").read_text())
+    scene = task["scene"]
+    root = Path(scene["path"])
+    nav, vertices, faces = _load_navmesh(root, scene["scene_id"])
+    points = sample_navmesh(vertices, faces, samples)
+    graph = load_result(directory)
+    places = graph_places(graph)
+    assigned = assign_places(points, places)
+    observed = _observed_samples(directory, points)
+    footprints = footprint_samples(places)
+    supported = navmesh_support(footprints, vertices, faces)
+    edge_support = _graph_edge_support(graph, vertices, faces)
+
+    info = load_mp3d_info(root / f"{scene['scene_id']}.house")
+    rooms = _assign_rooms(
+        graph, places, assigned, points, info, task["embeddings"]["region_prompts"]
+    )
+    floor_known = rooms.reference != 0
+    targets = reference_objects(
+        info, scene["options"]["category_mapping"], task["labelspace"]["object_labels"]
+    )
+    visibility = json.loads((directory / "visible_objects.json").read_text())
     is_khronos = task["hydra"]["active_window"].get("type") == "ActiveWindow"
-    rates = processing_rates(directory, exclude_final_update=is_khronos)
-    seen_mapped = assigned[observed] != 0
-    observed_coverage = float(seen_mapped.mean()) if seen_mapped.size else None
     unsupported_area = float(1 - supported.mean()) if supported.size else None
     unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
-
     result = {
         "evaluator_sha256": _evaluator_fingerprint(),
-        "rates": rates,
+        "rates": processing_rates(directory, exclude_final_update=is_khronos),
         "scene": scene["scene_id"],
         "semantics": task["semantics"]["type"],
         "place_count": len(places),
         "navmesh_area_m2": nav.navigable_area,
-        "navmesh_coverage": float((assigned != 0).mean()),
-        "observed_fraction": float(observed.mean()),
-        "observed_coverage": observed_coverage,
+        **_place_coverage(assigned, observed),
         "unsupported_footprint_fraction": unsupported_area,
         "unsupported_edge_fraction": unsupported_edges,
-        "floors": by_floor,
+        "floors": _floor_coverage(rooms, assigned, observed),
         "connectivity": floor_connections(
-            graph, nav, points, floor, floor_known, observed, edge_support
+            graph, nav, points, rooms.floors, floor_known, observed, edge_support
         ),
-        "cross_floor_room_fraction": cross_floor_rooms(predicted, floor, floor_known),
-        "regions": region_scores(reference, predicted, truth_labels, predicted_labels),
-        "regions_observed": region_scores(
-            reference[observed],
-            predicted[observed],
-            truth_labels[observed],
-            predicted_labels[observed],
+        "cross_floor_room_fraction": cross_floor_rooms(
+            rooms.predicted, rooms.floors, floor_known
         ),
-        "objects_aabb": {
-            str(t): {
-                "all": object_scores(predictions, targets, t),
-                "visible": object_scores(predictions, visible, t),
-            }
-            for t in (0.25, 0.5)
-        },
+        "regions": rooms.scores(),
+        "regions_observed": rooms.scores(observed),
+        "objects_aabb": _object_metrics(graph, targets, visibility),
     }
     write_json(directory / "metrics.json", result)
     np.savez_compressed(
@@ -401,9 +414,9 @@ def evaluate_mp3d(directory, *, samples=30000):
         points=points,
         places=assigned,
         observed=observed,
-        reference_rooms=reference,
-        predicted_rooms=predicted,
-        floors=floor,
+        reference_rooms=rooms.reference,
+        predicted_rooms=rooms.predicted,
+        floors=rooms.floors,
         floor_known=floor_known,
     )
     return result
@@ -411,8 +424,6 @@ def evaluate_mp3d(directory, *, samples=30000):
 
 def plot_mp3d_result(directory):
     """Save per-floor coverage diagnostics beside metrics."""
-    from pathlib import Path
-
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.colors import ListedColormap
     from matplotlib.figure import Figure
