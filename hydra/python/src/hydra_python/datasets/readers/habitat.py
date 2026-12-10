@@ -20,29 +20,24 @@ def optical_pose(habitat_T_camera):
     return WORLD_T_HABITAT @ habitat_T_camera @ GL_T_OPTICAL
 
 
+def _annotation_tolerance(options):
+    tolerance_m = float(options.get("annotation_depth_tolerance_m", 0.0))
+    if not np.isfinite(tolerance_m) or tolerance_m < 0:
+        raise ValueError("Annotation depth tolerance must be finite and nonnegative")
+
+    if tolerance_m and options.get("depth_source", "rendered") != "rendered":
+        raise ValueError("Annotation depth consistency requires rendered RGB-D depth")
+
+    return tolerance_m
+
+
 class HabitatReader:
     def __init__(self, scene):
         import hydra_python as hydra
 
         self.scene = scene
         opts = scene.options
-        self.annotation_depth_tolerance_m = float(
-            opts.get("annotation_depth_tolerance_m", 0.0)
-        )
-        if (
-            not np.isfinite(self.annotation_depth_tolerance_m)
-            or self.annotation_depth_tolerance_m < 0
-        ):
-            raise ValueError(
-                "Annotation depth tolerance must be finite and nonnegative"
-            )
-
-        depth_source = opts.get("depth_source", "rendered")
-        if self.annotation_depth_tolerance_m and depth_source != "rendered":
-            raise ValueError(
-                "Annotation depth consistency requires rendered RGB-D depth"
-            )
-
+        self.annotation_tolerance_m = _annotation_tolerance(opts)
         hovsg = opts.get("trajectory", {}).get("type") == "hovsg"
         self.interface = HabitatInterface(
             opts["mesh"],
@@ -54,7 +49,7 @@ class HabitatReader:
             enable_physics=False,
             semantic_mapping=opts.get("semantic_mapping", {}),
             category_mapping=opts.get("category_mapping"),
-            depth_source=depth_source,
+            depth_source=opts.get("depth_source", "rendered"),
         )
         self.camera = hydra.make_camera(**self.interface.sensor)
 
@@ -67,26 +62,8 @@ class HabitatReader:
         for index, raw in enumerate(opts["resolved_trajectory"]):
             pose = np.asarray(raw, dtype=float)
             self.interface.set_sensor_pose(pose)
-            instances = np.asarray(self.interface.instances, dtype=np.int32)
-            instances = np.where(instances >= 0, instances + 1, 0)
-            labels = self.interface.labels
             depth = np.array(self.interface.depth, dtype=np.float32)
-            if self.annotation_depth_tolerance_m:
-                annotation_depth = self.interface.semantic_depth
-                valid = (
-                    np.isfinite(annotation_depth)
-                    & (annotation_depth > 0)
-                    & np.isclose(
-                        depth,
-                        annotation_depth,
-                        rtol=0,
-                        atol=self.annotation_depth_tolerance_m,
-                    )
-                )
-                instances = np.where(valid, instances, 0)
-                if labels is not None:
-                    labels = np.where(valid, labels, 0)
-
+            labels, instances = self._annotations(depth)
             yield Frame(
                 source_id=str(index),
                 timestamp_ns=round(index * 1e9 / fps),
@@ -96,6 +73,24 @@ class HabitatReader:
                 labels=labels,
                 instances=instances,
             )
+
+    def _annotations(self, depth):
+        instances = np.asarray(self.interface.instances, dtype=np.int32)
+        instances = np.where(instances >= 0, instances + 1, 0)
+        labels = self.interface.labels
+        if not self.annotation_tolerance_m:
+            return labels, instances
+
+        annotation_depth = self.interface.semantic_depth
+        valid = np.isfinite(annotation_depth) & (annotation_depth > 0)
+        valid &= np.isclose(
+            depth, annotation_depth, rtol=0, atol=self.annotation_tolerance_m
+        )
+        instances = np.where(valid, instances, 0)
+        if labels is not None:
+            labels = np.where(valid, labels, 0)
+
+        return labels, instances
 
 
 def sample_path(

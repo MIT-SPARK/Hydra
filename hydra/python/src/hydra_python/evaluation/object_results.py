@@ -151,6 +151,22 @@ def object_metrics(predictions, reference, visibility):
     }
 
 
+def result_metadata(task):
+    """Identify the scene, predictions, and input geometry used for evaluation."""
+    scene = task["scene"]
+    habitat = scene["dataset"] in ("hm3d", "mp3d")
+    return {
+        "scene": scene["scene_id"],
+        "semantics": task["semantics"]["type"],
+        "depth_source": scene["options"].get(
+            "depth_source", "rendered" if habitat else "native"
+        ),
+        "annotation_depth_tolerance_m": scene["options"].get(
+            "annotation_depth_tolerance_m", 0.0
+        ),
+    }
+
+
 def evaluate_object_result(directory):
     """Score saved objects and diagnose annotation geometry and size filtering."""
     directory = Path(directory)
@@ -159,15 +175,7 @@ def evaluate_object_result(directory):
     visibility = json.loads((directory / "visible_objects.json").read_text())
     predictions = graph_object_boxes(load_result(directory))
     result = {
-        "scene": task["scene"]["scene_id"],
-        "semantics": task["semantics"]["type"],
-        "depth_source": task["scene"]["options"].get(
-            "depth_source",
-            "rendered" if task["scene"]["dataset"] in ("hm3d", "mp3d") else "native",
-        ),
-        "annotation_depth_tolerance_m": task["scene"]["options"].get(
-            "annotation_depth_tolerance_m", 0.0
-        ),
+        **result_metadata(task),
         **object_metrics(predictions, reference, visibility),
     }
     observed_path = directory / "observed_objects.json"

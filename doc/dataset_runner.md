@@ -138,15 +138,6 @@ Instance IDs stay unchanged.
 
 ## Habitat trajectories
 
-For ground-truth geometry experiments, use `options: {depth_source: semantic}` to pair depth with the semantic mesh used for instance masks.
-The default `depth_source: rendered` uses the textured scene's depth.
-MP3D's semantic and textured meshes can disagree in geometry and occlusion, so semantic masks can label different surfaces in rendered depth.
-Semantic depth defines a geometry oracle; keep its results separate from textured RGB-D experiments.
-Object evaluation records the chosen depth source in `object_metrics.json`.
-For a textured RGB-D run, use `options: {annotation_depth_tolerance_m: 0.05}` to discard annotation pixels whose semantic-mesh depth differs by more than 5 cm.
-This preserves RGB and depth and marks conflicting annotations as unknown; visibility scores then use the validated annotations.
-Leave the tolerance at its default of zero to retain the raw semantic projection.
-
 Use the Habitat image and a GPU for both planning and running. Add these dataset
 options to generate a route and map semantic categories to your labelspace:
 
@@ -162,6 +153,17 @@ For supplied poses, use
 The pose file contains one flattened 4×4 sensor pose per line. Use
 `convention: habitat-camera` for Habitat axes, or `type: hovsg` for HOV-SG exports.
 For seeded trajectories, `return_to_start: true` reserves distance and frame budget for a return leg.
+
+### Annotation geometry
+
+Semantic masks come from Habitat's semantic mesh, which can differ from the textured scene in geometry and occlusion.
+The default `depth_source: rendered` uses the textured scene's depth.
+For geometry-oracle experiments, set `options: {depth_source: semantic}` to use depth from the semantic mesh instead.
+
+To discard conflicting annotations while retaining textured RGB and depth, set `options: {annotation_depth_tolerance_m: 0.05}`.
+Pixels whose semantic-mesh depth differs by more than 5 cm are marked unknown in the labels and instance masks.
+The default tolerance of zero disables filtering; a positive tolerance requires rendered depth.
+Both evaluation reports record the depth source and annotation tolerance.
 
 ## Khronos
 

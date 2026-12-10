@@ -18,6 +18,7 @@ from hydra_python.evaluation.geometry import (
 from hydra_python.evaluation.object_results import (
     object_metrics,
     object_reference,
+    result_metadata,
 )
 from hydra_python.evaluation.object_results import (
     reference_objects as reference_objects,
@@ -353,8 +354,7 @@ def evaluate_mp3d(directory, *, samples=30000):
     result = {
         "evaluator_sha256": _evaluator_fingerprint(),
         "rates": processing_rates(directory, exclude_final_update=is_khronos),
-        "scene": scene["scene_id"],
-        "semantics": task["semantics"]["type"],
+        **result_metadata(task),
         "place_count": len(places),
         "navmesh_area_m2": nav.navigable_area,
         **_place_coverage(assigned, observed),

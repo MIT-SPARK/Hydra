@@ -270,6 +270,9 @@ class HabitatInterface:
         self._sim.get_agent(0).set_state(
             state, reset_sensors=False, infer_sensor_states=False
         )
+        self._capture_observations()
+
+    def _capture_observations(self):
         self._obs = self._sim.get_sensor_observations()
         self._labels = None
         self._semantic_depth = None
@@ -317,9 +320,7 @@ class HabitatInterface:
         new_state.position = magnum.Vector3(p_h[0], p_h[1], p_h[2])
         new_state.rotation = h_q_c
         self._sim.agents[0].set_state(new_state)
-        self._obs = self._sim.get_sensor_observations()
-        self._labels = None
-        self._semantic_depth = None
+        self._capture_observations()
 
     @property
     def sensor(self):
