@@ -219,16 +219,24 @@ hydra-python timing show /path/to/results
 ```
 will show (a very coarse) breakdown of timing by layer.
 
-### Evaluating saved scene graphs
-
-Compare graph objects and inspect processing rates with `hydra_python.evaluation`:
+For runs recorded with `save_raw_timing: true`, inspect processing times and dataset-time update rates:
 
 ```python
-from hydra_python.evaluation import processing_rates, score_objects
+from hydra_python.evaluation import processing_rates
 
-scores = score_objects(reference_graph, predicted_graph, tolerance_m=0.25)
 rates = processing_rates('/results/TASK_ID')
 ```
 
-Object matching is one-to-one, so duplicate predictions count against precision.
-For MP3D navigation coverage and room evaluation, see the [dataset runner guide](../../doc/dataset_runner.md#mp3d-mapping-and-evaluation).
+### Evaluating saved scene graphs
+
+Compare reference and predicted graph objects:
+
+```python
+from hydra_python.evaluation import score_objects
+
+scores = score_objects(reference_graph, predicted_graph, tolerance_m=0.25)
+```
+
+Objects match when their categories agree and their positions are within `tolerance_m`.
+Matching is one-to-one, so duplicate predictions count against precision.
+For dataset-level navigation, room, and object metrics, see [MP3D evaluation](../../doc/dataset_runner.md#mp3d-evaluation).

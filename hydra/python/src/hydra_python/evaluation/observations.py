@@ -14,11 +14,9 @@ class Observations:
         self.surface_cells = set()
         self.object_frames = Counter()
         rows, cols = np.indices((camera.height, camera.width))
-        self.ray_norm = np.sqrt(
-            1
-            + ((cols - camera.cx) / camera.fx) ** 2
-            + ((rows - camera.cy) / camera.fy) ** 2
-        )
+        ray_x = (cols - camera.cx) / camera.fx
+        ray_y = (rows - camera.cy) / camera.fy
+        self.ray_norm = np.sqrt(1 + ray_x**2 + ray_y**2)
 
     def add(self, frame):
         if frame.labels is None or frame.instances is None:
@@ -42,19 +40,15 @@ class Observations:
         rows = rows * 4
         cols = cols * 4
         depth = frame.depth[rows, cols]
-        points = np.column_stack(
-            (
-                (cols - self.camera.cx) * depth / self.camera.fx,
-                (rows - self.camera.cy) * depth / self.camera.fy,
-                depth,
-            )
-        )
+        x = (cols - self.camera.cx) * depth / self.camera.fx
+        y = (rows - self.camera.cy) * depth / self.camera.fy
+        points = np.column_stack((x, y, depth))
         points = points @ frame.world_T_body[:3, :3].T + frame.world_T_body[:3, 3]
-        self.surface_cells.update(map(tuple, np.floor(points / 0.1).astype(np.int32)))
+        cells = np.floor(points / 0.1).astype(np.int32)
+        self.surface_cells.update(map(tuple, cells))
 
     def save(self, directory):
-        points = (
-            np.array(sorted(self.surface_cells), dtype=np.float32).reshape(-1, 3) + 0.5
-        ) * 0.1
+        cells = np.array(sorted(self.surface_cells), dtype=np.float32).reshape(-1, 3)
+        points = (cells + 0.5) * 0.1
         np.save(directory / "observed_surfaces.npy", points)
         write_json(directory / "visible_objects.json", dict(self.object_frames))

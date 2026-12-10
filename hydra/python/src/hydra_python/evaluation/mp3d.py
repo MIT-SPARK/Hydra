@@ -74,10 +74,8 @@ def graph_places(graph):
             continue
 
         angles = np.arange(len(attrs.radii)) * 2 * np.pi / len(attrs.radii)
-        boundary = (
-            np.column_stack((np.cos(angles), np.sin(angles)))
-            * np.asarray(attrs.radii)[:, None]
-        )
+        directions = np.column_stack((np.cos(angles), np.sin(angles)))
+        boundary = directions * np.asarray(attrs.radii)[:, None]
         result.append(
             {
                 "id": node.id.value,
@@ -99,11 +97,8 @@ def room_reference(points, info):
     best = np.full(len(points), np.inf)
     for room, region in zip(rooms, info["R"]):
         dz = np.abs(points[:, 2] - region["bbox_min"][2])
-        mask = (
-            (dz < 1.0)
-            & (dz < best)
-            & contains_xy(room.get_polygon_xy(), points[:, 0], points[:, 1])
-        )
+        inside = contains_xy(room.get_polygon_xy(), points[:, 0], points[:, 1])
+        mask = (dz < 1.0) & (dz < best) & inside
         result[mask] = region["region_index"] + 1
         best[mask] = dz[mask]
 
@@ -118,7 +113,8 @@ def reference_objects(info, category_mapping, object_labels):
         if label not in object_labels:
             continue
 
-        axes = np.column_stack((obj["a0"], obj["a1"], np.cross(obj["a0"], obj["a1"])))
+        third_axis = np.cross(obj["a0"], obj["a1"])
+        axes = np.column_stack((obj["a0"], obj["a1"], third_axis))
         extent = np.abs(axes) @ obj["r"]
         result.append(
             {
@@ -140,12 +136,8 @@ def floor_connections(
 
     from hydra_python.datasets.readers.habitat import WORLD_T_HABITAT
 
-    islands = np.array(
-        [
-            nav.get_island((p @ WORLD_T_HABITAT[:3, :3]).astype(np.float32))
-            for p in points
-        ]
-    )
+    habitat_points = points @ WORLD_T_HABITAT[:3, :3]
+    islands = np.array([nav.get_island(p.astype(np.float32)) for p in habitat_points])
     expected = set()
     expected_observed = set()
     for island in np.unique(islands):
@@ -166,11 +158,10 @@ def floor_connections(
     node_levels = {}
     for node in graph.get_layer("PLACES").nodes:
         distance, index = tree.query(node.attributes.position)
-        node_levels[node.id.value] = (
-            (int(islands[index]), int(floors[index]))
-            if distance <= 0.3 and floor_known[index]
-            else None
-        )
+        if distance <= 0.3 and floor_known[index]:
+            node_levels[node.id.value] = (int(islands[index]), int(floors[index]))
+        else:
+            node_levels[node.id.value] = None
 
     edges = [
         (edge.source, edge.target)
@@ -195,7 +186,9 @@ def cross_floor_rooms(predicted, floors, floor_known):
     for room in rooms:
         samples = floors[(predicted == room) & floor_known]
         _, counts = np.unique(samples, return_counts=True)
-        if np.sum(counts >= max(5, 0.05 * len(samples))) > 1:
+        minimum_support = max(5, 0.05 * len(samples))
+        supported_floors = np.count_nonzero(counts >= minimum_support)
+        if supported_floors > 1:
             crossing += 1
 
     return crossing / len(rooms) if len(rooms) else None
@@ -206,7 +199,8 @@ def _graph_edge_support(graph, vertices, faces):
     for edge in graph.get_layer("PLACES").edges:
         first = graph.get_node(edge.source).attributes.position
         second = graph.get_node(edge.target).attributes.position
-        count = max(2, int(np.ceil(np.linalg.norm(second - first) / 0.1)) + 1)
+        length = np.linalg.norm(second - first)
+        count = max(2, int(np.ceil(length / 0.1)) + 1)
         segments.append(np.linspace(first, second, count))
 
     edge_support = []
@@ -239,12 +233,12 @@ def _floor_coverage(
             continue
 
         seen = mask & observed
-        by_floor[str(level)] = {
+        seen_mapped = assigned[seen] != 0
+        observed_coverage = float(seen_mapped.mean()) if seen_mapped.size else None
+        by_floor[level] = {
             "navmesh_coverage": float((assigned[mask] != 0).mean()),
             "observed_fraction": float(observed[mask].mean()),
-            "observed_coverage": float((assigned[seen] != 0).mean())
-            if seen.any()
-            else None,
+            "observed_coverage": observed_coverage,
             "regions": region_scores(
                 reference[mask],
                 predicted[mask],
@@ -295,11 +289,12 @@ def evaluate_mp3d(directory, *, samples=30000):
     places = graph_places(graph)
     assigned = assign_places(points, places)
     observed_points = np.load(directory / "observed_surfaces.npy")
-    observed = (
-        cKDTree(observed_points).query(points)[0] <= 0.2
-        if len(observed_points)
-        else np.zeros(len(points), dtype=bool)
-    )
+    if len(observed_points):
+        distances, _ = cKDTree(observed_points).query(points)
+        observed = distances <= 0.2
+    else:
+        observed = np.zeros(len(points), dtype=bool)
+
     footprints = footprint_samples(places)
     supported = navmesh_support(footprints, vertices, faces)
     edge_support = _graph_edge_support(graph, vertices, faces)
@@ -309,25 +304,29 @@ def evaluate_mp3d(directory, *, samples=30000):
     region_info = {r["region_index"] + 1: r for r in info["R"]}
     prompts = task["embeddings"]["region_prompts"]
     names = room_label_ids([*ROOM_NAME_MAP.values(), *prompts])
-    truth_labels = np.array(
-        [
-            names.get(ROOM_NAME_MAP.get(region_info[int(i)]["label"]), 0) if i else 0
-            for i in reference
-        ]
-    )
+    truth_labels = np.zeros(len(reference), dtype=np.int64)
+    floor = np.zeros(len(reference), dtype=np.int64)
+    for index, room_id in enumerate(reference):
+        if not room_id:
+            continue
+
+        room = region_info[int(room_id)]
+        category = ROOM_NAME_MAP.get(room["label"])
+        truth_labels[index] = names.get(category, 0)
+        floor[index] = room["level_index"]
+
     parents = {place["id"]: place["parent"] for place in places}
     predicted = np.array([parents.get(int(i)) or 0 for i in assigned], dtype=np.int64)
     query_labels = [0, *(names[prompt] for prompt in prompts)]
-    predicted_labels = np.array(
-        [
-            query_labels[graph.get_node(int(i)).attributes.semantic_label] if i else 0
-            for i in predicted
-        ]
-    )
+    predicted_labels = np.zeros(len(predicted), dtype=np.int64)
+    for index, room_id in enumerate(predicted):
+        if not room_id:
+            continue
+
+        room = graph.get_node(int(room_id))
+        predicted_labels[index] = query_labels[room.attributes.semantic_label]
+
     floor_known = reference != 0
-    floor = np.array(
-        [region_info[int(i)]["level_index"] if i else 0 for i in reference]
-    )
     by_floor = _floor_coverage(
         reference,
         predicted,
@@ -357,28 +356,25 @@ def evaluate_mp3d(directory, *, samples=30000):
 
     from hydra_python.evaluation.timing import processing_rates
 
+    is_khronos = task["hydra"]["active_window"].get("type") == "ActiveWindow"
+    rates = processing_rates(directory, exclude_final_update=is_khronos)
+    seen_mapped = assigned[observed] != 0
+    observed_coverage = float(seen_mapped.mean()) if seen_mapped.size else None
+    unsupported_area = float(1 - supported.mean()) if supported.size else None
+    unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
+
     result = {
         "evaluator_sha256": _evaluator_fingerprint(),
-        "rates": processing_rates(
-            directory,
-            exclude_final_update=task["hydra"]["active_window"].get("type")
-            == "ActiveWindow",
-        ),
+        "rates": rates,
         "scene": scene["scene_id"],
         "semantics": task["semantics"]["type"],
         "place_count": len(places),
         "navmesh_area_m2": nav.navigable_area,
         "navmesh_coverage": float((assigned != 0).mean()),
         "observed_fraction": float(observed.mean()),
-        "observed_coverage": float((assigned[observed] != 0).mean())
-        if observed.any()
-        else None,
-        "unsupported_footprint_fraction": float(1 - supported.mean())
-        if len(supported)
-        else None,
-        "unsupported_edge_fraction": float(1 - np.mean(edge_support))
-        if edge_support
-        else None,
+        "observed_coverage": observed_coverage,
+        "unsupported_footprint_fraction": unsupported_area,
+        "unsupported_edge_fraction": unsupported_edges,
         "floors": by_floor,
         "connectivity": floor_connections(
             graph, nav, points, floor, floor_known, observed, edge_support
@@ -436,9 +432,9 @@ def plot_mp3d_result(directory):
     FigureCanvasAgg(figure)
     axes = figure.subplots(1, len(groups), squeeze=False)
     for axis, (name, mask) in zip(axes[0], groups):
-        status = np.where(
-            data["places"][mask] != 0, 2, data["observed"][mask].astype(int)
-        )
+        mapped = data["places"][mask] != 0
+        observed = data["observed"][mask].astype(int)
+        status = np.where(mapped, 2, observed)
         points = data["points"][mask]
         axis.scatter(
             points[:, 0], points[:, 1], c=status, cmap=colors, vmin=0, vmax=2, s=2

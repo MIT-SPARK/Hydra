@@ -21,35 +21,43 @@ def region_scores(reference, predicted, reference_labels, predicted_labels):
 
     missing = prediction == 0
     prediction[missing] = -np.arange(1, missing.sum() + 1)
-    _, a = np.unique(truth, return_inverse=True)
-    _, b = np.unique(prediction, return_inverse=True)
-    table = np.zeros((a.max() + 1, b.max() + 1), dtype=np.int64)
-    np.add.at(table, (a, b), 1)
-    observed = np.sum(table * (table - 1)) / 2
-    rows = table.sum(axis=1)
-    cols = table.sum(axis=0)
-    row_pairs = np.sum(rows * (rows - 1)) / 2
-    col_pairs = np.sum(cols * (cols - 1)) / 2
-    total = len(truth) * (len(truth) - 1) / 2
-    expected = row_pairs * col_pairs / total if total else 0
-    maximum = (row_pairs + col_pairs) / 2
-    ari = (
-        (observed - expected) / (maximum - expected)
-        if maximum != expected
-        else float(not missing.any())
-    )
-    union = table.sum(axis=1)[:, None] + table.sum(axis=0)[None, :] - table
+    reference_ids, reference_indices = np.unique(truth, return_inverse=True)
+    predicted_ids, predicted_indices = np.unique(prediction, return_inverse=True)
+    shape = (len(reference_ids), len(predicted_ids))
+    table = np.zeros(shape, dtype=np.int64)
+    np.add.at(table, (reference_indices, predicted_indices), 1)
+    observed_pairs = np.sum(table * (table - 1)) / 2
+    reference_counts = table.sum(axis=1)
+    predicted_counts = table.sum(axis=0)
+    reference_pairs = np.sum(reference_counts * (reference_counts - 1)) / 2
+    predicted_pairs = np.sum(predicted_counts * (predicted_counts - 1)) / 2
+    total_pairs = len(truth) * (len(truth) - 1) / 2
+    if total_pairs:
+        expected_pairs = reference_pairs * predicted_pairs / total_pairs
+    else:
+        expected_pairs = 0
+
+    maximum_pairs = (reference_pairs + predicted_pairs) / 2
+    if maximum_pairs == expected_pairs:
+        ari = float(not missing.any())
+    else:
+        ari = (observed_pairs - expected_pairs) / (maximum_pairs - expected_pairs)
+
+    combined_counts = reference_counts[:, None] + predicted_counts[None, :]
+    union = combined_counts - table
     iou = table / np.maximum(union, 1)
     # Missing samples must not become matched rooms.
-    room_ids = np.unique(prediction)
-    iou[:, room_ids < 0] = 0
+    iou[:, predicted_ids < 0] = 0
     rows, cols = linear_sum_assignment(-iou)
     categories = np.union1d(labels[labels > 0], semantics[semantics > 0])
-    semantic_iou = [
-        np.sum((labels == label) & (semantics == label))
-        / np.sum((labels == label) | (semantics == label))
-        for label in categories
-    ]
+    semantic_iou = []
+    for label in categories:
+        reference_mask = labels == label
+        predicted_mask = semantics == label
+        category_intersection = np.count_nonzero(reference_mask & predicted_mask)
+        category_union = np.count_nonzero(reference_mask | predicted_mask)
+        semantic_iou.append(category_intersection / category_union)
+
     return {
         "macro_iou": float(np.mean(semantic_iou)) if semantic_iou else None,
         "adjusted_rand": float(ari),

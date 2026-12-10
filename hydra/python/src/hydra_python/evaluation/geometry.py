@@ -38,41 +38,37 @@ def connectivity_scores(node_levels, edges, expected_connections):
         components += 1
 
     expected = set(expected_connections)
+    recovered_count = len(expected & recovered)
+    recall = recovered_count / len(expected) if expected else None
     return {
         "components": components,
         "expected_floor_connections": len(expected),
-        "recovered_floor_connections": len(expected & recovered),
-        "floor_connection_recall": len(expected & recovered) / len(expected)
-        if expected
-        else None,
+        "recovered_floor_connections": recovered_count,
+        "floor_connection_recall": recall,
     }
 
 
 def sample_navmesh(vertices, faces, count=30000, seed=42):
     """Uniform samples over triangle area; each sample has equal area weight."""
     triangles = np.asarray(vertices)[np.asarray(faces).reshape(-1, 3)]
-    areas = (
-        np.linalg.norm(
-            np.cross(
-                triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
-            ),
-            axis=1,
-        )
-        / 2
-    )
-    if areas.sum() <= 0:
+    first_edges = triangles[:, 1] - triangles[:, 0]
+    second_edges = triangles[:, 2] - triangles[:, 0]
+    normals = np.cross(first_edges, second_edges)
+    areas = np.linalg.norm(normals, axis=1) / 2
+    total_area = areas.sum()
+    if total_area <= 0:
         raise ValueError("Navigation mesh has no positive-area triangles")
 
     rng = np.random.default_rng(seed)
-    chosen = triangles[rng.choice(len(triangles), count, p=areas / areas.sum())]
+    probabilities = areas / total_area
+    indices = rng.choice(len(triangles), count, p=probabilities)
+    chosen = triangles[indices]
     uv = rng.random((count, 2))
     reflected = uv.sum(axis=1) > 1
     uv[reflected] = 1 - uv[reflected]
-    return (
-        chosen[:, 0]
-        + uv[:, :1] * (chosen[:, 1] - chosen[:, 0])
-        + uv[:, 1:] * (chosen[:, 2] - chosen[:, 0])
-    )
+    first_offsets = uv[:, :1] * (chosen[:, 1] - chosen[:, 0])
+    second_offsets = uv[:, 1:] * (chosen[:, 2] - chosen[:, 0])
+    return chosen[:, 0] + first_offsets + second_offsets
 
 
 def assign_places(points, places, height_tolerance=0.2):
@@ -106,18 +102,18 @@ def navmesh_support(points, vertices, faces, height_tolerance=0.2):
 
         lower = triangle[:, :2].min(axis=0)
         upper = triangle[:, :2].max(axis=0)
-        candidates = np.flatnonzero(
-            ~supported
-            & (points[:, :2] >= lower).all(axis=1)
-            & (points[:, :2] <= upper).all(axis=1)
-        )
-        uv = (points[candidates, :2] - triangle[0, :2]) @ np.linalg.inv(matrix).T
-        heights = triangle[0, 2] + uv[:, 0] * first[2] + uv[:, 1] * second[2]
-        inside = (
-            (uv >= -1e-8).all(axis=1)
-            & (uv.sum(axis=1) <= 1 + 1e-8)
-            & (np.abs(points[candidates, 2] - heights) <= height_tolerance)
-        )
+        above_lower = (points[:, :2] >= lower).all(axis=1)
+        below_upper = (points[:, :2] <= upper).all(axis=1)
+        candidates = np.flatnonzero(~supported & above_lower & below_upper)
+        offsets = points[candidates, :2] - triangle[0, :2]
+        uv = offsets @ np.linalg.inv(matrix).T
+        height_u = uv[:, 0] * first[2]
+        height_v = uv[:, 1] * second[2]
+        heights = triangle[0, 2] + height_u + height_v
+        nonnegative = (uv >= -1e-8).all(axis=1)
+        below_diagonal = uv.sum(axis=1) <= 1 + 1e-8
+        near_surface = np.abs(points[candidates, 2] - heights) <= height_tolerance
+        inside = nonnegative & below_diagonal & near_surface
         supported[candidates[inside]] = True
 
     return supported
@@ -141,12 +137,10 @@ def footprint_samples(places, count=10000, seed=42):
         upper = np.array(polygon.bounds[2:])
         while remaining:
             candidates = rng.uniform(lower, upper, size=(max(32, remaining * 2), 2))
-            accepted = candidates[
-                contains_xy(polygon, candidates[:, 0], candidates[:, 1])
-            ][:remaining]
-            points.extend(
-                np.column_stack((accepted, np.full(len(accepted), place["height"])))
-            )
+            inside = contains_xy(polygon, candidates[:, 0], candidates[:, 1])
+            accepted = candidates[inside][:remaining]
+            heights = np.full(len(accepted), place["height"])
+            points.extend(np.column_stack((accepted, heights)))
             remaining -= len(accepted)
 
     return np.array(points)

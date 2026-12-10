@@ -64,6 +64,7 @@ Frontend and backend updates follow the active window's configured output rate;
 they need not run for every input frame. Pending work finishes before saving.
 For ScanNet, `options.fps` replaces recorded timestamps with frame-index timing;
 set it when the recording has no timestamps.
+Set `hydra.save_raw_timing: true` to retain the update samples used by `hydra_python.evaluation.processing_rates`.
 
 ## Input formats
 
@@ -140,15 +141,21 @@ For seeded trajectories, `return_to_start: true` reserves distance and frame bud
 Set `hydra.paths: [khronos]` and `hydra.active_window.type: ActiveWindow`.
 Use `hydra.active_window.min_output_separation` for its output interval in seconds.
 
-## MP3D mapping and evaluation
+## MP3D evaluation
 
-Start with `hydra/config/datasets/mp3d_open_regions.yaml` and the `ade20k_mp3d` labelspace for Khronos instance tracking and open-vocabulary regions.
+For an MP3D run recorded with the settings below, evaluate the result in the Habitat environment with Hydra's `evaluation` extra installed:
 
-> :warning:**Warning**<br>
-> The example uses a single-surface traversability estimator and does not preserve overlapping floors.
+```bash
+hydra dataset evaluate-mp3d /results/TASK_ID
+```
 
-The detector excludes structural categories and unknown instances; adapt the filter when changing taxonomies.
-Add image embeddings, region queries, and evaluation observations to the run configuration:
+The evaluator writes `metrics.json` and `evaluation_samples.npz` into the result directory.
+It reports navigation coverage, room partitions and categories, object box overlap, and floor connectivity.
+Coverage, room, and object scores include both scene-wide results and results restricted to observed annotations.
+
+### Prepare the run
+
+Before planning tasks, configure the observations and region queries needed for evaluation:
 
 ```yaml
 embeddings:
@@ -159,20 +166,14 @@ embeddings:
 evaluation: {floor_labels: [2, 16]}
 ```
 
-Image features and region queries use the same local model snapshot.
-Prompt order assigns region label IDs starting at 1.
-The `evaluation` section records annotated floor observations and object visibility for scoring; these annotations are separate from learned predictions.
+`floor_labels` selects annotated categories produced by the Habitat reader's `category_mapping`.
+The example uses floor and stair labels from `ade20k_mp3d`.
+Observations retain the annotated surfaces and object visibility needed to score runs that use learned predictions.
+Image features and region queries use the same local model snapshot; prompt order assigns region label IDs starting at 1.
 
-Install `hydra_python[evaluation]` and use the Habitat environment to evaluate a completed run:
-
-```bash
-hydra dataset evaluate-mp3d /results/TASK_ID
-```
-
-This writes `metrics.json` and `evaluation_samples.npz` beside the saved graph.
-Coverage and room scores distinguish overlapping floors and report both whole-scene and observed-area results.
-Object scores compare axis-aligned envelopes of the annotated and predicted boxes.
-To include processing rates, enable `hydra.save_raw_timing: true` before mapping.
+For Khronos instance tracking and open-vocabulary regions, load `hydra/config/datasets/mp3d_open_regions.yaml` in the run's `hydra` settings and use the `ade20k_mp3d` labelspace.
+Its object filter excludes structural categories, so update that filter when changing taxonomies.
+Plan and run the tasks using the [commands above](#configure-and-run), then evaluate the resulting directory.
 
 ## Results
 

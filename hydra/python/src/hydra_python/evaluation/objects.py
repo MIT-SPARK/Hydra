@@ -8,14 +8,12 @@ def box_iou(first, second):
     """Intersection over union of axis-aligned 3D boxes, represented by min/max."""
     first = np.asarray(first)
     second = np.asarray(second)
-    intersection = np.maximum(
-        0, np.minimum(first[1], second[1]) - np.maximum(first[0], second[0])
-    ).prod()
-    union = (
-        np.maximum(0, first[1] - first[0]).prod()
-        + np.maximum(0, second[1] - second[0]).prod()
-        - intersection
-    )
+    lower = np.maximum(first[0], second[0])
+    upper = np.minimum(first[1], second[1])
+    intersection = np.maximum(0, upper - lower).prod()
+    first_volume = np.maximum(0, first[1] - first[0]).prod()
+    second_volume = np.maximum(0, second[1] - second[0]).prod()
+    union = first_volume + second_volume - intersection
     return float(intersection / union) if union else 0.0
 
 
@@ -31,31 +29,27 @@ def object_scores(predictions, reference, threshold):
                 scores[i, j] = box_iou(prediction["box"], target["box"])
 
     valid = scores >= threshold
-    rows, cols = linear_sum_assignment(
-        -(valid * (min(scores.shape, default=0) + 1 + scores))
-    )
+    # Prefer more valid matches before comparing their overlap.
+    match_bonus = min(scores.shape, default=0) + 1
+    rewards = valid * (match_bonus + scores)
+    rows, cols = linear_sum_assignment(-rewards)
     matches = [(int(i), int(j)) for i, j in zip(rows, cols) if valid[i, j]]
     count = len(matches)
     precision = count / len(predictions) if predictions else 0.0
     recall = count / len(reference) if reference else 0.0
-    errors = [
-        np.linalg.norm(
-            np.mean(predictions[i]["box"], axis=0)
-            - np.mean(reference[j]["box"], axis=0)
-        )
-        for i, j in matches
-    ]
+    errors = []
+    for i, j in matches:
+        predicted_center = np.mean(predictions[i]["box"], axis=0)
+        reference_center = np.mean(reference[j]["box"], axis=0)
+        errors.append(np.linalg.norm(predicted_center - reference_center))
+
     matched_predictions = {row for row, _ in matches}
-    duplicate = sum(
-        np.any(valid[i])
-        for i in range(len(predictions))
-        if i not in matched_predictions
-    )
+    unmatched = set(range(len(predictions))) - matched_predictions
+    duplicate = sum(bool(valid[i].any()) for i in unmatched)
     f1 = None
     if reference:
-        f1 = (
-            2 * precision * recall / (precision + recall) if precision + recall else 0.0
-        )
+        denominator = precision + recall
+        f1 = 2 * precision * recall / denominator if denominator else 0.0
 
     return {
         "precision": precision,
@@ -92,14 +86,13 @@ def find_object_matches(reference, prediction, tolerance_m=0.1, labels_to_skip=N
     for row, candidate in enumerate(candidates):
         for col, target in enumerate(targets):
             if candidate.attributes.semantic_label == target.attributes.semantic_label:
-                distances[row, col] = np.linalg.norm(
-                    candidate.attributes.position - target.attributes.position
-                )
+                offset = candidate.attributes.position - target.attributes.position
+                distances[row, col] = np.linalg.norm(offset)
 
     valid = distances <= tolerance_m
-    costs = np.where(
-        valid, distances / max(tolerance_m, 1e-12), min(distances.shape, default=0) + 1
-    )
+    distance_scale = max(tolerance_m, 1e-12)
+    unmatched_cost = min(distances.shape, default=0) + 1
+    costs = np.where(valid, distances / distance_scale, unmatched_cost)
     rows, cols = linear_sum_assignment(costs)
     return {
         candidates[i].id.value: targets[j].id.value
