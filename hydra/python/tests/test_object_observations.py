@@ -32,7 +32,7 @@ def test_observed_object_bounds_keep_identities_and_transform_depth(tmp_path):
     assert "0" not in result
 
 
-def test_object_surfaces_preserve_identity_without_assuming_label_mapping(tmp_path):
+def test_object_geometry_preserves_identity_without_assuming_label_mapping(tmp_path):
     camera = SimpleNamespace(
         width=2, height=1, fx=1, fy=1, cx=0, cy=0, min_range=0.1, max_range=3
     )
@@ -40,6 +40,7 @@ def test_object_surfaces_preserve_identity_without_assuming_label_mapping(tmp_pa
         camera,
         {
             "object_surface_resolution": 0.02,
+            "object_bounds": True,
             "object_stride": 1,
         },
     )
@@ -60,4 +61,8 @@ def test_object_surfaces_preserve_identity_without_assuming_label_mapping(tmp_pa
     with np.load(tmp_path / "object_surfaces.npz") as surfaces:
         assert sorted(surfaces.files) == ["1", "2"]
         assert surfaces["1"].shape == (1, 3)
-        np.testing.assert_allclose(surfaces["1"][0], [-9.99, 0.01, 1.01], atol=1e-5)
+        np.testing.assert_allclose(surfaces["1"], [[-9.99, 0.01, 1.01]], atol=1e-5)
+        np.testing.assert_allclose(surfaces["2"], [[-8.99, 0.01, 1.01]], atol=1e-5)
+
+    bounds = json.loads((tmp_path / "observed_objects.json").read_text())
+    assert bounds == {"1": [[-10, 0, 1], [-10, 0, 1]], "2": [[-9, 0, 1], [-9, 0, 1]]}

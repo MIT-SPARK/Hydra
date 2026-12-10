@@ -57,3 +57,24 @@ def test_missing_reference_geometry_remains_visible_in_the_report():
     assert result["missing_reference_geometry"] == [7]
     assert len(result["per_object"]) == 1
     assert result["macro"]["0.05"] == {"precision": 0.0, "recall": 0.0}
+
+
+def test_hydra_surface_geometry_uses_scene_mesh_coordinates():
+    graph = spark_dsg.SceneGraph()
+    mesh = spark_dsg.Mesh()
+    mesh.resize_vertices(2)
+    mesh.set_pos(0, [-2.0, 1.0, 3.0])
+    mesh.set_pos(1, [-1.8, 1.0, 3.0])
+    graph.mesh = mesh
+    attrs = spark_dsg.ObjectNodeAttributes()
+    attrs.bounding_box = spark_dsg.BoundingBox(np.ones(3), np.array([-2.0, 1.0, 3.0]))
+    attrs.semantic_label = 3
+    attrs.mesh_connections = [0, 1]
+    graph.add_node(spark_dsg.DsgLayers.OBJECTS, spark_dsg.NodeSymbol("O", 1), attrs)
+    result = object_surface_scores(
+        graph,
+        [{"id": 1, "label": 3, "box": [[-2.5, 0.5, 2.5], [-1.5, 1.5, 3.5]]}],
+        {"1": np.array([[-2.0, 1.0, 3.0], [-1.8, 1.0, 3.0]])},
+    )
+    assert result["per_object"][0]["predicted_points"] == 2
+    assert result["macro"]["0.05"] == {"precision": 1.0, "recall": 1.0}

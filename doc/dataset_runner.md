@@ -233,6 +233,19 @@ The resulting `observed_objects.json` records world-frame bounds separately for 
 The evaluator expands these bounds to voxel edges using the tracker's `voxel_size`, or 0.1 m when no tracker voxel size is configured.
 These bounds use unfiltered depth extrema, so depth and annotation outliers can enlarge them.
 
+### Surface precision and recall
+
+To also record visible annotated surfaces, set `evaluation.object_surface_resolution: 0.02` before planning tasks.
+`evaluation.object_stride` controls pixel sampling for both bounds and surfaces.
+The run stores deduplicated 2 cm cells per annotated instance in `object_surfaces.npz`.
+Instance identities are preserved independently of the image label vocabulary.
+
+`evaluate-objects` reports nearest-point precision and recall at 5 cm and 10 cm for category-aware, one-to-one box associations at IoU 0.25.
+Missed objects and missing reference surfaces contribute zero scores; references without recorded surfaces are also listed in the report.
+Khronos triangle meshes are sampled uniformly over area; point clouds use retained vertices.
+Hydra objects use their associated scene-mesh vertices in world coordinates.
+These scores compare observed depth surfaces, while object F1 uses the full annotation boxes.
+
 ## Results
 
 Results are saved under `/results/TASK_ID`, containing `backend/dsg.sparkdsg`,

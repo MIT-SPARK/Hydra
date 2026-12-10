@@ -7,6 +7,11 @@ import numpy as np
 from hydra_python.datasets.artifacts import write_json
 
 
+def _cell_centers(cells, resolution):
+    indices = np.asarray(sorted(cells), dtype=np.float32).reshape(-1, 3)
+    return (indices + 0.5) * resolution
+
+
 class Observations:
     def __init__(self, camera, config):
         self.camera = camera
@@ -50,11 +55,8 @@ class Observations:
         self.object_frames.update(
             int(i) for i, count in zip(ids, counts) if count >= 100
         )
-        if self.record_object_bounds:
-            self.add_object_bounds(frame, valid)
-
-        if self.object_surface_resolution:
-            self.add_object_surfaces(frame, valid)
+        if self.record_object_bounds or self.object_surface_resolution:
+            self._add_object_geometry(frame, valid)
 
         rows, cols = np.where(
             valid[::4, ::4] & np.isin(frame.labels[::4, ::4], self.floor_labels)
@@ -72,7 +74,7 @@ class Observations:
         points = np.column_stack((x, y, depth))
         return points @ frame.world_T_body[:3, :3].T + frame.world_T_body[:3, 3]
 
-    def add_object_bounds(self, frame, valid):
+    def _add_object_geometry(self, frame, valid):
         stride = self.object_stride
         rows, cols = np.where(
             valid[::stride, ::stride] & (frame.instances[::stride, ::stride] != 0)
@@ -80,7 +82,15 @@ class Observations:
         rows = rows * stride
         cols = cols * stride
         points = self.points(frame, rows, cols)
-        ids, inverse = np.unique(frame.instances[rows, cols], return_inverse=True)
+        ids = frame.instances[rows, cols]
+        if self.record_object_bounds:
+            self._add_object_bounds(ids, points)
+
+        if self.object_surface_resolution:
+            self._add_object_surfaces(ids, points)
+
+    def _add_object_bounds(self, instance_ids, points):
+        ids, inverse = np.unique(instance_ids, return_inverse=True)
         lower = np.full((len(ids), 3), np.inf)
         upper = np.full((len(ids), 3), -np.inf)
         np.minimum.at(lower, inverse, points)
@@ -93,17 +103,8 @@ class Observations:
 
             self.object_bounds[int(instance)] = np.array([low, high])
 
-    def add_object_surfaces(self, frame, valid):
-        stride = self.object_stride
-        selected = valid[::stride, ::stride] & (
-            frame.instances[::stride, ::stride] != 0
-        )
-        rows, cols = np.where(selected)
-        rows *= stride
-        cols *= stride
-        points = self.points(frame, rows, cols)
+    def _add_object_surfaces(self, ids, points):
         cells = np.floor(points / self.object_surface_resolution).astype(np.int32)
-        ids = frame.instances[rows, cols]
         for instance in np.unique(ids):
             unique = np.unique(cells[ids == instance], axis=0)
             self.object_surfaces.setdefault(int(instance), set()).update(
@@ -111,18 +112,14 @@ class Observations:
             )
 
     def save(self, directory):
-        cells = np.array(sorted(self.surface_cells), dtype=np.float32).reshape(-1, 3)
-        points = (cells + 0.5) * 0.1
+        points = _cell_centers(self.surface_cells, 0.1)
         np.save(directory / "observed_surfaces.npy", points)
         write_json(directory / "visible_objects.json", dict(self.object_frames))
         if self.object_surface_resolution:
             np.savez_compressed(
                 directory / "object_surfaces.npz",
                 **{
-                    str(instance): (
-                        np.asarray(sorted(cells), dtype=np.float32).reshape(-1, 3) + 0.5
-                    )
-                    * self.object_surface_resolution
+                    str(instance): _cell_centers(cells, self.object_surface_resolution)
                     for instance, cells in self.object_surfaces.items()
                 },
             )

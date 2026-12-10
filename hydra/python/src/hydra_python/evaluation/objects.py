@@ -17,8 +17,8 @@ def box_iou(first, second):
     return float(intersection / union) if union else 0.0
 
 
-def object_scores(predictions, reference, threshold):
-    """Match same-category boxes once; duplicates remain false positives."""
+def match_object_boxes(predictions, reference, threshold):
+    """Return one-to-one index pairs and the number of duplicate predictions."""
     if not 0 < threshold <= 1:
         raise ValueError("Object IoU threshold must be in (0, 1]")
 
@@ -34,6 +34,15 @@ def object_scores(predictions, reference, threshold):
     rewards = valid * (match_bonus + scores)
     rows, cols = linear_sum_assignment(-rewards)
     matches = [(int(i), int(j)) for i, j in zip(rows, cols) if valid[i, j]]
+    matched_predictions = {row for row, _ in matches}
+    unmatched = set(range(len(predictions))) - matched_predictions
+    duplicate = sum(bool(valid[i].any()) for i in unmatched)
+    return matches, duplicate
+
+
+def object_scores(predictions, reference, threshold):
+    """Match same-category boxes once; duplicates remain false positives."""
+    matches, duplicate = match_object_boxes(predictions, reference, threshold)
     count = len(matches)
     precision = count / len(predictions) if predictions else 0.0
     recall = count / len(reference) if reference else 0.0
@@ -43,9 +52,6 @@ def object_scores(predictions, reference, threshold):
         reference_center = np.mean(reference[j]["box"], axis=0)
         errors.append(np.linalg.norm(predicted_center - reference_center))
 
-    matched_predictions = {row for row, _ in matches}
-    unmatched = set(range(len(predictions))) - matched_predictions
-    duplicate = sum(bool(valid[i].any()) for i in unmatched)
     f1 = None
     if reference:
         denominator = precision + recall

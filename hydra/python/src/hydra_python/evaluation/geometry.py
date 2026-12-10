@@ -48,13 +48,18 @@ def connectivity_scores(node_levels, edges, expected_connections):
     }
 
 
-def sample_navmesh(vertices, faces, count=30000, seed=42):
-    """Uniform samples over triangle area; each sample has equal area weight."""
-    triangles = np.asarray(vertices)[np.asarray(faces).reshape(-1, 3)]
+def triangle_areas(triangles):
+    """Areas of triangles represented by three 3D vertices."""
     first_edges = triangles[:, 1] - triangles[:, 0]
     second_edges = triangles[:, 2] - triangles[:, 0]
     normals = np.cross(first_edges, second_edges)
-    areas = np.linalg.norm(normals, axis=1) / 2
+    return np.linalg.norm(normals, axis=1) / 2
+
+
+def sample_navmesh(vertices, faces, count=30000, seed=42):
+    """Uniform samples over triangle area; each sample has equal area weight."""
+    triangles = np.asarray(vertices)[np.asarray(faces).reshape(-1, 3)]
+    areas = triangle_areas(triangles)
     total_area = areas.sum()
     if total_area <= 0:
         raise ValueError("Navigation mesh has no positive-area triangles")
