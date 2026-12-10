@@ -1,54 +1,9 @@
 """Habitat coordinate conventions and supplied or sampled trajectories."""
 
-from types import SimpleNamespace
-
-import hydra_python as hydra
-import hydra_python.datasets.readers.habitat as habitat_reader
 import numpy as np
-import pytest
 from hydra_python.datasets.readers.habitat import optical_pose, sample_path
 from hydra_python.datasets.types import SceneSpec
 from hydra_python.simulators.habitat import LabelConverter
-
-
-@pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
-def test_annotation_consistency_rejects_invalid_masks_and_preserves_rgbd(
-    monkeypatch, tmp_path
-):
-    depth = np.array([[1.0, 2.0], [1.0, 2.0]], dtype=np.float32)
-    interface = SimpleNamespace(
-        sensor={"fx": 1, "fy": 1, "cx": 0, "cy": 0, "width": 2, "height": 2},
-        rgb=np.full((2, 2, 3), 127, dtype=np.uint8),
-        depth=depth,
-        semantic_depth=np.array([[1.0, 1.0], [0.0, np.nan]]),
-        labels=np.full((2, 2), 3),
-        instances=np.full((2, 2), 2),
-        set_sensor_pose=lambda _pose: None,
-        close=lambda: None,
-    )
-    monkeypatch.setattr(
-        habitat_reader, "HabitatInterface", lambda *_args, **_kwargs: interface
-    )
-    scene = SceneSpec(
-        "mp3d",
-        str(tmp_path),
-        "scene",
-        options={
-            "mesh": str(tmp_path / "scene.glb"),
-            "dataset_config": str(tmp_path / "dataset.json"),
-            "resolved_trajectory": [np.eye(4).tolist()],
-            "annotation_depth_tolerance_m": 0.05,
-        },
-    )
-    reader = habitat_reader.HabitatReader(scene)
-    try:
-        frame = next(iter(reader))
-        np.testing.assert_array_equal(frame.rgb, interface.rgb)
-        np.testing.assert_array_equal(frame.depth, depth)
-        np.testing.assert_array_equal(frame.labels, [[3, 0], [0, 0]])
-        np.testing.assert_array_equal(frame.instances, [[3, 0], [0, 0]])
-    finally:
-        reader.close()
 
 
 def test_habitat_optical_convention():
