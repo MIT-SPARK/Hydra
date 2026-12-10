@@ -1,4 +1,4 @@
-"""Headless Habitat rendering and resolved, reproducible camera trajectories."""
+"""Habitat frames and reproducible camera trajectories."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -26,12 +26,12 @@ class HabitatReader:
 
         self.scene = scene
         opts = scene.options
-        reference = opts.get("trajectory", {}).get("type") == "hovsg"
+        hovsg = opts.get("trajectory", {}).get("type") == "hovsg"
         self.interface = HabitatInterface(
             opts["mesh"],
             dataset_config=Path(opts["dataset_config"]).resolve(),
-            width=opts.get("width", 1080 if reference else 640),
-            height=opts.get("height", 720 if reference else 480),
+            width=opts.get("width", 1080 if hovsg else 640),
+            height=opts.get("height", 720 if hovsg else 480),
             hfov=opts.get("hfov", 90.0),
             gpu_device_id=opts.get("gpu_device_id", 0),
             enable_physics=False,
@@ -49,15 +49,16 @@ class HabitatReader:
         for index, raw in enumerate(opts["resolved_trajectory"]):
             pose = np.asarray(raw, dtype=float)
             self.interface.set_sensor_pose(pose)
-            raw_instances = np.asarray(self.interface.instances, dtype=np.int32)
+            instances = np.asarray(self.interface.instances, dtype=np.int32)
+            instances = np.where(instances >= 0, instances + 1, 0)
             yield Frame(
-                str(index),
-                round(index * 1e9 / fps),
-                optical_pose(pose),
-                self.interface.rgb.copy(),
-                np.array(self.interface.depth, dtype=np.float32),
-                self.interface.labels,
-                np.where(raw_instances >= 0, raw_instances + 1, 0),
+                source_id=str(index),
+                timestamp_ns=round(index * 1e9 / fps),
+                world_T_body=optical_pose(pose),
+                rgb=self.interface.rgb.copy(),
+                depth=np.array(self.interface.depth, dtype=np.float32),
+                labels=self.interface.labels,
+                instances=instances,
             )
 
 
@@ -86,6 +87,7 @@ def sample_path(
             continue
 
         yaw = np.arctan2(-vector[0], -vector[2])
+        rotation = Rotation.from_euler("y", yaw).as_matrix()
         for offset in np.arange(0.0, length, step_m):
             if len(poses) >= max_frames or distance >= max_distance_m:
                 return poses, distance
@@ -102,7 +104,7 @@ def sample_path(
                 distance += increment
 
             pose = np.eye(4)
-            pose[:3, :3] = Rotation.from_euler("y", yaw).as_matrix()
+            pose[:3, :3] = rotation
             pose[:3, 3] = position + [0, sensor_height_m, 0]
             poses.append(pose.tolist())
             previous = position
@@ -110,10 +112,22 @@ def sample_path(
     return poses, distance
 
 
-def seeded_route(pathfinder, options, island):
-    """Greedy coverage of sampled viewpoints within one connected navigable island."""
+def _shortest_path(pathfinder, start, end):
     import habitat_sim
 
+    path = habitat_sim.ShortestPath()
+    path.requested_start = start
+    path.requested_end = end
+    return path if pathfinder.find_path(path) else None
+
+
+def _path_frame_count(points, step_m):
+    lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    return int(np.ceil(lengths / step_m).sum())
+
+
+def seeded_route(pathfinder, options, island):
+    """Greedy coverage of sampled viewpoints within one connected navigable island."""
     pathfinder.seed(int(options.get("seed", 0)))
     targets = np.array(
         [
@@ -128,6 +142,8 @@ def seeded_route(pathfinder, options, island):
     step = options.get("step_m", 0.2)
     distance_limit = options.get("max_distance_m", 300.0)
     frame_limit = options.get("max_frames", 2000)
+    sensor_height = options.get("sensor_height_m", 1.5)
+    return_to_start = options.get("return_to_start", False)
     if step <= 0 or distance_limit <= 0 or frame_limit <= 0:
         raise ValueError(
             "Trajectory step, distance, and frame budgets must be positive"
@@ -141,33 +157,21 @@ def seeded_route(pathfinder, options, island):
     while remaining and len(poses) < frame_limit and distance < distance_limit:
         scores = [min(np.linalg.norm(p - v) for v in visited) for p in remaining]
         target = remaining.pop(int(np.argmax(scores)))
-        path = habitat_sim.ShortestPath()
-        path.requested_start = current
-        path.requested_end = target
-        if not pathfinder.find_path(path):
+        path = _shortest_path(pathfinder, current, target)
+        if path is None:
             continue
 
         reserve_distance = 0.0
         reserve_frames = 0
-        if options.get("return_to_start", False):
-            home = habitat_sim.ShortestPath()
-            home.requested_start = target
-            home.requested_end = targets[0]
-            if not pathfinder.find_path(home):
+        if return_to_start:
+            home = _shortest_path(pathfinder, target, targets[0])
+            if home is None:
                 continue
 
+            # Leave slack for joining sampled legs, which omit segment endpoints.
             reserve_distance = home.geodesic_distance + step
-            reserve_frames = (
-                sum(
-                    int(np.ceil(np.linalg.norm(end - start) / step))
-                    for start, end in zip(home.points[:-1], home.points[1:])
-                )
-                + 2
-            )
-            forward_frames = sum(
-                int(np.ceil(np.linalg.norm(end - start) / step))
-                for start, end in zip(path.points[:-1], path.points[1:])
-            )
+            reserve_frames = _path_frame_count(home.points, step) + 2
+            forward_frames = _path_frame_count(path.points, step)
             if (
                 distance + path.geodesic_distance + reserve_distance > distance_limit
                 or len(poses) + forward_frames + reserve_frames > frame_limit
@@ -179,22 +183,17 @@ def seeded_route(pathfinder, options, island):
             step_m=step,
             max_distance_m=distance_limit - distance - reserve_distance,
             max_frames=frame_limit - len(poses) - reserve_frames,
-            sensor_height_m=options.get("sensor_height_m", 1.5),
+            sensor_height_m=sensor_height,
             start=visited[-1] if poses else None,
         )
         poses.extend(segment)
         distance += increment
-        visited.extend(
-            np.asarray(p)[:3, 3] - [0, options.get("sensor_height_m", 1.5), 0]
-            for p in segment
-        )
+        visited.extend(np.asarray(p)[:3, 3] - [0, sensor_height, 0] for p in segment)
         current = np.asarray(path.points[-1])
 
-    if poses and options.get("return_to_start", False):
-        home = habitat_sim.ShortestPath()
-        home.requested_start = current
-        home.requested_end = targets[0]
-        if not pathfinder.find_path(home):
+    if poses and return_to_start:
+        home = _shortest_path(pathfinder, current, targets[0])
+        if home is None:
             raise ValueError("Unable to return to the trajectory's starting point")
 
         segment, _ = sample_path(
@@ -202,7 +201,7 @@ def seeded_route(pathfinder, options, island):
             step_m=step,
             max_distance_m=distance_limit - distance,
             max_frames=frame_limit - len(poses),
-            sensor_height_m=options.get("sensor_height_m", 1.5),
+            sensor_height_m=sensor_height,
             start=visited[-1],
         )
         poses.extend(segment)
@@ -213,6 +212,29 @@ def seeded_route(pathfinder, options, island):
     return poses
 
 
+def _resolve_supplied_trajectory(scene, options):
+    path = Path(options["poses"]).resolve()
+    poses = np.loadtxt(path, ndmin=2).reshape(-1, 4, 4)
+    convention = options.get(
+        "convention", "habitat-camera" if options["type"] == "hovsg" else None
+    )
+    if convention == "world-optical":
+        poses = np.linalg.inv(WORLD_T_HABITAT) @ poses @ GL_T_OPTICAL
+    elif convention != "habitat-camera":
+        raise ValueError(
+            "Supplied poses require convention: world-optical or habitat-camera"
+        )
+
+    return replace(
+        scene,
+        options={
+            **scene.options,
+            "resolved_trajectory": poses.tolist(),
+            "trajectory": {**options, "poses": str(path)},
+        },
+    )
+
+
 def resolve_trajectories(scene):
     """Resolve supplied/HOV-SG poses, or create one task per eligible island."""
     options = scene.options.get("trajectory", {"type": "seeded"})
@@ -221,26 +243,7 @@ def resolve_trajectories(scene):
 
     kind = options["type"]
     if kind in ("hovsg", "supplied"):
-        path = Path(options["poses"]).resolve()
-        poses = np.loadtxt(path, ndmin=2).reshape(-1, 4, 4)
-        convention = options.get(
-            "convention", "habitat-camera" if kind == "hovsg" else None
-        )
-        if convention == "world-optical":
-            poses = np.linalg.inv(WORLD_T_HABITAT) @ poses @ GL_T_OPTICAL
-        elif convention != "habitat-camera":
-            raise ValueError(
-                "Supplied poses require convention: world-optical or habitat-camera"
-            )
-
-        yield replace(
-            scene,
-            options={
-                **scene.options,
-                "resolved_trajectory": poses.tolist(),
-                "trajectory": {**options, "poses": str(path)},
-            },
-        )
+        yield _resolve_supplied_trajectory(scene, options)
         return
 
     if kind != "seeded":
