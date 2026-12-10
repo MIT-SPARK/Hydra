@@ -218,6 +218,11 @@ The evaluator writes `object_metrics.json` with axis-aligned box scores for all 
 Per-object diagnostics report the best overlap with any category, the best overlap with the correct category, and the predicted-to-reference extent ratio along each world axis.
 Diagnostic candidates may repeat across references; precision, recall, and F1 use one-to-one matches.
 
+`object_association` reports detection precision, recall, F1, and mean IoU using a minimum association IoU of 0.10.
+Set `evaluation.object_association_iou: 0.05` for a looser gate.
+Mean IoU includes only associated pairs and is `null` when none are associated; unmatched predictions and references still affect F1.
+`objects_aabb` additionally reports scores at IoU 0.05, 0.10, 0.25, 0.50, and the configured gate.
+
 For ScanNet, reference boxes come from mesh instances in the native sensor trajectory frame and use NYU40 category IDs.
 Configure the run's labelspace and semantic mapping to use those IDs.
 Use `options.category_file` to override the default `scannetv2-labels.combined.tsv` in the ScanNet dataset root.
@@ -240,8 +245,11 @@ To also record visible annotated surfaces, set `evaluation.object_surface_resolu
 The run stores deduplicated 2 cm cells per annotated instance in `object_surfaces.npz`.
 Instance identities are preserved independently of the image label vocabulary.
 
-`evaluate-objects` reports nearest-point precision and recall at 5 cm and 10 cm for category-aware, one-to-one box associations at IoU 0.25.
-Missed objects and missing reference surfaces contribute zero scores; references without recorded surfaces are also listed in the report.
+`evaluate-objects` reports nearest-point precision and recall at 5 cm and 10 cm using the same association gate as object F1.
+`object_surfaces.matched_macro` averages scores over associations with recorded reference surfaces, and `scored_matches` gives their count.
+These means are `null` when no associations can be scored.
+`object_surfaces.macro` also includes missed objects and missing reference surfaces with zero scores.
+References without recorded surfaces are listed separately in the report.
 Khronos triangle meshes are sampled uniformly over area; point clouds use retained vertices.
 Hydra objects use their associated scene-mesh vertices in world coordinates.
 These scores compare observed depth surfaces, while object F1 uses the full annotation boxes.

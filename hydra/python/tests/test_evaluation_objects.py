@@ -1,9 +1,13 @@
-"""Object associations through the scene-graph API."""
+"""Object box associations, overlap quality, and graph-object scores."""
 
 import numpy as np
 import pytest
 import spark_dsg
-from hydra_python.evaluation.objects import object_box_diagnostics, score_objects
+from hydra_python.evaluation.objects import (
+    object_box_diagnostics,
+    object_scores,
+    score_objects,
+)
 
 
 def test_graph_object_matching_rejects_duplicate_predictions():
@@ -45,3 +49,37 @@ def test_box_diagnostics_leave_unmatched_extent_undefined():
     assert missing["prediction_id"] is None
     assert missing["extent_ratio"] is None
     assert missing["best_same_category_iou"] == 0
+
+
+def test_loose_associations_separate_detection_from_mean_overlap():
+    reference = [
+        {"label": 3, "box": [[0, 0, 0], [1, 1, 1]]},
+        {"label": 3, "box": [[2, 0, 0], [3, 1, 1]]},
+        {"label": 3, "box": [[4, 0, 0], [5, 1, 1]]},
+    ]
+    predictions = [
+        {"label": 3, "box": [[0, 0, 0], [0.2, 1, 1]]},
+        {"label": 3, "box": [[0, 0, 0], [0.1, 1, 1]]},
+        {"label": 3, "box": [[2, 0, 0], [2.5, 1, 1]]},
+        {"label": 4, "box": reference[2]["box"]},
+    ]
+    result = object_scores(predictions, reference, 0.1)
+    assert result["matched"] == 2
+    assert result["f1"] == pytest.approx(4 / 7)
+    assert result["mean_iou"] == pytest.approx(0.35)
+    assert result["duplicate_rate"] == 0.25
+    assert object_scores([], reference, 0.1)["mean_iou"] is None
+
+
+def test_associations_prioritize_detecting_both_objects_over_one_high_overlap():
+    reference = [
+        {"label": 3, "box": [[0, 0, 0], [1, 1, 1]]},
+        {"label": 3, "box": [[1, 0, 0], [2, 1, 1]]},
+    ]
+    predictions = [
+        {"label": 3, "box": [[0, 0, 0], [1.25, 1, 1]]},
+        {"label": 3, "box": [[0, 0, 0], [0.2, 1, 1]]},
+    ]
+    result = object_scores(predictions, reference, 0.1)
+    assert result["f1"] == 1
+    assert result["mean_iou"] == pytest.approx((0.125 + 0.2) / 2)

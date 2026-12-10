@@ -15,7 +15,7 @@ from hydra_python.evaluation.objects import (
     object_scores,
 )
 
-_IOU_THRESHOLDS = (0.05, 0.1, 0.25, 0.5)
+_IOU_THRESHOLDS = (0.25, 0.5)
 
 
 def reference_objects(info, category_mapping, object_labels):
@@ -153,13 +153,13 @@ def object_metrics(
 ):
     """Report full-scene and visible-object scores using the same matching policy."""
     visible = _visible_objects(reference, visibility)
-    thresholds = sorted({*_IOU_THRESHOLDS, association_iou})
+    thresholds = {0.05, DEFAULT_ASSOCIATION_IOU, *_IOU_THRESHOLDS, association_iou}
     scores = {
         str(threshold): {
             "all": object_scores(predictions, reference, threshold),
             "visible": object_scores(predictions, visible, threshold),
         }
-        for threshold in thresholds
+        for threshold in sorted(thresholds)
     }
     return {
         "reference": _reference_counts(reference, visible),

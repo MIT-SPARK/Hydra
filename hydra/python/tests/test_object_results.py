@@ -80,10 +80,11 @@ def test_scannet_reference_uses_instance_ids_categories_and_native_mesh_frame(
     np.testing.assert_array_equal(objects[0]["box"], [[10, 0, 1], [11, 1, 2]])
 
 
-@pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
-def test_saved_object_result_scores_observed_bounds_without_a_tracker(
-    scannet_scene, tmp_path
-):
+@pytest.fixture
+def saved_scannet_result(scannet_scene, tmp_path):
+    if hydra.BINDINGS_ERROR is not None:
+        pytest.skip("Hydra bindings required")
+
     import spark_dsg
 
     output = tmp_path / "result"
@@ -109,7 +110,56 @@ def test_saved_object_result_scores_observed_bounds_without_a_tracker(
         json.dumps({"1": [[10, 0, 1], [11, 1, 2]]})
     )
 
-    result = evaluate_object_result(output)
+    return output
+
+
+def test_saved_object_result_scores_observed_bounds_without_a_tracker(
+    saved_scannet_result,
+):
+    result = evaluate_object_result(saved_scannet_result)
     assert result["objects_aabb"]["0.5"]["visible"]["f1"] == 1
     assert result["annotation_geometry"]["observed_extent"]["0.5"]["f1"] == 1
-    assert json.loads((output / "object_metrics.json").read_text()) == result
+    assert (
+        json.loads((saved_scannet_result / "object_metrics.json").read_text()) == result
+    )
+
+
+def test_configured_association_gate_controls_detection_and_surface_scores(
+    saved_scannet_result,
+):
+    import spark_dsg
+
+    graph_path = saved_scannet_result / "backend/dsg.sparkdsg"
+    graph = spark_dsg.SceneGraph.load(graph_path)
+    attrs = graph.get_node(spark_dsg.NodeSymbol("O", 0)).attributes
+    attrs.bounding_box = spark_dsg.BoundingBox(
+        np.array([0.08, 1, 1]), np.array([10.04, 0.5, 1.5])
+    )
+    attrs.mesh_connections = [0]
+    graph.save(graph_path)
+    np.savez(saved_scannet_result / "object_surfaces.npz", **{"1": [[10, 0, 1]]})
+    task_path = saved_scannet_result / "task.json"
+    task = json.loads(task_path.read_text())
+    task["evaluation"] = {"object_association_iou": 0.05}
+    task_path.write_text(json.dumps(task))
+
+    loose = evaluate_object_result(saved_scannet_result)
+    assert loose["object_association"]["visible"]["f1"] == 1
+    assert loose["object_association"]["visible"]["mean_iou"] == pytest.approx(
+        0.08, abs=1e-6
+    )
+    assert loose["object_surfaces"]["association_iou"] == 0.05
+    assert loose["object_surfaces"]["matched_macro"]["0.05"] == {
+        "precision": 1,
+        "recall": 1,
+    }
+
+    task["evaluation"]["object_association_iou"] = 0.1
+    task_path.write_text(json.dumps(task))
+    strict = evaluate_object_result(saved_scannet_result)
+    assert strict["object_association"]["visible"]["f1"] == 0
+    assert strict["object_association"]["visible"]["mean_iou"] is None
+    assert strict["object_surfaces"]["matched_macro"]["0.05"] == {
+        "precision": None,
+        "recall": None,
+    }
