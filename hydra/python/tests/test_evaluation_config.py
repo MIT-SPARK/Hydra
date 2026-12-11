@@ -77,8 +77,14 @@ def test_pipeline_merge_respects_file_order(tmp_path):
     (tmp_path / "scene/scene.json").write_text("{}")
     first = tmp_path / "first.yaml"
     second = tmp_path / "second.yaml"
-    first.write_text("paths: [first]\nbackend: {flag: true, nested: {weight: 1}}\n")
-    second.write_text("paths: [second]\nbackend: {nested: {weight: 2}}\n")
+    first.write_text(
+        "paths: [first]\nbackend: {flag: true, nested: {weight: 1}}\n"
+        "mode: {type: first}\noverride: false\n"
+    )
+    second.write_text(
+        "paths: [second]\nbackend: {nested: {weight: 2}}\n"
+        "mode: second\noverride: {enabled: true}\n"
+    )
     config = {
         "datasets": [{"type": "prepared", "root": str(tmp_path)}],
         "hydra": [str(first), str(second)],
@@ -87,4 +93,6 @@ def test_pipeline_merge_respects_file_order(tmp_path):
     assert task["hydra"] == {
         "paths": ["second"],
         "backend": {"flag": True, "nested": {"weight": 2}},
+        "mode": "second",
+        "override": {"enabled": True},
     }

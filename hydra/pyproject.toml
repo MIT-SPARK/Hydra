@@ -12,7 +12,6 @@ requires-python = ">=3.12"
 dependencies = [
     "click",
     "imageio[tifffile]",
-    "mergedeep",
     "numpy",
     "pyyaml",
     "rich",

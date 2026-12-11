@@ -7,7 +7,6 @@ from itertools import islice
 from pathlib import Path
 
 import yaml
-from mergedeep import merge
 
 from hydra_python.datasets.readers import discover
 from hydra_python.evaluation.config import EvaluationConfig
@@ -63,11 +62,23 @@ def scene_variants(scene):
     return scenes
 
 
+def _merge_settings(target, source):
+    for key, value in source.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            _merge_settings(target[key], value)
+        else:
+            target[key] = value
+
+
 def load_pipeline_settings(settings):
     if not isinstance(settings, list):
         return settings
 
-    return merge({}, *(yaml.safe_load(Path(path).read_text()) for path in settings))
+    merged = {}
+    for path in settings:
+        _merge_settings(merged, yaml.safe_load(Path(path).read_text()))
+
+    return merged
 
 
 def plan(config):
