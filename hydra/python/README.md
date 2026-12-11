@@ -242,7 +242,7 @@ print(scores.precision, scores.recall, scores.f1)
 ```
 
 Objects match when their categories agree and their node centroids are within 0.25 meters.
-Omit the association argument to use the default IoU gate of 0.10.
+Omit the association argument to use the default IoU threshold of 0.10.
 Matching is one-to-one, so duplicate predictions count against precision.
 For dataset-level navigation, room, and object metrics, see [MP3D evaluation](../../doc/dataset_runner.md#mp3d-evaluation).
 For saved object and annotation-bound comparisons on ScanNet or MP3D, see [object evaluation](../../doc/dataset_runner.md#object-evaluation).

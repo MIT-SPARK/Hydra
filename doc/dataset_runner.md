@@ -248,7 +248,7 @@ Graph centroids use node positions, and reference centroids use annotation box c
 Both strategies match one-to-one and maximize the number of valid associations before optimizing overlap or distance.
 Precision, recall, and F1 measure object presence; mean IoU and localization error describe the associated geometry separately.
 Mean IoU is `null` when no pairs match, and recall and F1 are `null` when no reference objects exist.
-`objects.aabb` additionally reports IoU-gated scores at 0.05, 0.10, 0.25, 0.50, and the configured IoU threshold.
+`objects.aabb` additionally reports scores at IoU thresholds of 0.05, 0.10, 0.25, and 0.50, plus the configured IoU threshold.
 
 For ScanNet, reference boxes come from mesh instances in the native sensor trajectory frame and use NYU40 category IDs.
 Configure the run's labelspace and semantic mapping to use those IDs.

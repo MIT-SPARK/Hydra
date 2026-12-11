@@ -144,13 +144,13 @@ def object_report(directory, task, graph, reference, config):
         result[population] = asdict(object_scores(predictions, targets, matches))
         for threshold in sorted(thresholds):
             policy = IoUAssociation(threshold=threshold)
-            gated = (
+            threshold_matches = (
                 matches
                 if policy == config.object_association
                 else match_objects(predictions, targets, policy)
             )
             result["aabb"].setdefault(str(threshold), {})[population] = asdict(
-                object_scores(predictions, targets, gated)
+                object_scores(predictions, targets, threshold_matches)
             )
 
         if population == "visible" and (directory / "object_surfaces.npz").exists():

@@ -103,7 +103,7 @@ def test_observed_bounds_without_tracker(saved_scannet_result):
     )
 
 
-def test_association_gate_controls_shared_scores(saved_scannet_result):
+def test_association_threshold_controls_shared_scores(saved_scannet_result):
     import spark_dsg
 
     graph_path = saved_scannet_result / "backend/dsg.sparkdsg"
