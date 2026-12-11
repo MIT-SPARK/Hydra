@@ -16,12 +16,6 @@
 namespace hydra_multi {
 namespace {
 
-static const auto registration =
-    config::RegistrationWithConfig<InitialAlignModule,
-                                   LoopClosureInitialAlignModule,
-                                   LoopClosureInitialAlignModule::Config>(
-        "LoopClosureInitialAlign");
-
 size_t numInliersFromWeights(const std::vector<double>& weights) {
   double total = 0;
   for (const auto& w : weights) {
@@ -33,6 +27,8 @@ size_t numInliersFromWeights(const std::vector<double>& weights) {
 
 }  // namespace
 
+using Prior = gtsam::PriorFactor<gtsam::Pose3>;
+
 void declare_config(LoopClosureInitialAlignModule::Config& config) {
   using namespace config;
   name("LoopClosureInitialAlignModule::Config");
@@ -42,6 +38,11 @@ void declare_config(LoopClosureInitialAlignModule::Config& config) {
   field(config.optimizer, "optimizer");
   check(config.rot_sigma, GT, 0.0f, "rot_sigma");
   check(config.trans_sigma, GT, 0.0f, "trans_sigma");
+}
+
+LoopClosureInitialAlignModule::Config::Config() {
+  log_name = "lc_align";
+  optimizer.gnc.inlier_probability = 0.7;
 }
 
 LoopClosureInitialAlignModule::LoopClosureInitialAlignModule(const Config& config)
@@ -182,13 +183,12 @@ gtsam::Pose3 LoopClosureInitialAlignModule::robustInitialGuess(
     for (const auto& to_transforms : from_to.second) {
       for (const auto& transform : to_transforms.second) {
         if (from_to.first == robot_0 && to_transforms.first == robot_id) {
-          problem.factors.add(gtsam::PriorFactor<gtsam::Pose3>(0, transform, noise));
+          problem.factors.add(Prior(0, transform, noise));
           continue;
         }
 
         if (from_to.first == robot_id && to_transforms.first == robot_0) {
-          problem.factors.add(
-              gtsam::PriorFactor<gtsam::Pose3>(0, transform.inverse(), noise));
+          problem.factors.add(Prior(0, transform.inverse(), noise));
           continue;
         }
 
@@ -217,7 +217,7 @@ gtsam::Pose3 LoopClosureInitialAlignModule::robustInitialGuess(
     for (const auto& interm2_transform : transforms_from_0) {
       if (interm1_transform.first == interm2_transform.first) {
         auto o_T_id = interm2_transform.second.compose(interm1_transform.second);
-        problem.factors.add(gtsam::PriorFactor<gtsam::Pose3>(0, o_T_id, noise));
+        problem.factors.add(Prior(0, o_T_id, noise));
       }
     }
   }
@@ -267,8 +267,9 @@ void LoopClosureInitialAlignModule::computeInitialTransforms() {
       }
     }
   }
+
   // Fix reference robot as identity
-  problem.factors.add(gtsam::PriorFactor<gtsam::Pose3>(reference_robot, gtsam::Pose3(), noise));
+  problem.factors.add(Prior(reference_robot, gtsam::Pose3(), noise));
 
   // TODO(Yun) Consider adding back set weights logic
 
