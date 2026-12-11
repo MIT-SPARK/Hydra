@@ -85,5 +85,6 @@ def plot_comparison(results, keys, use_bars=False):
             y="Elapsed time (s)",
             hue="Result",
             kind="bar" if use_bars else "boxen",
+            legend_out=False,
         ).tick_params(axis="x", labelrotation=30)
         plt.show()

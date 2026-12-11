@@ -2,57 +2,59 @@
 
 from pathlib import Path
 
-import typer
-from typer.main import get_command
+import click
 
 from hydra_python import timing
 from hydra_python.evaluation.timing import collect_timing_info
 
-app = typer.Typer(name="timing", help=__doc__, add_completion=False)
+
+@click.group(name="timing")
+def cli():
+    """Display processing-time statistics and plots."""
 
 
 def read_timing(path):
     data = collect_timing_info(path)
     if not data:
-        raise typer.BadParameter(f"No timing data in {path}")
+        raise click.ClickException(f"No timing data in {path}")
 
     return data
 
 
-@app.command()
-def show(result_path: Path, key: list[str] = typer.Option(None, "--key", "-k")):
+@cli.command()
+@click.argument("result_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--key", "-k", "keys", multiple=True)
+def show(result_path, keys):
     """Print processing-time statistics."""
-    timing.show_timing_info(read_timing(result_path), "|".join(key) if key else None)
+    timing.show_timing_info(read_timing(result_path), "|".join(keys) if keys else None)
 
 
-@app.command()
-def plot(
-    result_path: Path,
-    key: list[str] = typer.Option(["frontend.*", "backend.*"], "--key", "-k"),
-):
+@cli.command()
+@click.argument("result_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--key", "-k", "keys", multiple=True, default=("frontend.*", "backend.*"))
+def plot(result_path, keys):
     """Plot processing-time distributions."""
-    timing.plot_durations(read_timing(result_path), key)
+    timing.plot_durations(read_timing(result_path), keys)
 
 
-@app.command()
-def timeline(
-    result_path: Path,
-    key: list[str] = typer.Option(["frontend.*", "backend.*"], "--key", "-k"),
-):
+@cli.command()
+@click.argument("result_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--key", "-k", "keys", multiple=True, default=("frontend.*", "backend.*"))
+def timeline(result_path, keys):
     """Plot processing times against dataset time."""
-    timing.plot_trends(read_timing(result_path), key)
+    timing.plot_trends(read_timing(result_path), keys)
 
 
-@app.command()
-def compare(
-    results: list[Path],
-    key: list[str] = typer.Option(["frontend/spin", "backend/update"], "--key", "-k"),
-    use_bar: bool = False,
-):
+@cli.command()
+@click.argument(
+    "results", nargs=-1, required=True, type=click.Path(exists=True, path_type=Path)
+)
+@click.option(
+    "--key", "-k", "keys", multiple=True, default=("frontend/spin", "backend/update")
+)
+@click.option("--use-bar", is_flag=True)
+def compare(results, keys, use_bar):
     """Compare processing-time distributions across runs."""
     timing.plot_comparison(
-        {str(path): read_timing(path) for path in results}, key, use_bar
+        {str(path): read_timing(path) for path in results}, keys, use_bar
     )
-
-
-cli = get_command(app)

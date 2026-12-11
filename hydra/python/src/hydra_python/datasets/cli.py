@@ -3,40 +3,36 @@
 import json
 import signal
 from dataclasses import asdict
-from enum import Enum
 from pathlib import Path
-from typing import Annotated
 
 import click
-import typer
 import yaml
-from typer.main import get_command
 
 from hydra_python.datasets.readers import READERS, discover
 from hydra_python.datasets.tasks import plan, read_task
 from hydra_python.evaluation.config import TrajectoryConfig
 
 _TRAJECTORY_DEFAULTS = TrajectoryConfig()
-Dataset = Enum("Dataset", {name: name for name in [*READERS, "hm3d", "mp3d"]}, type=str)
-InputPath = Annotated[Path, typer.Argument(exists=True)]
 
 
-app = typer.Typer(
-    name="dataset",
-    help="Run datasets and inspect saved scene graphs.",
-    add_completion=False,
-)
+@click.group(name="dataset")
+def cli():
+    """Run datasets and inspect saved scene graphs."""
 
 
-@app.command("discover")
-def discover_command(dataset: Dataset, root: InputPath):
+@cli.command("discover")
+@click.argument("dataset", type=click.Choice([*READERS, "hm3d", "mp3d"]))
+@click.argument("root", type=click.Path(exists=True, path_type=Path))
+def discover_command(dataset, root):
     """Print one scene specification per line."""
-    for scene in discover(dataset.value, root):
+    for scene in discover(dataset, root):
         click.echo(json.dumps(asdict(scene)))
 
 
-@app.command("plan")
-def plan_command(config: InputPath, output: Path = typer.Option(..., "--output", "-o")):
+@cli.command("plan")
+@click.argument("config", type=click.Path(exists=True, path_type=Path))
+@click.option("--output", "-o", required=True, type=click.Path(path_type=Path))
+def plan_command(config, output):
     """Write scene tasks from CONFIG to JSONL."""
     if output.exists():
         raise click.ClickException(f"Manifest already exists: {output}")
@@ -54,13 +50,12 @@ def plan_command(config: InputPath, output: Path = typer.Option(..., "--output",
     click.echo(f"{len(tasks)} tasks: {output}")
 
 
-@app.command("run")
-def run_command(
-    manifest: InputPath,
-    index: int = typer.Option(..., min=0),
-    output: Path = typer.Option(..., "--output", "-o"),
-    scratch: Path | None = None,
-):
+@cli.command("run")
+@click.argument("manifest", type=click.Path(exists=True, path_type=Path))
+@click.option("--index", required=True, type=click.IntRange(min=0))
+@click.option("--output", "-o", required=True, type=click.Path(path_type=Path))
+@click.option("--scratch", type=click.Path(path_type=Path))
+def run_command(manifest, index, output, scratch):
     """Execute exactly one task; completed, validated tasks are skipped."""
     from hydra_python.datasets.runner import run_task
 
@@ -76,26 +71,33 @@ def run_command(
             signal.signal(number, handler)
 
 
-@app.command("validate")
-def validate_command(result: InputPath):
+@cli.command("validate")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+def validate_command(result):
     """Check the saved graph, mesh, and keyframes."""
     from hydra_python.datasets.artifacts import validate_result
 
     click.echo(json.dumps(validate_result(result), indent=2))
 
 
-@app.command("evaluate-mp3d")
-def evaluate_mp3d_command(result: Path, as_json: bool = typer.Option(False, "--json")):
+@cli.command("evaluate-mp3d")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
+def evaluate_mp3d_command(result, as_json):
     """Measure places, objects, and regions against MP3D annotations."""
     from hydra_python.evaluation.mp3d import evaluate_mp3d
 
     _show_evaluation(evaluate_mp3d(result), result / "metrics.json", as_json)
 
 
-@app.command("evaluate-objects")
-def evaluate_objects_command(
-    result: InputPath, as_json: bool = typer.Option(False, "--json")
-):
+@cli.command("evaluate-objects")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
+def evaluate_objects_command(result, as_json):
     """Compare saved MP3D or ScanNet objects with instance annotations."""
     from hydra_python.evaluation.object_results import evaluate_object_result
 
@@ -104,14 +106,26 @@ def evaluate_objects_command(
     )
 
 
-@app.command("evaluate-trajectory")
+@cli.command("evaluate-trajectory")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--reference", required=True, type=click.Path(exists=True, path_type=Path)
+)
+@click.option("--agent", default=_TRAJECTORY_DEFAULTS.agent, show_default=True)
+@click.option(
+    "--alignment",
+    type=click.Choice(["se3", "origin", "none"]),
+    default=_TRAJECTORY_DEFAULTS.alignment,
+    show_default=True,
+)
+@click.option(
+    "--max-time-diff-s", default=_TRAJECTORY_DEFAULTS.max_time_diff_s, show_default=True
+)
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
 def evaluate_trajectory_command(
-    result: InputPath,
-    reference: Path = typer.Option(..., exists=True),
-    agent: str = _TRAJECTORY_DEFAULTS.agent,
-    alignment: str = _TRAJECTORY_DEFAULTS.alignment,
-    max_time_diff_s: float = _TRAJECTORY_DEFAULTS.max_time_diff_s,
-    as_json: bool = typer.Option(False, "--json"),
+    result, reference, agent, alignment, max_time_diff_s, as_json
 ):
     """Compare graph agent poses with a timestamped reference CSV."""
     import spark_dsg
@@ -144,6 +158,3 @@ def _show_evaluation(report, path, as_json):
 
     print_summary(report)
     click.echo(f"Report: {path}")
-
-
-cli = get_command(app)

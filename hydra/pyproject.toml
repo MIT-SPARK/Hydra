@@ -10,14 +10,13 @@ readme = "python/README.md"
 license = "BSD-3-Clause"
 requires-python = ">=3.12"
 dependencies = [
-    "click>=8.2.1,<9",
+    "click",
     "imageio[tifffile]",
     "mergedeep",
     "numpy",
     "pyyaml",
     "rich",
     "pandas>=2,<3",
-    "typer>=0.16,<0.26",
     "pydantic>=2,<3",
     "scipy",
 ]
@@ -51,6 +50,3 @@ cmake.source-dir = "python"
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = true
-
-[tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["typer.Argument", "typer.Option"]
