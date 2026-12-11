@@ -23,6 +23,7 @@ def test_hidden_extent_and_reconstruction_loss():
 
 @pytest.fixture
 def scannet_scene(tmp_path):
+    """Create ScanNet annotations with known instance IDs and world bounds."""
     root = tmp_path / "scene"
     root.mkdir()
     pytest.importorskip("trimesh")
@@ -62,6 +63,7 @@ def test_scannet_reference_metadata_and_coordinates(scannet_scene):
 
 @pytest.fixture
 def saved_scannet_result(scannet_scene, tmp_path):
+    """Save a graph and observations matching the ScanNet fixture."""
     if hydra.BINDINGS_ERROR is not None:
         pytest.skip("Hydra bindings required")
 

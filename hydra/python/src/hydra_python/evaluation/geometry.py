@@ -99,6 +99,7 @@ def navmesh_support(points, vertices, faces, height_tolerance=0.2):
 
 
 def footprint_samples(places, count=10000, seed=42):
+    """Sample place footprints in proportion to area at their world heights."""
     from shapely import contains_xy
     from shapely.geometry import Polygon
 

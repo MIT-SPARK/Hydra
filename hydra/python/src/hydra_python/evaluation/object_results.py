@@ -20,7 +20,7 @@ from hydra_python.evaluation.objects import (
 _IOU_THRESHOLDS = (0.25, 0.5)
 
 
-def reference_objects(info, category_mapping, object_labels):
+def _reference_objects(info, category_mapping, object_labels):
     categories = {row["category_index"]: row["mpcat40_name"] for row in info["C"]}
     result = []
     for obj in info["O"]:
@@ -98,7 +98,7 @@ def object_reference(task, *, mp3d_info=None):
             root = Path(scene["path"])
             mp3d_info = load_mp3d_info(root / f"{scene['scene_id']}.house")
 
-        return reference_objects(
+        return _reference_objects(
             mp3d_info,
             scene["options"]["category_mapping"],
             task["labelspace"]["object_labels"],

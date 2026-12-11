@@ -13,6 +13,7 @@ from hydra_python.evaluation.config import EvaluationConfig
 
 
 def task_id(task):
+    """Hash normalized task contents, excluding any existing task ID."""
     payload = {key: value for key, value in task.items() if key != "task_id"}
     # YAML permits integer mapping keys; manifests represent object keys as strings.
     payload = json.loads(json.dumps(payload, allow_nan=False))
@@ -21,6 +22,7 @@ def task_id(task):
 
 
 def read_task(manifest, index):
+    """Read a zero-based JSONL task and verify its content hash."""
     if index < 0:
         raise ValueError("Task index must be nonnegative")
 
@@ -70,7 +72,7 @@ def _merge_settings(target, source):
             target[key] = value
 
 
-def load_pipeline_settings(settings):
+def _load_pipeline_settings(settings):
     if not isinstance(settings, list):
         return settings
 
@@ -82,6 +84,7 @@ def load_pipeline_settings(settings):
 
 
 def plan(config):
+    """Yield scene tasks with validated evaluation settings and stable IDs."""
     for dataset in config["datasets"]:
         settings = {**config, **dataset}
         evaluation = settings.get("evaluation")
@@ -90,7 +93,7 @@ def plan(config):
                 mode="json"
             )
 
-        pipeline = load_pipeline_settings(settings.get("hydra", {}))
+        pipeline = _load_pipeline_settings(settings.get("hydra", {}))
         dtype = dataset["type"]
         droot = dataset["root"]
         for scene in discover(dtype, droot, options=dataset.get("options")):

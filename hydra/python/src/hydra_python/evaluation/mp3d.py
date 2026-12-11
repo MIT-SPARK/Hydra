@@ -80,6 +80,7 @@ class _RoomAssignments:
     floors: np.ndarray
 
     def scores(self, mask=None):
+        """Score room partitions and labels for the selected samples."""
         if mask is None:
             mask = slice(None)
 
@@ -122,7 +123,7 @@ def graph_places(graph):
     return result
 
 
-def room_reference(points, info):
+def _room_reference(points, info):
     from shapely import contains_xy
     from spark_dsg.mp3d import get_rooms_from_mp3d_info
 
@@ -139,7 +140,7 @@ def room_reference(points, info):
     return result
 
 
-def floor_connections(
+def _floor_connections(
     graph, nav, points, floors, floor_known, observed, supported_edges
 ):
     from itertools import combinations
@@ -185,7 +186,7 @@ def floor_connections(
     return result
 
 
-def cross_floor_rooms(predicted, floors, floor_known):
+def _cross_floor_rooms(predicted, floors, floor_known):
     from sklearn.metrics.cluster import contingency_matrix
 
     known = (predicted != 0) & floor_known
@@ -280,7 +281,7 @@ def _observed_samples(directory, points):
 
 
 def _assign_rooms(graph, places, assigned, points, info, prompts):
-    reference = room_reference(points, info)
+    reference = _room_reference(points, info)
     region_info = {r["region_index"] + 1: r for r in info["R"]}
     names = room_label_ids([*ROOM_NAME_MAP.values(), *prompts])
     metadata = {
@@ -345,10 +346,10 @@ def evaluate_mp3d(directory, *, samples=30000):
         "unsupported_footprint_fraction": unsupported_area,
         "unsupported_edge_fraction": unsupported_edges,
         "floors": _floor_coverage(rooms, assigned, observed),
-        "connectivity": floor_connections(
+        "connectivity": _floor_connections(
             graph, nav, points, rooms.floors, floor_known, observed, edge_support
         ),
-        "cross_floor_room_fraction": cross_floor_rooms(
+        "cross_floor_room_fraction": _cross_floor_rooms(
             rooms.predicted, rooms.floors, floor_known
         ),
         "regions": rooms.scores(),

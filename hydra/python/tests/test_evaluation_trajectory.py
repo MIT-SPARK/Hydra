@@ -15,6 +15,7 @@ from hydra_python.evaluation.trajectory import (
 
 @pytest.fixture
 def trajectories(tmp_path):
+    """Build graph and CSV trajectories with a known translation and time offset."""
     pytest.importorskip("evo")
     graph = spark_dsg.SceneGraph()
     agent_layer = graph.get_layer_key("AGENTS").layer

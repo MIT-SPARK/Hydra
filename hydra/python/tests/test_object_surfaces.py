@@ -34,7 +34,7 @@ def test_world_surfaces_include_missed_objects():
         Object.from_box(1, 3, [[-4.5, 0.5, 2.5], [0.5, 1.5, 3.5]]),
         Object.from_box(2, 4, [[9.0, 9.0, 9.0], [10.0, 10.0, 10.0]]),
     ]
-    result = surface_report(
+    result = _surface_report(
         graph,
         reference,
         {
@@ -55,7 +55,7 @@ def test_world_surfaces_include_missed_objects():
 
 
 def test_missing_reference_geometry_is_reported():
-    result = surface_report(
+    result = _surface_report(
         spark_dsg.SceneGraph(), [Object.from_box(7, 3, [[0, 0, 0], [1, 1, 1]])], {}
     )
     assert result["matched_macro"]["0.05"] == {"precision": None, "recall": None}
@@ -76,7 +76,7 @@ def test_hydra_surfaces_use_scene_coordinates():
     attrs.semantic_label = 3
     attrs.mesh_connections = [0, 1]
     graph.add_node(spark_dsg.DsgLayers.OBJECTS, spark_dsg.NodeSymbol("O", 1), attrs)
-    result = surface_report(
+    result = _surface_report(
         graph,
         [Object.from_box(1, 3, [[-2.5, 0.5, 2.5], [-1.5, 1.5, 3.5]])],
         {"1": np.array([[-2.0, 1.0, 3.0], [-1.8, 1.0, 3.0]])},
@@ -85,7 +85,7 @@ def test_hydra_surfaces_use_scene_coordinates():
     assert result["macro"]["0.05"] == {"precision": 1.0, "recall": 1.0}
 
 
-def surface_report(graph, reference, surfaces):
+def _surface_report(graph, reference, surfaces):
     predictions = graph_objects(graph)
     matches = match_objects(predictions, reference)
     return object_surface_scores(graph, predictions, reference, surfaces, matches)

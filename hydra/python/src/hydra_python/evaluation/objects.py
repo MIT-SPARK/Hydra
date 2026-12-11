@@ -20,6 +20,7 @@ class Object:
 
     @classmethod
     def from_box(cls, id, label, box):
+        """Create an object using the midpoint of its min/max bounds as centroid."""
         box = np.asarray(box, dtype=float)
         return cls(id, label, box, box.mean(axis=0))
 

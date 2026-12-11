@@ -19,6 +19,7 @@ from hydra_python.evaluation.config import EvaluationConfig
 
 
 def pipeline_config(task, staging):
+    """Copy task settings and configure artifacts for the staging directory."""
     config = copy.deepcopy(task["hydra"])
     config.update(
         log_path=str(staging),
@@ -164,6 +165,7 @@ def _build_store(staging):
 
 
 def process(task, staging):
+    """Run a scene into staging and return its processed frame count."""
     import hydra_python as hydra
 
     evaluation = task.get("evaluation")
@@ -243,6 +245,7 @@ def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None)
 
 
 def run_task(task, output_root, scratch_root=None):
+    """Publish a completed task, reusing an existing result after validation."""
     output_root = Path(output_root).resolve()
     destination = output_root / task["task_id"]
     if destination.exists():

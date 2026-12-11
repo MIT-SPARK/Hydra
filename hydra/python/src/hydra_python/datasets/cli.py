@@ -59,11 +59,11 @@ def run_command(manifest, index, output, scratch):
     """Execute exactly one task; completed, validated tasks are skipped."""
     from hydra_python.datasets.runner import run_task
 
-    def interrupt(signum, _frame):
+    def _interrupt(signum, _frame):
         raise InterruptedError(f"Worker interrupted by signal {signum}")
 
     signals = (signal.SIGTERM, signal.SIGUSR1)
-    previous = {number: signal.signal(number, interrupt) for number in signals}
+    previous = {number: signal.signal(number, _interrupt) for number in signals}
     try:
         click.echo(str(run_task(read_task(manifest, index), output, scratch)))
     finally:

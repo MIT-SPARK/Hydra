@@ -27,6 +27,7 @@ class Observations:
         self.ray_norm = np.sqrt(1 + ray_x**2 + ray_y**2)
 
     def add(self, frame):
+        """Record annotated object visibility and configured geometry from a frame."""
         if frame.labels is None or frame.instances is None:
             raise ValueError(
                 "Evaluation observations require annotation labels and instances"
@@ -50,11 +51,11 @@ class Observations:
         )
         rows = rows * 4
         cols = cols * 4
-        points = self.points(frame, rows, cols)
+        points = self._points(frame, rows, cols)
         cells = np.floor(points / 0.1).astype(np.int32)
         self.surface_cells.update(map(tuple, cells))
 
-    def points(self, frame, rows, cols):
+    def _points(self, frame, rows, cols):
         depth = frame.depth[rows, cols]
         x = (cols - self.camera.cx) * depth / self.camera.fx
         y = (rows - self.camera.cy) * depth / self.camera.fy
@@ -68,7 +69,7 @@ class Observations:
         )
         rows = rows * stride
         cols = cols * stride
-        points = self.points(frame, rows, cols)
+        points = self._points(frame, rows, cols)
         ids = frame.instances[rows, cols]
         for instance in np.unique(ids):
             observed = points[ids == instance]
@@ -91,6 +92,7 @@ class Observations:
                 )
 
     def save(self, directory):
+        """Write visibility and geometry records into an existing directory."""
         points = _cell_centers(self.surface_cells, 0.1)
         np.save(directory / "observed_surfaces.npy", points)
         write_json(directory / "visible_objects.json", dict(self.object_frames))
