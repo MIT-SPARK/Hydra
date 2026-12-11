@@ -71,8 +71,6 @@ ROOM_ALIASES = {
 
 @dataclass
 class _RoomAssignments:
-    """Aligned reference and predicted rooms for navigation-mesh samples."""
-
     reference: np.ndarray
     predicted: np.ndarray
     reference_labels: np.ndarray
