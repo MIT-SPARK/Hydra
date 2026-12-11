@@ -79,6 +79,8 @@ class PythonImage {
 
 cv::Mat getLabelImage(const PythonImage& img);
 
+cv::Mat getInstanceImage(const PythonImage& img);
+
 cv::Mat getColorImage(const PythonImage& img);
 
 cv::Mat getDepthImage(const PythonImage& img);

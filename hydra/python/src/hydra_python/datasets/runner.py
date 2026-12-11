@@ -8,46 +8,19 @@ import sys
 import tempfile
 import time
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 
 from hydra_python.datasets.artifacts import publish, validate_result, write_json
-from hydra_python.datasets.models import YoloePredictor, semantic_labels
+from hydra_python.datasets.models import ImageEncoder, YoloePredictor, semantic_labels
 from hydra_python.datasets.readers import open_scene
 from hydra_python.datasets.types import SceneSpec
+from hydra_python.evaluation.config import EvaluationConfig
 
 
-def pipeline_config(task, staging):
-    config = copy.deepcopy(task["hydra"])
-    config.update(
-        log_path=str(staging),
-        log_to_file=True,
-        log_max_bytes=5 * 1024**2,
-        log_max_files=3,
-        enable_pgmo_logging=False,
-        save_raw_timing=False,
-        labelspace=task["labelspace"],
-    )
-    config.setdefault(
-        "default_num_threads", int(os.environ.get("SLURM_CPUS_PER_TASK", "4"))
-    )
-    config.setdefault("default_verbosity", 0)
-    config.setdefault("active_window", {}).setdefault("max_input_queue_size", 5)
-    config.setdefault("frontend", {}).update(
-        save_graph_mode="JSON", save_mesh_mode="NONE"
-    )
-    config["frontend"].setdefault("keyframe_selector", {}).update(
-        type="KeyframeSelector",
-        log_keyframes=True,
-        save_fields=["color", "depth"],
-        block_on_full_queue=True,
-    )
-    config.setdefault("backend", {}).update(
-        save_graph_mode="BINARY", save_mesh_mode="BINARY", save_deformation_graph=False
-    )
-    return config
-
-
-def _feed_frames(task, pipeline, reader, sensor, labelspace):
+def _feed_frames(
+    task, pipeline, reader, sensor, labelspace, encoder=None, observations=None
+):
     import hydra_python as hydra
 
     scene = reader.scene
@@ -77,7 +50,14 @@ def _feed_frames(task, pipeline, reader, sensor, labelspace):
         if not hydra.has_valid_measurements(sensor, frame.depth):
             continue
 
-        frame.labels = semantic_labels(frame, task["semantics"], predictor)
+        annotation_frame = replace(frame) if observations is not None else None
+        if predictor is not None:
+            frame.labels, frame.instances = predictor.predict(frame.rgb)
+
+        frame.labels = semantic_labels(frame, task["semantics"], None)
+        if encoder is not None:
+            frame.feature = encoder(frame.rgb)
+
         if previous is not None and frame.timestamp_ns <= previous:
             raise ValueError(f"{frame.source_id}: timestamps must increase strictly")
 
@@ -87,11 +67,26 @@ def _feed_frames(task, pipeline, reader, sensor, labelspace):
         ):
             continue
 
+        extra = {}
+        if frame.instances is not None:
+            extra["instances"] = frame.instances
+
+        if frame.feature is not None:
+            extra["feature"] = frame.feature
+
         success = pipeline.step(
-            frame.timestamp_ns, frame.world_T_body, frame.rgb, frame.depth, frame.labels
+            frame.timestamp_ns,
+            frame.world_T_body,
+            frame.rgb,
+            frame.depth,
+            frame.labels,
+            **extra,
         )
         if not success:
             raise RuntimeError(f"Hydra rejected frame {frame.source_id}")
+
+        if observations is not None:
+            observations.add(annotation_frame)
 
         processed += 1
 
@@ -137,38 +132,7 @@ def _build_store(staging):
     (staging / "frontend/dsg.json").unlink()
 
 
-def process(task, staging):
-    import hydra_python as hydra
-
-    if hydra.BINDINGS_ERROR is not None:
-        raise RuntimeError(
-            "Hydra native Python bindings are required"
-        ) from hydra.BINDINGS_ERROR
-
-    scene = SceneSpec(**task["scene"])
-    config = pipeline_config(task, staging)
-    hydra.init_config_context(["hydra", "--config-utilities-yaml", json.dumps(config)])
-    reader = None
-    try:
-        context = hydra.RunContext()
-        write_json(staging / "task.json", task)
-        reader = open_scene(scene)
-        paths = config.get("paths", [])
-        plugins = (
-            hydra.external_plugins(*paths, verbose=False, trace_allocations=False)
-            if paths
-            else nullcontext()
-        )
-        with plugins:
-            return _run_pipeline(task, staging, reader, context)
-    finally:
-        if hasattr(reader, "close"):
-            reader.close()
-
-        hydra.set_log_to_stderr()
-
-
-def _run_pipeline(task, staging, reader, context):
+def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None):
     import hydra_python as hydra
 
     pipeline = None
@@ -183,9 +147,20 @@ def _run_pipeline(task, staging, reader, context):
             sensor, context, max_queue_size=capacity, show_config=False
         )
         pipeline.start()
-        processed = _feed_frames(task, pipeline, reader, sensor, context.labelspace)
+        observations = None
+        if evaluation is not None:
+            from hydra_python.evaluation.observations import Observations
+
+            observations = Observations(calibration, evaluation)
+
+        processed = _feed_frames(
+            task, pipeline, reader, sensor, context.labelspace, encoder, observations
+        )
         pipeline.stop()
         pipeline.save()
+        if observations is not None:
+            observations.save(staging)
+
         _build_store(staging)
         return {"frames_processed": processed}
     finally:
@@ -193,7 +168,84 @@ def _run_pipeline(task, staging, reader, context):
             pipeline.stop()
 
 
+def pipeline_config(task, staging):
+    """Copy task settings and configure artifacts for the staging directory."""
+    config = copy.deepcopy(task["hydra"])
+    config.update(
+        log_path=str(staging),
+        log_to_file=True,
+        log_max_bytes=5 * 1024**2,
+        log_max_files=3,
+        enable_pgmo_logging=False,
+        save_raw_timing=config.get("save_raw_timing", False),
+        labelspace=task["labelspace"],
+    )
+    config.setdefault(
+        "default_num_threads", int(os.environ.get("SLURM_CPUS_PER_TASK", "4"))
+    )
+    config.setdefault("default_verbosity", 0)
+    config.setdefault("active_window", {}).setdefault("max_input_queue_size", 5)
+    config.setdefault("frontend", {}).update(
+        save_graph_mode="JSON", save_mesh_mode="NONE"
+    )
+    config["frontend"].setdefault("keyframe_selector", {}).update(
+        type="KeyframeSelector",
+        log_keyframes=True,
+        save_fields=["color", "depth"],
+        block_on_full_queue=True,
+    )
+    config.setdefault("backend", {}).update(
+        save_graph_mode="BINARY", save_mesh_mode="BINARY", save_deformation_graph=False
+    )
+    return config
+
+
+def process(task, staging):
+    """Run a scene into staging and return its processed frame count."""
+    import hydra_python as hydra
+
+    evaluation = task.get("evaluation")
+    evaluation = (
+        EvaluationConfig.model_validate(evaluation) if evaluation is not None else None
+    )
+    if hydra.BINDINGS_ERROR is not None:
+        raise RuntimeError(
+            "Hydra native Python bindings are required"
+        ) from hydra.BINDINGS_ERROR
+
+    scene = SceneSpec(**task["scene"])
+    config = pipeline_config(task, staging)
+    encoder = ImageEncoder(task["embeddings"]) if task.get("embeddings") else None
+    if encoder is not None:
+        queries = encoder.queries(task["embeddings"]["region_prompts"])
+        config["backend"]["update_functors"]["regions"]["clustering"]["queries"] = (
+            queries
+        )
+
+    write_json(staging / "pipeline.json", config)
+    hydra.init_config_context(["hydra", "--config-utilities-yaml", json.dumps(config)])
+    reader = None
+    try:
+        context = hydra.RunContext()
+        write_json(staging / "task.json", task)
+        reader = open_scene(scene)
+        paths = config.get("paths", [])
+        plugins = (
+            hydra.external_plugins(*paths, verbose=False, trace_allocations=False)
+            if paths
+            else nullcontext()
+        )
+        with plugins:
+            return _run_pipeline(task, staging, reader, context, encoder, evaluation)
+    finally:
+        if hasattr(reader, "close"):
+            reader.close()
+
+        hydra.set_log_to_stderr()
+
+
 def run_task(task, output_root, scratch_root=None):
+    """Publish a completed task, reusing an existing result after validation."""
     output_root = Path(output_root).resolve()
     destination = output_root / task["task_id"]
     if destination.exists():

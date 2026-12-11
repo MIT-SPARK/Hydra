@@ -1,107 +1,60 @@
-"""Command to gather timing information."""
+"""Inspect recorded processing times."""
 
-import pathlib
-import sys
+from pathlib import Path
 
 import click
 
-import hydra_python.timing as timing
+from hydra_python import timing
+from hydra_python.evaluation.timing import collect_timing_info
+
+
+def _read_timing(path):
+    data = collect_timing_info(path)
+    if not data:
+        raise click.ClickException(f"No timing data in {path}")
+
+    return data
 
 
 @click.group(name="timing")
 def cli():
-    """Display info about Hydra timing in various ways."""
-    pass
+    """Display processing-time statistics and plots."""
 
 
-@cli.command(name="show")
-@click.argument("result_path", type=click.Path(exists=True))
-@click.option(
-    "-k",
-    "--key",
-    "keys",
-    multiple=True,
-    default=None,
-    help="optional regex filters to select relevant timers",
-)
+@cli.command()
+@click.argument("result_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--key", "-k", "keys", multiple=True)
 def show(result_path, keys):
-    """Print timing distribution from Hydra's output at RESULT_PATH."""
-    result_path = pathlib.Path(result_path).expanduser().absolute()
-    durations = timing.collect_timing_info(result_path)
-    if len(durations) == 0:
-        click.secho(f"Result path {result_path} does not contain timing info", fg="red")
-        sys.exit(1)
-
-    key_regex = None
-    if keys:
-        key_regex = "|".join(keys)
-
-    timing.show_timing_info(durations, key_regex=key_regex)
+    """Print processing-time statistics."""
+    timing.show_timing_info(_read_timing(result_path), "|".join(keys) if keys else None)
 
 
-@cli.command(name="plot")
-@click.argument("result_path", type=click.Path(exists=True))
-@click.option(
-    "-k",
-    "--key",
-    "keys",
-    multiple=True,
-    default=("frontend.*", "backend.*"),
-    help="optional regex filters to select timers for each subplot",
-)
+@cli.command()
+@click.argument("result_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--key", "-k", "keys", multiple=True, default=("frontend.*", "backend.*"))
 def plot(result_path, keys):
-    """Plot timing distribution from Hydra's output at RESULT_PATH."""
-    result_path = pathlib.Path(result_path).expanduser().absolute()
-    durations = timing.collect_timing_info(result_path)
-    if len(durations) == 0:
-        click.secho(f"Result path {result_path} does not contain timing info", fg="red")
-        sys.exit(1)
-
-    timing.plot_durations(durations, keys=keys)
+    """Plot processing-time distributions."""
+    timing.plot_durations(_read_timing(result_path), keys)
 
 
-@cli.command(name="timeline")
-@click.argument("result_path", type=click.Path(exists=True))
-@click.option(
-    "-k",
-    "--key",
-    "keys",
-    multiple=True,
-    default=("frontend.*", "backend.*"),
-    help="optional regex filters to select timers to plot",
-)
+@cli.command()
+@click.argument("result_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--key", "-k", "keys", multiple=True, default=("frontend.*", "backend.*"))
 def timeline(result_path, keys):
-    """Plot timing information against time from Hydra's output at RESULT_PATH."""
-    result_path = pathlib.Path(result_path).expanduser().absolute()
-    durations = timing.collect_timing_info(result_path)
-    if len(durations) == 0:
-        click.secho(f"Result path {result_path} does not contain timing info", fg="red")
-        sys.exit(1)
-
-    timing.plot_trends(durations, keys=keys)
+    """Plot processing times against dataset time."""
+    timing.plot_trends(_read_timing(result_path), keys)
 
 
-@cli.command(name="compare")
-@click.argument("results", nargs=-1, type=click.Path(exists=True))
-@click.option(
-    "-k",
-    "--key",
-    "keys",
-    multiple=True,
-    default=("frontend_spin", "backend_spin"),
-    help="timer names to use for comparison",
+@cli.command()
+@click.argument(
+    "results", nargs=-1, required=True, type=click.Path(exists=True, path_type=Path)
 )
 @click.option(
-    "--use-bar",
-    is_flag=True,
-    default=False,
-    help="use a bar plot instead of a boxen plot",
+    "--key", "-k", "keys", multiple=True, default=("frontend/spin", "backend/update")
 )
+@click.option("--use-bar", is_flag=True)
 def compare(results, keys, use_bar):
-    """Plot timing comparison between different runs of Hydra from RESULTS."""
-    if len(results) == 0:
-        return
-
-    paths = [pathlib.Path(x).expanduser().absolute() for x in results]
-    results = {path.stem: timing.collect_timing_info(path) for path in paths}
-    timing.plot_comparison(results, keys, use_bars=use_bar)
+    """Compare processing-time distributions across runs."""
+    timing.plot_comparison(
+        {str(path): _read_timing(path) for path in results}, keys, use_bar
+    )

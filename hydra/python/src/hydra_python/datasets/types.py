@@ -26,3 +26,5 @@ class Frame:
     rgb: np.ndarray
     depth: np.ndarray
     labels: np.ndarray | None = None
+    instances: np.ndarray | None = None
+    feature: np.ndarray | None = None

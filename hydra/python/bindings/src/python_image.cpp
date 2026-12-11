@@ -38,6 +38,7 @@
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 
+#include <limits>
 #include <stdexcept>
 
 #include "hydra/bindings/color_parser.h"
@@ -46,6 +47,7 @@
 #include "hydra/bindings/python_sensor_input.h"
 #include "hydra/common/labelspace.h"
 #include "hydra/input/image_adapters.h"
+#include "hydra/input/input_data.h"
 #include "hydra/input/label_remapper.h"
 #include "hydra/utils/logging.h"
 
@@ -121,6 +123,34 @@ cv::Mat getImage(const PythonImage& img) {
 }
 
 cv::Mat getLabelImage(const PythonImage& img) { return getImage<LabelParser>(img); }
+
+cv::Mat getInstanceImage(const PythonImage& img) {
+  if (!img) {
+    return {};
+  }
+
+  const auto parser = LabelParser::create(img);
+  if (!parser) {
+    throw std::invalid_argument(
+        "Instance images must be single-channel integer buffers");
+  }
+
+  cv::Mat instances(img.rows(), img.cols(), InputData::InstanceMatType);
+  for (size_t row = 0; row < img.rows(); ++row) {
+    for (size_t col = 0; col < img.cols(); ++col) {
+      const auto id = parser->read(img, row, col);
+      if (id < std::numeric_limits<InputData::InstanceType>::min() ||
+          id > std::numeric_limits<InputData::InstanceType>::max()) {
+        throw std::invalid_argument("Instance IDs must be in [-32768, 32767]");
+      }
+
+      instances.at<InputData::InstanceType>(row, col) =
+          static_cast<InputData::InstanceType>(id);
+    }
+  }
+
+  return instances;
+}
 
 cv::Mat getDepthImage(const PythonImage& img) { return getImage<DepthParser>(img); }
 

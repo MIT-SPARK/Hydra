@@ -3,6 +3,7 @@
 import json
 
 import hydra_python as hydra
+import imageio.v3 as iio
 import numpy as np
 import pytest
 import spark_dsg as dsg
@@ -28,6 +29,7 @@ def make_pipeline(
     log_max_bytes=0,
     log_max_files=3,
     adapters=(),
+    save_fields=("color", "depth"),
 ):
     hydra.init_config_context(
         [
@@ -65,6 +67,7 @@ def make_pipeline(
                         "keyframe_selector": {
                             "type": "KeyframeSelector",
                             "log_keyframes": log_keyframes,
+                            "save_fields": list(save_fields),
                             "block_on_full_queue": reliable_keyframes,
                         },
                     },
@@ -399,3 +402,66 @@ def test_pipeline_rejects_nonrigid_pose_matrix(tmp_path):
         )
 
     pipeline.stop()
+
+
+def test_pose_matrix_forwards_instance_mask(tmp_path):
+    pipeline, _ = make_pipeline(
+        tmp_path, 0, 1, "wall", log_keyframes=True, save_fields=("instances",)
+    )
+    instances = np.zeros((48, 48), np.int16)
+    instances[12:24, 8:20] = 14
+    try:
+        assert pipeline.step(
+            1_000_000_000,
+            np.eye(4),
+            np.full((48, 48, 3), 127, np.uint8),
+            np.full((48, 48), 2.0, np.float32),
+            np.ones((48, 48), np.int32),
+            instances=instances,
+        )
+    finally:
+        pipeline.stop()
+
+    path = tmp_path / "frontend/keyframes/1000000000.zip/instances.tiff"
+    np.testing.assert_array_equal(iio.imread(path, plugin="pillow"), instances)
+
+
+def test_pose_matrix_accepts_features_without_instance_masks(tmp_path):
+    from hydra_python.image_store.inputdata import read_input_zip
+
+    pipeline, _ = make_pipeline(
+        tmp_path, 0, 1, "wall", log_keyframes=True, save_fields=("features",)
+    )
+    try:
+        assert pipeline.step(
+            1_000_000_000,
+            np.eye(4),
+            np.full((48, 48, 3), 127, np.uint8),
+            np.full((48, 48), 2.0, np.float32),
+            np.ones((48, 48), np.int32),
+            feature=np.array([0.25, 0.75], np.float32),
+        )
+    finally:
+        pipeline.stop()
+
+    record = read_input_zip(tmp_path / "frontend/keyframes/1000000000.zip")
+    np.testing.assert_array_equal(record.feature, [0.25, 0.75])
+
+
+@pytest.mark.parametrize(
+    "value,dtype", [(32768, np.int32), (-32769, np.int32), (2**32 - 1, np.uint32)]
+)
+def test_pose_matrix_rejects_instance_ids_outside_native_range(tmp_path, value, dtype):
+    pipeline, _ = make_pipeline(tmp_path, 0, 1, "wall")
+    try:
+        with pytest.raises(ValueError, match="Instance IDs"):
+            pipeline.step(
+                1_000_000_000,
+                np.eye(4),
+                np.full((48, 48, 3), 127, np.uint8),
+                np.full((48, 48), 2.0, np.float32),
+                np.ones((48, 48), np.int32),
+                instances=np.full((48, 48), value, dtype),
+            )
+    finally:
+        pipeline.stop()

@@ -9,9 +9,30 @@ from pathlib import Path
 import yaml
 
 from hydra_python.datasets.readers import discover
+from hydra_python.evaluation.config import EvaluationConfig
+
+
+def _merge_settings(target, source):
+    for key, value in source.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            _merge_settings(target[key], value)
+        else:
+            target[key] = value
+
+
+def _load_pipeline_settings(settings):
+    if not isinstance(settings, list):
+        return settings
+
+    merged = {}
+    for path in settings:
+        _merge_settings(merged, yaml.safe_load(Path(path).read_text()))
+
+    return merged
 
 
 def task_id(task):
+    """Hash normalized task contents, excluding any existing task ID."""
     payload = {key: value for key, value in task.items() if key != "task_id"}
     # YAML permits integer mapping keys; manifests represent object keys as strings.
     payload = json.loads(json.dumps(payload, allow_nan=False))
@@ -20,6 +41,7 @@ def task_id(task):
 
 
 def read_task(manifest, index):
+    """Read a zero-based JSONL task and verify its content hash."""
     if index < 0:
         raise ValueError("Task index must be nonnegative")
 
@@ -53,28 +75,25 @@ def scene_variants(scene):
     else:
         scenes = [scene]
 
-    if scene.options.get("labels"):
-        labels = Path(scene.options["labels"].format(scene_id=scene.scene_id))
-        scene.options["labels"] = str(labels.resolve())
+    for name in ("labels", "instances"):
+        if scene.options.get(name):
+            path = Path(scene.options[name].format(scene_id=scene.scene_id))
+            scene.options[name] = str(path.resolve())
 
     return scenes
 
 
-def load_pipeline_settings(settings):
-    if not isinstance(settings, list):
-        return settings
-
-    merged = {}
-    for path in settings:
-        merge(merged, yaml.safe_load(Path(path).read_text()))
-
-    return merged
-
-
 def plan(config):
+    """Yield scene tasks with validated evaluation settings and stable IDs."""
     for dataset in config["datasets"]:
         settings = {**config, **dataset}
-        pipeline = load_pipeline_settings(settings.get("hydra", {}))
+        evaluation = settings.get("evaluation")
+        if evaluation is not None:
+            evaluation = EvaluationConfig.model_validate(evaluation).model_dump(
+                mode="json"
+            )
+
+        pipeline = _load_pipeline_settings(settings.get("hydra", {}))
         dtype = dataset["type"]
         droot = dataset["root"]
         for scene in discover(dtype, droot, options=dataset.get("options")):
@@ -94,13 +113,12 @@ def plan(config):
                             "labelspace", settings.get("labelspace")
                         ),
                     }
+                    for key in ("embeddings", "provenance"):
+                        if key in settings:
+                            task[key] = settings[key]
+
+                    if evaluation is not None:
+                        task["evaluation"] = evaluation
+
                     task["task_id"] = task_id(task)
                     yield task
-
-
-def merge(target, source):
-    for key, value in source.items():
-        if isinstance(value, dict) and isinstance(target.get(key), dict):
-            merge(target[key], value)
-        else:
-            target[key] = value

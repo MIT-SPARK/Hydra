@@ -25,7 +25,7 @@ pip install /path/to/colcon_ws/src/hydra/hydra
 
 Without a Hydra build (CMake cannot find `hydra`), `pip install` installs only the pure-python parts and `import hydra_python` warns that the bindings are not built.
 
-Install `hydra_python[plot]` to use the timing plots.
+Install `hydra_python[plot]` to use timing and MP3D coverage plots.
 
 ### Run configuration and output
 
@@ -51,6 +51,20 @@ pipeline.save()
 After `start()`, `step()` returns whether the input was queued and blocks while
 the bounded input queue is full. Image buffers are copied before submission.
 Without `start()`, `step()` processes the input synchronously.
+
+To supply an optional instance mask or frame feature with a pose matrix:
+
+```python
+pipeline.step(
+    timestamp_ns, world_T_body, rgb, depth, labels,
+    instances=instance_mask,
+    feature=image_embedding,
+)
+```
+
+> :warning:**Warning**<br>
+> Instance masks must be single-channel integer arrays with 8-, 16-, or 32-bit elements and IDs in `[-32768, 32767]`.
+> Unrepresentable IDs raise `ValueError`.
 
 For a labelspace generated from a segmentation model, populate a `Labelspace` and pass it when constructing the context:
 
@@ -194,13 +208,45 @@ For dataset processing, see the [runner guide](../../doc/dataset_runner.md#habit
 
 ### Timing
 
-After running hydra, you can evaluate the timing performance of various components by
+Inspect or plot timing from a saved run:
+
+```bash
+hydra timing show /path/to/results
+hydra timing plot /path/to/results
+hydra timing timeline /path/to/results
 ```
-# -t will plot the elapsed time against dataset time, omitting it will show distributions
-hydra-python timing plot /path/to/results [-t]
+
+Timer names use `component/timer`, such as `frontend/spin` or `backend/update`.
+
+For runs recorded with `save_raw_timing: true`, inspect processing times and dataset-time update rates:
+
+```python
+from hydra_python.evaluation.timing import processing_rates
+
+rates = processing_rates('/results/TASK_ID')
 ```
-or
+
+### Evaluating saved scene graphs
+
+Compare reference and predicted graph objects:
+
+```python
+from hydra_python.evaluation.config import CentroidAssociation
+from hydra_python.evaluation.objects import graph_objects, match_objects, object_scores
+
+predictions = graph_objects(predicted_graph)
+reference = graph_objects(reference_graph)
+matches = match_objects(predictions, reference, CentroidAssociation(threshold=0.25))
+scores = object_scores(predictions, reference, matches)
+print(scores.precision, scores.recall, scores.f1)
 ```
-hydra-python timing show /path/to/results
-```
-will show (a very coarse) breakdown of timing by layer.
+
+Objects match when their categories agree and their node centroids are within 0.25 meters.
+Omit the association argument to use the default IoU threshold of 0.10.
+Matching is one-to-one, so duplicate predictions count against precision.
+For dataset-level navigation, room, and object metrics, see [MP3D evaluation](../../doc/dataset_runner.md#mp3d-evaluation).
+For saved object and annotation-bound comparisons on ScanNet or MP3D, see [object evaluation](../../doc/dataset_runner.md#object-evaluation).
+
+Room and place evaluators are available from `hydra_python.evaluation.native` as `RoomEvaluator` and `PlaceEvaluator`.
+Construct these with `from_file`, then call `eval(graph)` to reuse their reference geometry across graphs.
+For trajectory alignment and error, see [trajectory evaluation](../../doc/dataset_runner.md#trajectory-evaluation).

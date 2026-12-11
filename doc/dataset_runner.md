@@ -64,6 +64,7 @@ Frontend and backend updates follow the active window's configured output rate;
 they need not run for every input frame. Pending work finishes before saving.
 For ScanNet, `options.fps` replaces recorded timestamps with frame-index timing;
 set it when the recording has no timestamps.
+Set `hydra.save_raw_timing: true` to retain the update samples used by `hydra_python.evaluation.timing.processing_rates`.
 
 ## Input formats
 
@@ -114,6 +115,26 @@ semantics:
 
 Each prompt maps to the corresponding `label_ids` entry in the run's labelspace;
 0 is unknown. The `model` fields use semantic_inference's YOLOE settings.
+Set `labelspace.invalid_labels: []` to reconstruct geometry where predictions are unknown.
+Keeping 0 invalid also masks those depth measurements.
+
+## ScanNet instance annotations
+
+Read native annotation ZIPs alongside the sensor stream without unpacking them:
+
+```yaml
+options:
+  labels: '/datasets/ScanNet/scans/{scene_id}/{scene_id}_2d-label-filt.zip'
+  instances: '/datasets/ScanNet/scans/{scene_id}/{scene_id}_2d-instance-filt.zip'
+  fps: 30
+  stride: 3
+  image_stride: 2
+```
+
+`image_stride` samples color, labels, and instances on the same pixel grid and scales the camera intrinsics accordingly; depth is registered to that camera.
+Annotation paths also accept directories containing frame-indexed PNGs.
+ScanNet label PNGs contain raw ScanNet category IDs; use `semantics[].mapping` to map them to the run's labelspace.
+Instance IDs stay unchanged.
 
 ## Habitat trajectories
 
@@ -131,11 +152,154 @@ For supplied poses, use
 `trajectory: {type: supplied, poses: /poses/scene.txt, convention: world-optical}`.
 The pose file contains one flattened 4×4 sensor pose per line. Use
 `convention: habitat-camera` for Habitat axes, or `type: hovsg` for HOV-SG exports.
+For seeded trajectories, `return_to_start: true` reserves distance and frame budget for a return leg.
+
+### Annotation geometry
+
+Semantic masks come from Habitat's semantic mesh, which can differ from the textured scene in geometry and occlusion.
+The default `depth_source: rendered` uses the textured scene's depth.
+For geometry-oracle experiments, set `options: {depth_source: semantic}` to use depth from the semantic mesh instead.
+
+To discard conflicting annotations while retaining textured RGB and depth, set `options: {annotation_depth_tolerance_m: 0.05}`.
+Pixels whose semantic-mesh depth differs by more than 5 cm are marked unknown in the labels and instance masks.
+The default tolerance of zero disables filtering; a positive tolerance requires rendered depth.
+Both evaluation reports record the depth source and annotation tolerance.
 
 ## Khronos
 
 Set `hydra.paths: [khronos]` and `hydra.active_window.type: ActiveWindow`.
 Use `hydra.active_window.min_output_separation` for its output interval in seconds.
+
+## Evaluation settings
+
+Evaluation commands display a terminal summary and save the full JSON report.
+Add `--json` to print the full report to stdout for scripts.
+Install Hydra's `evaluation` extra for reference geometry and trajectory evaluation.
+Use the `plot` extra for optional figures; terminal summaries need no plotting dependencies.
+
+Configure observations before planning tasks:
+
+```yaml
+evaluation:
+  floor_labels: [2, 16]
+  object_bounds: true
+  object_stride: 4
+  object_surface_resolution: 0.02
+  object_association: {method: iou, threshold: 0.1}
+```
+
+Evaluation settings are validated during planning and before pipeline startup.
+Unknown settings and invalid values are errors.
+Omit `evaluation` or set it to `null` to disable observation recording; `{}` enables recording with defaults.
+Bounds and surface recording default to disabled, the pixel stride defaults to 4, and floor labels default to an empty list.
+
+## MP3D evaluation
+
+For an MP3D run recorded with the settings below, evaluate the result in the Habitat environment with Hydra's `evaluation` extra installed:
+
+```bash
+hydra dataset evaluate-mp3d /results/TASK_ID
+```
+
+The evaluator writes `metrics.json` and `evaluation_samples.npz` into the result directory.
+It reports navigation coverage, room partitions and categories, object box overlap, and floor connectivity.
+Coverage, room, and object scores include both scene-wide results and results restricted to observed annotations.
+
+### Prepare the run
+
+Before planning tasks, configure the observations and region queries needed for evaluation:
+
+```yaml
+embeddings:
+  model_name: /weights/siglip2-base-patch16-224
+  device: cuda
+  prompt_template: 'a photo of a {name}.'
+  region_prompts: [bathroom, bedroom, kitchen, living room, hallway, stairwell]
+evaluation: {floor_labels: [2, 16]}
+```
+
+`floor_labels` selects annotated categories produced by the Habitat reader's `category_mapping`.
+The example uses floor and stair labels from `ade20k_mp3d`.
+Observations retain the annotated surfaces and object visibility needed to score runs that use learned predictions.
+Image features and region queries use the same local model snapshot; prompt order assigns region label IDs starting at 1.
+
+For Khronos instance tracking and open-vocabulary regions, load `hydra/config/datasets/mp3d_open_regions.yaml` in the run's `hydra` settings and use the `ade20k_mp3d` labelspace.
+Its object filter excludes structural categories, so update that filter when changing taxonomies.
+Plan and run the tasks using the [commands above](#configure-and-run), then evaluate the resulting directory.
+
+## Object evaluation
+
+For a saved ScanNet or MP3D run, compare extracted objects with instance annotations:
+
+```bash
+hydra dataset evaluate-objects /results/TASK_ID
+```
+
+Install Hydra's `evaluation` extra to read ScanNet reference meshes.
+This command uses the same object scores as `evaluate-mp3d`, with additional per-object and annotation-bound diagnostics.
+The evaluator writes `object_metrics.json` with axis-aligned box scores for all reference objects and for objects seen in at least three frames with at least 100 valid pixels per frame.
+Per-object diagnostics report the best overlap with any category, the best overlap with the correct category, and the predicted-to-reference extent ratio along each world axis.
+Diagnostic candidates may repeat across references; precision, recall, and F1 use one-to-one matches.
+
+Both reports contain the same `objects` section, with detection scores under `all` and `visible`.
+The default association requires matching categories and IoU of at least 0.10.
+For position-based association, set `evaluation.object_association: {method: centroid, threshold: 0.5}`; the threshold is in meters.
+Graph centroids use node positions, and reference centroids use annotation box centers.
+Both strategies match one-to-one and maximize the number of valid associations before optimizing overlap or distance.
+Precision, recall, and F1 measure object presence; mean IoU and localization error describe the associated geometry separately.
+Mean IoU is `null` when no pairs match, and recall and F1 are `null` when no reference objects exist.
+`objects.aabb` additionally reports scores at IoU thresholds of 0.05, 0.10, 0.25, and 0.50, plus the configured IoU threshold.
+
+For ScanNet, reference boxes come from mesh instances in the native sensor trajectory frame and use NYU40 category IDs.
+Configure the run's labelspace and semantic mapping to use those IDs.
+Use `options.category_file` to override the default `scannetv2-labels.combined.tsv` in the ScanNet dataset root.
+
+To also compare reconstructed objects against the annotated surfaces seen during the run, enable these observations before planning tasks:
+
+```yaml
+evaluation: {object_bounds: true, object_stride: 4}
+```
+
+`object_stride` samples the annotation images on every fourth row and column in this example.
+The resulting `observed_objects.json` records world-frame bounds separately for each annotated instance.
+The evaluator expands these bounds to voxel edges using the tracker's `voxel_size`, or 0.1 m when no tracker voxel size is configured.
+These bounds use unfiltered depth extrema, so depth and annotation outliers can enlarge them.
+
+### Surface precision and recall
+
+To also record visible annotated surfaces, set `evaluation.object_surface_resolution: 0.02` before planning tasks.
+`evaluation.object_stride` controls pixel sampling for both bounds and surfaces.
+The run stores deduplicated 2 cm cells per annotated instance in `object_surfaces.npz`.
+Instance identities are preserved independently of the image label vocabulary.
+
+`evaluate-objects` reports nearest-point precision and recall at 5 cm and 10 cm using the same associations as object F1.
+`objects.surfaces.matched_macro` averages scores over associations with recorded reference surfaces, and `scored_matches` gives their count.
+These means are `null` when no associations can be scored.
+`objects.surfaces.macro` also includes missed objects and missing reference surfaces with zero scores.
+References without recorded surfaces are listed separately in the report.
+Khronos triangle meshes are sampled uniformly over area; point clouds use retained vertices.
+Hydra objects use their associated scene-mesh vertices in world coordinates.
+These scores compare observed depth surfaces, while object F1 uses the full annotation boxes.
+
+## Trajectory evaluation
+
+Compare saved agent poses with a reference trajectory:
+
+```bash
+hydra dataset evaluate-trajectory /results/TASK_ID --reference trajectory.csv
+hydra dataset evaluate-trajectory /results/TASK_ID --reference trajectory.csv --agent b --alignment origin --json
+```
+
+The CSV has a header followed by `timestamp_ns,x,y,z,qw,qx,qy,qz` rows, with positions in meters and body-to-world orientations.
+The header names are ignored, and additional columns such as velocity and bias are allowed.
+The default agent partition is `a`.
+Evaluation associates timestamps within 0.01 seconds and aligns with a rigid SE(3) transform without scale correction.
+Use `--max-time-diff-s` to change the timestamp tolerance, `--alignment origin` to align the first matched poses, or `--alignment none` when both trajectories already share a frame.
+SE(3) alignment requires enough non-collinear matched positions to determine a rigid transform.
+
+`trajectory_metrics.json` contains the alignment transform, matched reference timestamps, per-pose translation and rotation errors, and their RMSE in meters and degrees.
+Evaluation does not modify either trajectory or the saved graph.
+To align a graph explicitly, clone it and call `transform` with the returned `reference_T_prediction` matrix.
 
 ## Results
 

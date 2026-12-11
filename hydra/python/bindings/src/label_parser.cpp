@@ -42,10 +42,10 @@ namespace hydra::python {
 
 template <typename T>
 struct LabelParserImpl : LabelParser {
-  int32_t read(const PythonImage& img, size_t row, size_t col) const override {
+  int64_t read(const PythonImage& img, size_t row, size_t col) const override {
     T value;
     std::memcpy(&value, img.ptr(row, col), sizeof(value));
-    return static_cast<int32_t>(value);
+    return static_cast<int64_t>(value);
   }
 };
 

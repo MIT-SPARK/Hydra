@@ -33,6 +33,9 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
+
+#include <cstdint>
+
 #include "hydra/bindings/python_image.h"
 
 namespace hydra::python {
@@ -44,7 +47,8 @@ struct LabelParser {
 
   virtual ~LabelParser() = default;
 
-  virtual int32_t read(const PythonImage& img, size_t row, size_t col) const = 0;
+  //! Read without narrowing unsigned 32-bit values.
+  virtual int64_t read(const PythonImage& img, size_t row, size_t col) const = 0;
 
   static Ptr create(const PythonImage& img);
 };

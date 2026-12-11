@@ -21,10 +21,38 @@ class YoloePredictor:
         ).to(config.get("device", "cuda"))
         self.model.eval()
 
+    def predict(self, rgb):
+        instances = np.asarray(self.model.segment(rgb).instances, dtype=np.uint32)
+        # Packed predictions carry category in the low bits and instance in the high.
+        categories = instances & 0xFFFF
+        ids = instances >> 16
+        return self.labels[categories], ids.astype(np.int32)
+
     def __call__(self, rgb):
-        instances = self.model.segment(rgb).instances
-        categories = np.asarray(instances, dtype=np.uint32) & 0xFFFF
-        return self.labels[categories]
+        return self.predict(rgb)[0]
+
+
+class ImageEncoder:
+    """Use one model for image features and the corresponding region queries."""
+
+    def __init__(self, config):
+        from semantic_inference.models import SiglipEncoder
+
+        self.prompt_template = config.get("prompt_template", "{name}")
+        self.model = SiglipEncoder(config["model_name"]).to(
+            config.get("device", "cuda")
+        )
+
+    def __call__(self, rgb):
+        return self.model.embed_image([rgb])[0].cpu().numpy()
+
+    def queries(self, prompts):
+        text = [self.prompt_template.format(name=name) for name in prompts]
+        return {
+            "type": "from_config",
+            "names": prompts,
+            "embeddings": self.model.embed_text(text).cpu().numpy().tolist(),
+        }
 
 
 def semantic_labels(frame, config, predictor):

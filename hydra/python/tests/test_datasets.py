@@ -106,6 +106,31 @@ def test_prepared_reader_and_manifest_identity(tmp_path):
 
 
 @pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
+def test_empty_learned_segmentation_preserves_rgbd(tmp_path, monkeypatch):
+    import hydra_python.datasets.runner as runner
+
+    class EmptyPredictor:
+        def __init__(self, config):
+            pass
+
+        def predict(self, rgb):
+            return np.zeros(rgb.shape[:2], dtype=np.int32), np.zeros(
+                rgb.shape[:2], dtype=np.int32
+            )
+
+    monkeypatch.setattr(runner, "YoloePredictor", EmptyPredictor)
+    scene = scene_fixture(tmp_path / "inputs")
+    config = settings(scene.parent)
+    config["semantics"] = [{"type": "yoloe"}]
+    # Unknown semantics still carry valid geometry; object filters exclude label zero.
+    config["labelspace"]["invalid_labels"] = []
+    task = next(plan(config))
+    output = run_task(task, tmp_path / "results", tmp_path / "scratch")
+    result = validate_result(output)
+    assert result["frames_processed"] == 3
+
+
+@pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
 def test_worker_skips_unusable_frames(tmp_path):
     scene = scene_fixture(tmp_path / "inputs")
     # Recorded streams may begin with depth frames that have no valid observations.

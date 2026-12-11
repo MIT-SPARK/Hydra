@@ -1,6 +1,8 @@
 import io
 import struct
 import zlib
+from pathlib import Path
+from zipfile import ZipFile
 
 import imageio.v3 as iio
 import numpy as np
@@ -8,9 +10,40 @@ import numpy as np
 from hydra_python.datasets.readers.common import (
     align_depth,
     camera_from_matrix,
-    labels_for,
 )
 from hydra_python.datasets.types import Frame
+
+
+class AnnotationImages:
+    """Read frame-indexed annotations from a directory or a native ScanNet ZIP."""
+
+    def __init__(self, path):
+        self.path = Path(path) if path else None
+        self.archive = (
+            ZipFile(self.path) if self.path and self.path.suffix == ".zip" else None
+        )
+        self.members = {}
+        if self.archive:
+            self.members = {
+                Path(name).stem: name
+                for name in self.archive.namelist()
+                if name.endswith(".png")
+            }
+
+    def read(self, frame_id):
+        if self.path is None:
+            return None
+
+        if self.archive is None:
+            source = self.path / f"{frame_id}.png"
+        else:
+            source = io.BytesIO(self.archive.read(self.members[str(frame_id)]))
+
+        return iio.imread(source).astype(np.int32)
+
+    def close(self):
+        if self.archive:
+            self.archive.close()
 
 
 class ScanNetReader:
@@ -40,9 +73,35 @@ class ScanNetReader:
         if self.compression[0] not in (1, 2) or self.compression[1] != 1:
             raise ValueError("Expected PNG/JPEG color and zlib uint16 depth")
 
-        self.camera = camera_from_matrix(color_k, cw, ch)
         self.depth_camera = camera_from_matrix(depth_k, dw, dh)
         self.color_T_depth = np.linalg.inv(color_ext) @ depth_ext
+        self.image_stride = int(scene.options.get("image_stride", 1))
+        if self.image_stride < 1:
+            raise ValueError("ScanNet image_stride must be positive")
+
+        color_k[:2] /= self.image_stride
+        self.camera = camera_from_matrix(
+            color_k,
+            (cw + self.image_stride - 1) // self.image_stride,
+            (ch + self.image_stride - 1) // self.image_stride,
+        )
+        self.labels = AnnotationImages(scene.options.get("labels"))
+        try:
+            self.instances = AnnotationImages(scene.options.get("instances"))
+        except Exception:
+            self.labels.close()
+            raise
+
+    def close(self):
+        self.labels.close()
+        self.instances.close()
+
+    def annotation(self, source, index):
+        image = source.read(index)
+        if image is None:
+            return None
+
+        return image[:: self.image_stride, :: self.image_stride]
 
     @staticmethod
     def read(stream, fmt):
@@ -81,15 +140,16 @@ class ScanNetReader:
                     )
 
                 yield Frame(
-                    str(index),
-                    stamp,
-                    pose,
-                    rgb,
-                    align_depth(
+                    source_id=str(index),
+                    timestamp_ns=stamp,
+                    world_T_body=pose,
+                    rgb=rgb[:: self.image_stride, :: self.image_stride].copy(),
+                    depth=align_depth(
                         depth * self.depth_scale,
                         self.depth_camera,
                         self.camera,
                         self.color_T_depth,
                     ),
-                    labels_for(self.scene, index),
+                    labels=self.annotation(self.labels, index),
+                    instances=self.annotation(self.instances, index),
                 )

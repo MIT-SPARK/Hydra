@@ -1,0 +1,78 @@
+---
+paths: [khronos]
+map_window: {type: spatial, max_radius_m: 8.0}
+active_window:
+  type: ActiveWindow
+  min_output_separation: 0.2
+  max_input_queue_size: 5
+  volumetric_map: {voxel_size: 0.1, truncation_distance: 0.3, with_semantics: false}
+  projective_integrator:
+    semantic_integrator: {type: SingleLabelIntegrator}
+  object_detector:
+    type: InstanceForwarding
+    min_cluster_size: 30
+    min_range: 0.1
+    max_range: 5.0
+    instance_filter: {type: CategoryFilter, invalid: [0, 1, 2, 4, 9, 16, 17, 24, 26, 29, 38]}
+  tracker:
+    type: MaxIouTracker
+    track_by: voxels
+    min_semantic_iou: 0.1
+    min_cross_iou: 0.1
+    min_num_observations: 5
+    preassociate_by_id: false
+    voxel_size: 0.1
+    accumulate_voxels: true
+    min_voxel_hits: 5
+    merge_tracks: true
+    merge_containment_threshold: 0.35
+    merge_distance_factor: 2.0
+  object_extractor: {type: AccumulatedObjectExtractor, min_object_allocation_confidence: 0.5, max_object_volume: 50.0}
+  frame_data_buffer: {max_buffer_size: 600, store_every_n_frames: 1}
+  live_accumulated_bounding_box: true
+frontend:
+  enable_mesh_objects: false
+  graph_updater: {mark_active: false}
+  mesh_compression: {resolution: 0.005}
+  keyframe_selector:
+    type: KeyframeSelector
+    feature_selector: {type: vmf, kappa_max: 1.0e7}
+    keyframe_policy: {type: DistancePolicy, min_time_separation_s: 0.2, min_pose_separation: 0.2}
+  traversability_places:
+    type: traversability
+    layer: PLACES
+    estimator: {type: GradientTraversabilityEstimator, height_below: 2.0}
+    clustering:
+      type: RegionGrowingTraversabilityClustering
+      max_radius: 0.8
+      num_orientation_bins: 20
+  graph_connector:
+    layers:
+      - parent_layer: PLACES
+        child_layers:
+          - {layer: OBJECTS}
+backend:
+  update_functors:
+    agents: {type: UpdateAgentsFunctor}
+    objects:
+      type: GenericUpdateFunctor
+      layer: OBJECTS
+      node_matcher: {type: IoUNodeMatcher, min_same_iou: 0.1, min_cross_iou: 0.3}
+      merge_proposer: {strategy: {type: Pairwise}}
+    places: {type: GenericUpdateFunctor, layer: PLACES, enable_merging: false}
+    regions:
+      type: OpenVocabRegionsUpdateFunctor
+      clustering:
+        type: AgglomerativeIBClustering
+        max_delta: 0.02
+        score_threshold: 0.09
+        top_k: 2
+        cumulative: true
+        null_task_preprune: true
+  pgmo:
+    run_mode: FULL
+    num_interp_pts: 3
+    interp_horizon: 10.0
+    add_initial_prior: true
+    optimizer: {type: KimeraRpgoOptimizer, solver: LM, gnc: {inlier_probability: 0.9, mu_step: 1.6, max_iterations: 100}}
+    covariance: {odom: 1.0e-02, loop_close: 5.0e-02, prior: 1.0e-02, mesh_mesh: 1.0e-02, pose_mesh: 1.0e-02}

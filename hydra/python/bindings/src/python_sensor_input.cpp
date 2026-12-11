@@ -62,7 +62,7 @@ PythonImageInput::PythonImageInput(uint64_t timestamp_ns,
   depth = getDepthImage(_depth);
   color = getColorImage(_color);
   labels = getLabelImage(_labels);
-  instances = getLabelImage(_instances);
+  instances = getInstanceImage(_instances);
 }
 
 PythonCloudInput::PythonCloudInput(uint64_t timestamp_ns,

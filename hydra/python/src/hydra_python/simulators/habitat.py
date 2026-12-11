@@ -193,11 +193,16 @@ class HabitatInterface:
         *,
         semantic_mapping=None,
         category_mapping=None,
+        depth_source="rendered",
         **settings,
     ):
         """Initialize the simulator."""
+        if depth_source not in ("rendered", "semantic"):
+            raise ValueError("Habitat depth_source must be 'rendered' or 'semantic'")
+
         import habitat_sim
 
+        self._depth_source = depth_source
         self._scene = pathlib.Path(scene).expanduser().resolve()
         config, camera_info = _make_habitat_config(self._scene, **settings)
         self._camera_info = camera_info
@@ -211,6 +216,7 @@ class HabitatInterface:
 
         self._obs = None
         self._labels = None
+        self._semantic_depth = None
         self._color_name = str(habitat_sim.SensorType.COLOR)
         self._depth_name = str(habitat_sim.SensorType.DEPTH)
         self._label_name = str(habitat_sim.SensorType.SEMANTIC)
@@ -264,8 +270,12 @@ class HabitatInterface:
         self._sim.get_agent(0).set_state(
             state, reset_sensors=False, infer_sensor_states=False
         )
+        self._capture_observations()
+
+    def _capture_observations(self):
         self._obs = self._sim.get_sensor_observations()
         self._labels = None
+        self._semantic_depth = None
 
     @property
     def sim(self):
@@ -310,8 +320,7 @@ class HabitatInterface:
         new_state.position = magnum.Vector3(p_h[0], p_h[1], p_h[2])
         new_state.rotation = h_q_c
         self._sim.agents[0].set_state(new_state)
-        self._obs = self._sim.get_sensor_observations()
-        self._labels = None
+        self._capture_observations()
 
     @property
     def sensor(self):
@@ -321,7 +330,50 @@ class HabitatInterface:
     @property
     def depth(self):
         """Get current depth observation if available."""
+        if self._depth_source == "semantic":
+            return self.semantic_depth
+
         return None if self._obs is None else self._obs[self._depth_name]
+
+    @property
+    def semantic_depth(self):
+        """Get static semantic-mesh depth for geometry-oracle runs."""
+        if self._obs is None:
+            return None
+
+        if self._semantic_depth is None:
+            self._semantic_depth = self._render_semantic_depth()
+
+        return self._semantic_depth
+
+    def _render_semantic_depth(self):
+        import magnum as mn
+
+        camera = self._sim._sensors[self._depth_name]._sensor_object
+        graph = self._sim.get_active_semantic_scene_graph()
+        parent = camera.node.parent
+        local = camera.node.transformation
+        world = camera.node.absolute_transformation()
+        try:
+            camera.node.set_parent(graph.get_root_node())
+            camera.node.transformation = world
+            with camera.render_target:
+                self._sim.renderer.draw(camera.render_camera, graph)
+
+            size = camera.framebuffer_size
+            buffer = np.empty((size.y, size.x), dtype=np.float32)
+            view = mn.MutableImageView2D(mn.PixelFormat.R32F, size, buffer)
+            camera.render_target.read_frame_depth(view)
+        finally:
+            camera.node.set_parent(parent)
+            camera.node.transformation = local
+
+        return np.flip(buffer, axis=0).copy()
+
+    @property
+    def instances(self):
+        """Return unmodified semantic instance IDs from the renderer."""
+        return None if self._obs is None else self._obs.get(self._label_name)
 
     @property
     def labels(self):
