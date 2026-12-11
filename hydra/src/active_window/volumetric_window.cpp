@@ -95,6 +95,13 @@ void declare_config(SpatialWindowChecker::Config& config) {
   check(config.max_radius_m, GT, 0.0, "max_radius_m");
 }
 
+auto VolumetricWindow::classifyBounds(uint64_t,
+                                      const Eigen::Isometry3d&,
+                                      const Eigen::Vector3d&,
+                                      const Eigen::Vector3d&) const -> State {
+  return State::UNKOWN;
+}
+
 namespace {
 static const auto spatial_registration =
     config::RegistrationWithConfig<VolumetricWindow,
@@ -114,6 +121,31 @@ bool SpatialWindowChecker::inBounds(uint64_t /* timestamp_ns */,
                                     const uint64_t /* last_update_ns */,
                                     const Eigen::Vector3d& last_pos) const {
   return (world_T_body.translation() - last_pos).norm() <= config.max_radius_m;
+}
+
+auto SpatialWindowChecker::classifyBounds(uint64_t,
+                                          const Eigen::Isometry3d& world_T_body,
+                                          const Eigen::Vector3d& lower,
+                                          const Eigen::Vector3d& upper) const -> State {
+  if (!lower.allFinite() || !upper.allFinite() ||
+      !world_T_body.translation().allFinite() ||
+      (lower.array() > upper.array()).any()) {
+    return State::UNKOWN;
+  }
+
+  const Eigen::Vector3d center = world_T_body.translation();
+  const Eigen::Vector3d farthest =
+      (center - lower).cwiseAbs().cwiseMax((center - upper).cwiseAbs());
+  if (farthest.norm() <= config.max_radius_m) {
+    return State::ALL_IN;
+  }
+
+  const Eigen::Vector3d nearest = center.cwiseMax(lower).cwiseMin(upper);
+  if ((center - nearest).norm() > config.max_radius_m) {
+    return State::ALL_OUT;
+  }
+
+  return State::MIXED;
 }
 
 void declare_config(TemporalWindowChecker::Config& config) {

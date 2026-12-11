@@ -38,6 +38,7 @@
 #include <spatial_hash/types.h>
 
 #include <Eigen/Geometry>
+#include <optional>
 
 namespace hydra {
 
@@ -71,28 +72,46 @@ struct VolumetricWindow {
                         const Eigen::Isometry3d& world_T_body,
                         const uint64_t last_updated_ns,
                         const Eigen::Vector3d& last_pos) const = 0;
+
+  //! Classification state for a volume
+  enum class State { ALL_IN, ALL_OUT, MIXED, UNKOWN };
+
+  //! Classify all positions in an ordered, world-frame axis-aligned box.
+  virtual State classifyBounds(uint64_t timestamp_ns,
+                               const Eigen::Isometry3d& world_T_body,
+                               const Eigen::Vector3d& lower,
+                               const Eigen::Vector3d& upper) const;
 };
 
 struct SpatialWindowChecker : VolumetricWindow {
   struct Config {
+    //! How far from the robot position the element can be before leaving window
     double max_radius_m = 8.0;
   } const config;
 
   explicit SpatialWindowChecker(const Config& config);
+
   bool inBounds(uint64_t timestamp_ns,
                 const Eigen::Isometry3d& world_T_body,
                 const uint64_t last_updated_ns,
                 const Eigen::Vector3d& last_pos) const override;
+
+  State classifyBounds(uint64_t /* timestamp_ns */,
+                       const Eigen::Isometry3d& world_T_body,
+                       const Eigen::Vector3d& lower,
+                       const Eigen::Vector3d& upper) const override;
 };
 
 void declare_config(SpatialWindowChecker::Config& config);
 
 struct TemporalWindowChecker : VolumetricWindow {
   struct Config {
+    //! How long between observations before element has left window
     double window_sec = 3.0;
   } const config;
 
   explicit TemporalWindowChecker(const Config& config);
+
   bool inBounds(uint64_t timestamp_ns,
                 const Eigen::Isometry3d& world_T_body,
                 const uint64_t last_updated_ns,
