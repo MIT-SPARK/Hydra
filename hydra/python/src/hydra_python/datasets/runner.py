@@ -18,38 +18,6 @@ from hydra_python.datasets.types import SceneSpec
 from hydra_python.evaluation.config import EvaluationConfig
 
 
-def pipeline_config(task, staging):
-    """Copy task settings and configure artifacts for the staging directory."""
-    config = copy.deepcopy(task["hydra"])
-    config.update(
-        log_path=str(staging),
-        log_to_file=True,
-        log_max_bytes=5 * 1024**2,
-        log_max_files=3,
-        enable_pgmo_logging=False,
-        save_raw_timing=config.get("save_raw_timing", False),
-        labelspace=task["labelspace"],
-    )
-    config.setdefault(
-        "default_num_threads", int(os.environ.get("SLURM_CPUS_PER_TASK", "4"))
-    )
-    config.setdefault("default_verbosity", 0)
-    config.setdefault("active_window", {}).setdefault("max_input_queue_size", 5)
-    config.setdefault("frontend", {}).update(
-        save_graph_mode="JSON", save_mesh_mode="NONE"
-    )
-    config["frontend"].setdefault("keyframe_selector", {}).update(
-        type="KeyframeSelector",
-        log_keyframes=True,
-        save_fields=["color", "depth"],
-        block_on_full_queue=True,
-    )
-    config.setdefault("backend", {}).update(
-        save_graph_mode="BINARY", save_mesh_mode="BINARY", save_deformation_graph=False
-    )
-    return config
-
-
 def _feed_frames(
     task, pipeline, reader, sensor, labelspace, encoder=None, observations=None
 ):
@@ -164,6 +132,74 @@ def _build_store(staging):
     (staging / "frontend/dsg.json").unlink()
 
 
+def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None):
+    import hydra_python as hydra
+
+    pipeline = None
+    try:
+        scene = reader.scene
+        calibration = reader.camera.config
+        calibration.min_range = scene.options.get("min_range_m", 0.1)
+        calibration.max_range = scene.options.get("max_range_m", 5.0)
+        sensor = hydra.Camera(calibration, scene.scene_id)
+        capacity = task["hydra"].get("active_window", {}).get("max_input_queue_size", 5)
+        pipeline = hydra.HydraPipeline(
+            sensor, context, max_queue_size=capacity, show_config=False
+        )
+        pipeline.start()
+        observations = None
+        if evaluation is not None:
+            from hydra_python.evaluation.observations import Observations
+
+            observations = Observations(calibration, evaluation)
+
+        processed = _feed_frames(
+            task, pipeline, reader, sensor, context.labelspace, encoder, observations
+        )
+        pipeline.stop()
+        pipeline.save()
+        if observations is not None:
+            observations.save(staging)
+
+        _build_store(staging)
+        return {"frames_processed": processed}
+    finally:
+        if pipeline is not None:
+            pipeline.stop()
+
+
+def pipeline_config(task, staging):
+    """Copy task settings and configure artifacts for the staging directory."""
+    config = copy.deepcopy(task["hydra"])
+    config.update(
+        log_path=str(staging),
+        log_to_file=True,
+        log_max_bytes=5 * 1024**2,
+        log_max_files=3,
+        enable_pgmo_logging=False,
+        save_raw_timing=config.get("save_raw_timing", False),
+        labelspace=task["labelspace"],
+    )
+    config.setdefault(
+        "default_num_threads", int(os.environ.get("SLURM_CPUS_PER_TASK", "4"))
+    )
+    config.setdefault("default_verbosity", 0)
+    config.setdefault("active_window", {}).setdefault("max_input_queue_size", 5)
+    config.setdefault("frontend", {}).update(
+        save_graph_mode="JSON", save_mesh_mode="NONE"
+    )
+    config["frontend"].setdefault("keyframe_selector", {}).update(
+        type="KeyframeSelector",
+        log_keyframes=True,
+        save_fields=["color", "depth"],
+        block_on_full_queue=True,
+    )
+    config.setdefault("backend", {}).update(
+        save_graph_mode="BINARY", save_mesh_mode="BINARY", save_deformation_graph=False
+    )
+    return config
+
+
 def process(task, staging):
     """Run a scene into staging and return its processed frame count."""
     import hydra_python as hydra
@@ -206,42 +242,6 @@ def process(task, staging):
             reader.close()
 
         hydra.set_log_to_stderr()
-
-
-def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None):
-    import hydra_python as hydra
-
-    pipeline = None
-    try:
-        scene = reader.scene
-        calibration = reader.camera.config
-        calibration.min_range = scene.options.get("min_range_m", 0.1)
-        calibration.max_range = scene.options.get("max_range_m", 5.0)
-        sensor = hydra.Camera(calibration, scene.scene_id)
-        capacity = task["hydra"].get("active_window", {}).get("max_input_queue_size", 5)
-        pipeline = hydra.HydraPipeline(
-            sensor, context, max_queue_size=capacity, show_config=False
-        )
-        pipeline.start()
-        observations = None
-        if evaluation is not None:
-            from hydra_python.evaluation.observations import Observations
-
-            observations = Observations(calibration, evaluation)
-
-        processed = _feed_frames(
-            task, pipeline, reader, sensor, context.labelspace, encoder, observations
-        )
-        pipeline.stop()
-        pipeline.save()
-        if observations is not None:
-            observations.save(staging)
-
-        _build_store(staging)
-        return {"frames_processed": processed}
-    finally:
-        if pipeline is not None:
-            pipeline.stop()
 
 
 def run_task(task, output_root, scratch_root=None):

@@ -8,6 +8,12 @@ from hydra_python.evaluation.object_surfaces import (
 from hydra_python.evaluation.objects import Object, graph_objects, match_objects
 
 
+def _surface_report(graph, reference, surfaces):
+    predictions = graph_objects(graph)
+    matches = match_objects(predictions, reference)
+    return object_surface_scores(graph, predictions, reference, surfaces, matches)
+
+
 def test_surface_outliers_and_gaps():
     reference = [[0, 0, 0], [1, 0, 0]]
     prediction = [[0.02, 0, 0], [0, 3, 0], [0, 4, 0]]
@@ -83,9 +89,3 @@ def test_hydra_surfaces_use_scene_coordinates():
     )
     assert result["per_object"][0]["predicted_points"] == 2
     assert result["macro"]["0.05"] == {"precision": 1.0, "recall": 1.0}
-
-
-def _surface_report(graph, reference, surfaces):
-    predictions = graph_objects(graph)
-    matches = match_objects(predictions, reference)
-    return object_surface_scores(graph, predictions, reference, surfaces, matches)

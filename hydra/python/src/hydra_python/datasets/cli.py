@@ -15,6 +15,17 @@ from hydra_python.evaluation.config import TrajectoryConfig
 _TRAJECTORY_DEFAULTS = TrajectoryConfig()
 
 
+def _show_evaluation(report, path, as_json):
+    if as_json:
+        click.echo(json.dumps(report, indent=2, allow_nan=False))
+        return
+
+    from hydra_python.evaluation.display import print_summary
+
+    print_summary(report)
+    click.echo(f"Report: {path}")
+
+
 @click.group(name="dataset")
 def cli():
     """Run datasets and inspect saved scene graphs."""
@@ -147,14 +158,3 @@ def evaluate_trajectory_command(
     path = result / "trajectory_metrics.json"
     write_json(path, report)
     _show_evaluation(report, path, as_json)
-
-
-def _show_evaluation(report, path, as_json):
-    if as_json:
-        click.echo(json.dumps(report, indent=2, allow_nan=False))
-        return
-
-    from hydra_python.evaluation.display import print_summary
-
-    print_summary(report)
-    click.echo(f"Report: {path}")

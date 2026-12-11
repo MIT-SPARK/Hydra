@@ -8,17 +8,17 @@ from hydra_python import timing
 from hydra_python.evaluation.timing import collect_timing_info
 
 
-@click.group(name="timing")
-def cli():
-    """Display processing-time statistics and plots."""
-
-
 def _read_timing(path):
     data = collect_timing_info(path)
     if not data:
         raise click.ClickException(f"No timing data in {path}")
 
     return data
+
+
+@click.group(name="timing")
+def cli():
+    """Display processing-time statistics and plots."""
 
 
 @cli.command()

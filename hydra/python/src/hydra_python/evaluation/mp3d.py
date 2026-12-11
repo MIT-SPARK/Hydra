@@ -90,37 +90,6 @@ class _RoomAssignments:
         )
 
 
-def room_label_ids(names):
-    """Map query names to a fixed taxonomy, retaining extra predicted categories."""
-    vocabulary = list(dict.fromkeys(ROOM_NAME_MAP.values()))
-    canonical = [ROOM_ALIASES.get(name, name) for name in names]
-    vocabulary.extend(sorted(set(canonical) - set(vocabulary)))
-    return {name: vocabulary.index(label) + 1 for name, label in zip(names, canonical)}
-
-
-def graph_places(graph):
-    """Read planar footprints and retain their world heights."""
-    result = []
-    for node in graph.get_layer("PLACES").nodes:
-        attrs = node.attributes
-        if not hasattr(attrs, "radii") or not len(attrs.radii):
-            continue
-
-        angles = np.arange(len(attrs.radii)) * 2 * np.pi / len(attrs.radii)
-        directions = np.column_stack((np.cos(angles), np.sin(angles)))
-        boundary = directions * np.asarray(attrs.radii)[:, None]
-        result.append(
-            {
-                "id": node.id.value,
-                "height": float(attrs.position[2]),
-                "boundary": boundary + attrs.position[:2],
-                "parent": node.get_parent(),
-            }
-        )
-
-    return result
-
-
 def _room_reference(points, info):
     from shapely import contains_xy
     from spark_dsg.mp3d import get_rooms_from_mp3d_info
@@ -303,6 +272,37 @@ def _assign_rooms(graph, places, assigned, points, info, prompts):
     return _RoomAssignments(
         reference, predicted, reference_labels, predicted_labels, floors
     )
+
+
+def room_label_ids(names):
+    """Map query names to a fixed taxonomy, retaining extra predicted categories."""
+    vocabulary = list(dict.fromkeys(ROOM_NAME_MAP.values()))
+    canonical = [ROOM_ALIASES.get(name, name) for name in names]
+    vocabulary.extend(sorted(set(canonical) - set(vocabulary)))
+    return {name: vocabulary.index(label) + 1 for name, label in zip(names, canonical)}
+
+
+def graph_places(graph):
+    """Read planar footprints and retain their world heights."""
+    result = []
+    for node in graph.get_layer("PLACES").nodes:
+        attrs = node.attributes
+        if not hasattr(attrs, "radii") or not len(attrs.radii):
+            continue
+
+        angles = np.arange(len(attrs.radii)) * 2 * np.pi / len(attrs.radii)
+        directions = np.column_stack((np.cos(angles), np.sin(angles)))
+        boundary = directions * np.asarray(attrs.radii)[:, None]
+        result.append(
+            {
+                "id": node.id.value,
+                "height": float(attrs.position[2]),
+                "boundary": boundary + attrs.position[:2],
+                "parent": node.get_parent(),
+            }
+        )
+
+    return result
 
 
 def evaluate_mp3d(directory, *, samples=30000):

@@ -3,23 +3,6 @@
 import re
 
 
-def show_timing_info(data, key_regex=None):
-    """Display processing-time distributions in milliseconds."""
-    from rich.console import Console
-    from rich.table import Table
-
-    table = Table("Timer", "Mean (ms)", "Std (ms)", "Min (ms)", "Max (ms)")
-    for name, samples in sorted(data.items()):
-        if not len(samples) or (key_regex and not re.match(key_regex, name)):
-            continue
-
-        values = samples[:, 1] * 1000
-        stats = (values.mean(), values.std(), values.min(), values.max())
-        table.add_row(name, *(f"{value:.3f}" for value in stats))
-
-    Console().print(table)
-
-
 def _plotting():
     try:
         import matplotlib.pyplot as plt
@@ -44,6 +27,23 @@ def _duration_frame(results, patterns):
         ],
         columns=["Result", "Timer", "Pattern", "Timestamp (s)", "Elapsed time (s)"],
     )
+
+
+def show_timing_info(data, key_regex=None):
+    """Display processing-time distributions in milliseconds."""
+    from rich.console import Console
+    from rich.table import Table
+
+    table = Table("Timer", "Mean (ms)", "Std (ms)", "Min (ms)", "Max (ms)")
+    for name, samples in sorted(data.items()):
+        if not len(samples) or (key_regex and not re.match(key_regex, name)):
+            continue
+
+        values = samples[:, 1] * 1000
+        stats = (values.mean(), values.std(), values.min(), values.max())
+        table.add_row(name, *(f"{value:.3f}" for value in stats))
+
+    Console().print(table)
 
 
 def plot_durations(durations, keys):

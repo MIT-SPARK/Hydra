@@ -8,6 +8,32 @@ from hydra_python.evaluation.objects import box_iou
 _SURFACE_THRESHOLDS_M = (0.05, 0.1)
 
 
+def _graph_object_points(graph, attributes):
+    import spark_dsg
+
+    if isinstance(attributes, spark_dsg.KhronosObjectAttributes):
+        return sample_object_shape(attributes)
+
+    mesh = graph.mesh
+    if mesh is None:
+        return np.empty((0, 3))
+
+    return np.asarray(mesh.get_vertices())[:3, attributes.mesh_connections].T
+
+
+def _macro_surface_scores(objects):
+    result = {}
+    for threshold in _SURFACE_THRESHOLDS_M:
+        scores = {}
+        for metric in ("precision", "recall"):
+            values = [obj["scores"][str(threshold)][metric] for obj in objects]
+            scores[metric] = float(np.mean(values)) if values else None
+
+        result[str(threshold)] = scores
+
+    return result
+
+
 def point_surface_scores(prediction, reference, thresholds=_SURFACE_THRESHOLDS_M):
     """Measure nearest-point precision and recall at metric distance thresholds."""
     from scipy.spatial import cKDTree
@@ -92,29 +118,3 @@ def object_surface_scores(graph, predictions, reference, surfaces, associations)
         "macro": _macro_surface_scores(result),
         "matched_macro": _macro_surface_scores(matched),
     }
-
-
-def _graph_object_points(graph, attributes):
-    import spark_dsg
-
-    if isinstance(attributes, spark_dsg.KhronosObjectAttributes):
-        return sample_object_shape(attributes)
-
-    mesh = graph.mesh
-    if mesh is None:
-        return np.empty((0, 3))
-
-    return np.asarray(mesh.get_vertices())[:3, attributes.mesh_connections].T
-
-
-def _macro_surface_scores(objects):
-    result = {}
-    for threshold in _SURFACE_THRESHOLDS_M:
-        scores = {}
-        for metric in ("precision", "recall"):
-            values = [obj["scores"][str(threshold)][metric] for obj in objects]
-            scores[metric] = float(np.mean(values)) if values else None
-
-        result[str(threshold)] = scores
-
-    return result

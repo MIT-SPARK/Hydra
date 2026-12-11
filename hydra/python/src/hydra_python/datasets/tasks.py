@@ -12,6 +12,25 @@ from hydra_python.datasets.readers import discover
 from hydra_python.evaluation.config import EvaluationConfig
 
 
+def _merge_settings(target, source):
+    for key, value in source.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            _merge_settings(target[key], value)
+        else:
+            target[key] = value
+
+
+def _load_pipeline_settings(settings):
+    if not isinstance(settings, list):
+        return settings
+
+    merged = {}
+    for path in settings:
+        _merge_settings(merged, yaml.safe_load(Path(path).read_text()))
+
+    return merged
+
+
 def task_id(task):
     """Hash normalized task contents, excluding any existing task ID."""
     payload = {key: value for key, value in task.items() if key != "task_id"}
@@ -62,25 +81,6 @@ def scene_variants(scene):
             scene.options[name] = str(path.resolve())
 
     return scenes
-
-
-def _merge_settings(target, source):
-    for key, value in source.items():
-        if isinstance(value, dict) and isinstance(target.get(key), dict):
-            _merge_settings(target[key], value)
-        else:
-            target[key] = value
-
-
-def _load_pipeline_settings(settings):
-    if not isinstance(settings, list):
-        return settings
-
-    merged = {}
-    for path in settings:
-        _merge_settings(merged, yaml.safe_load(Path(path).read_text()))
-
-    return merged
 
 
 def plan(config):
