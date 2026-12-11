@@ -95,11 +95,11 @@ void declare_config(SpatialWindowChecker::Config& config) {
   check(config.max_radius_m, GT, 0.0, "max_radius_m");
 }
 
-std::optional<bool> VolumetricWindow::classifyBounds(uint64_t,
-                                                     const Eigen::Isometry3d&,
-                                                     const Eigen::Vector3d&,
-                                                     const Eigen::Vector3d&) const {
-  return std::nullopt;
+auto VolumetricWindow::classifyBounds(uint64_t,
+                                      const Eigen::Isometry3d&,
+                                      const Eigen::Vector3d&,
+                                      const Eigen::Vector3d&) const -> State {
+  return State::UNKOWN;
 }
 
 namespace {
@@ -123,30 +123,29 @@ bool SpatialWindowChecker::inBounds(uint64_t /* timestamp_ns */,
   return (world_T_body.translation() - last_pos).norm() <= config.max_radius_m;
 }
 
-std::optional<bool> SpatialWindowChecker::classifyBounds(
-    uint64_t,
-    const Eigen::Isometry3d& world_T_body,
-    const Eigen::Vector3d& lower,
-    const Eigen::Vector3d& upper) const {
+auto SpatialWindowChecker::classifyBounds(uint64_t,
+                                          const Eigen::Isometry3d& world_T_body,
+                                          const Eigen::Vector3d& lower,
+                                          const Eigen::Vector3d& upper) const -> State {
   if (!lower.allFinite() || !upper.allFinite() ||
       !world_T_body.translation().allFinite() ||
       (lower.array() > upper.array()).any()) {
-    return std::nullopt;
+    return State::UNKOWN;
   }
 
   const Eigen::Vector3d center = world_T_body.translation();
   const Eigen::Vector3d farthest =
       (center - lower).cwiseAbs().cwiseMax((center - upper).cwiseAbs());
   if (farthest.norm() <= config.max_radius_m) {
-    return true;
+    return State::ALL_IN;
   }
 
   const Eigen::Vector3d nearest = center.cwiseMax(lower).cwiseMin(upper);
   if ((center - nearest).norm() > config.max_radius_m) {
-    return false;
+    return State::ALL_OUT;
   }
 
-  return std::nullopt;
+  return State::MIXED;
 }
 
 void declare_config(TemporalWindowChecker::Config& config) {
