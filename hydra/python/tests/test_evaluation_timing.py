@@ -22,7 +22,7 @@ def test_legacy_and_current_timing_layouts(tmp_path):
     assert timing["backend/update"].tolist() == [[0, 2]]
 
 
-def test_terminal_flush_is_separate_from_regular_graph_rates(tmp_path):
+def test_flush_excluded_from_regular_rates(tmp_path):
     timing = tmp_path / "timing"
     timing.mkdir()
     (timing / "frontend_spin_timing_raw.csv").write_text(
@@ -34,7 +34,7 @@ def test_terminal_flush_is_separate_from_regular_graph_rates(tmp_path):
     assert rate["max_including_final_hz"] == 10
 
 
-def test_duplicate_shutdown_stamp_preserves_last_regular_update(tmp_path):
+def test_duplicate_shutdown_preserves_regular_update(tmp_path):
     timing = tmp_path / "timing"
     timing.mkdir()
     (timing / "frontend_spin_timing_raw.csv").write_text(
@@ -44,7 +44,7 @@ def test_duplicate_shutdown_stamp_preserves_last_regular_update(tmp_path):
     assert rate["max_hz"] == 10
 
 
-def test_empty_logs_do_not_produce_rates(tmp_path):
+def test_empty_logs_produce_no_rates(tmp_path):
     timing = tmp_path / "timing"
     timing.mkdir()
     (timing / "frontend_spin_timing_raw.csv").write_text("timestamp(ns),elapsed(s)\n")

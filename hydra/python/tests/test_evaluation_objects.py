@@ -13,7 +13,7 @@ from hydra_python.evaluation.objects import (
 )
 
 
-def test_graph_object_matching_rejects_duplicate_predictions():
+def test_graph_matching_rejects_duplicates():
     reference = spark_dsg.SceneGraph()
     prediction = spark_dsg.SceneGraph()
     for graph, ids in ((reference, [0]), (prediction, [1, 2])):
@@ -35,7 +35,7 @@ def test_graph_object_matching_rejects_duplicate_predictions():
     assert result.localization_error_m == 0
 
 
-def test_box_diagnostics_distinguish_category_errors_from_missing_extent():
+def test_category_and_extent_diagnostics():
     reference = [Object.from_box(7, 3, [[0, 0, 0], [1, 1, 1]])]
     predictions = [
         Object.from_box(10, 3, [[0, 0, 0], [1, 1, 0.1]]),
@@ -49,7 +49,7 @@ def test_box_diagnostics_distinguish_category_errors_from_missing_extent():
     assert result["extent_ratio"] == [1, 1, 0.1]
 
 
-def test_box_diagnostics_leave_unmatched_extent_undefined():
+def test_unmatched_extent_is_undefined():
     reference = [Object.from_box(7, 3, [[0, 0, 0], [1, 1, 1]])]
     missing = object_box_diagnostics([], reference)[0]
     assert missing["prediction_id"] is None
@@ -57,7 +57,7 @@ def test_box_diagnostics_leave_unmatched_extent_undefined():
     assert missing["best_same_category_iou"] == 0
 
 
-def test_loose_associations_separate_detection_from_mean_overlap():
+def test_detection_and_overlap_scores():
     reference = [
         Object.from_box(0, 3, [[0, 0, 0], [1, 1, 1]]),
         Object.from_box(0, 3, [[2, 0, 0], [3, 1, 1]]),
@@ -86,7 +86,7 @@ def test_loose_associations_separate_detection_from_mean_overlap():
     )
 
 
-def test_associations_prioritize_detecting_both_objects_over_one_high_overlap():
+def test_iou_matching_prioritizes_detection_count():
     reference = [
         Object.from_box(0, 3, [[0, 0, 0], [1, 1, 1]]),
         Object.from_box(0, 3, [[1, 0, 0], [2, 1, 1]]),
@@ -104,7 +104,7 @@ def test_associations_prioritize_detecting_both_objects_over_one_high_overlap():
     assert result.mean_iou == pytest.approx((0.125 + 0.2) / 2)
 
 
-def test_centroid_presence_is_independent_of_box_quality():
+def test_centroid_matching_ignores_box_quality():
     reference = [Object.from_box(1, 3, [[0, 0, 0], [1, 1, 1]])]
     prediction = [Object.from_box(2, 3, [[0.49, 0.49, 0.49], [0.51, 0.51, 0.51]])]
     matches = match_objects(prediction, reference, CentroidAssociation(threshold=0.1))
@@ -114,7 +114,7 @@ def test_centroid_presence_is_independent_of_box_quality():
     assert match_objects(prediction, reference).pairs == []
 
 
-def test_missing_reference_has_undefined_recall_and_f1():
+def test_missing_reference_has_undefined_metrics():
     predictions = [Object.from_box(2, 3, [[0, 0, 0], [1, 1, 1]])]
     scores = object_scores(predictions, [], match_objects(predictions, []))
     assert scores.precision == 0
@@ -122,7 +122,7 @@ def test_missing_reference_has_undefined_recall_and_f1():
     assert scores.f1 is None
 
 
-def test_centroid_assignment_prefers_two_detections_to_one_closer_pair():
+def test_centroid_matching_prioritizes_detection_count():
     reference = [
         Object.from_box(1, 3, [[-0.01, 0, 0], [0.01, 1, 1]]),
         Object.from_box(2, 3, [[0.17, 0, 0], [0.19, 1, 1]]),

@@ -12,7 +12,7 @@ from hydra_python.evaluation.objects import Object, match_objects, object_scores
 from hydra_python.evaluation.regions import region_scores
 
 
-def test_room_taxonomy_does_not_depend_on_available_queries():
+def test_query_independent_room_taxonomy():
     labels = room_label_ids(["stairs", "bedroom", "shower"])
     reference = room_label_ids(["stairwell", "bedroom", "lobby"])
     assert labels["stairs"] == reference["stairwell"]
@@ -50,7 +50,7 @@ def test_navmesh_support_distinguishes_overlapping_levels():
     assert navmesh_support(points, vertices, faces).tolist() == [True, True, False]
 
 
-def test_duplicate_and_wrong_category_objects_are_false_positives():
+def test_duplicate_and_miscategorized_objects():
     chair = Object.from_box(0, 3, [[0, 0, 0], [1, 1, 1]])
     wrong = Object.from_box(1, 5, chair.box)
     result = object_scores(
@@ -77,7 +77,7 @@ def test_floor_connectivity_distinguishes_disconnected_islands():
     assert result["components"] == 3
 
 
-def test_region_metrics_penalize_missing_and_incorrect_labels():
+def test_missing_and_incorrect_labels():
     rooms = np.array([1, 1, 2, 2])
     labels = np.array([3, 3, 4, 4])
     perfect = region_scores(rooms, rooms, labels, labels)
@@ -93,7 +93,7 @@ def test_region_metrics_penalize_missing_and_incorrect_labels():
     assert wrong["adjusted_rand"] == 1
 
 
-def test_unassigned_singleton_rooms_do_not_form_a_perfect_partition():
+def test_unassigned_singletons_are_penalized():
     rooms = np.array([1, 2])
     labels = np.array([3, 4])
     result = region_scores(
@@ -103,7 +103,7 @@ def test_unassigned_singleton_rooms_do_not_form_a_perfect_partition():
     assert result["matched_room_iou"] == 0
 
 
-def test_surface_support_uses_vertical_distance_and_stays_inside_the_mesh():
+def test_surface_support_respects_mesh_geometry():
     vertices = np.array([[0, 0, 0], [1, 0, 1], [0, 1, 0]])
     points = np.array([[0.25, 0.25, 0.4], [0.25, 0.25, 0.55], [-0.05, 0.25, 0]])
     result = navmesh_support(points, vertices, [[0, 1, 2]])

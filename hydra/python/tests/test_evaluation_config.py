@@ -33,14 +33,14 @@ def test_planning_normalizes_evaluation_before_hashing(tmp_path):
     assert next(plan(config))["task_id"] != explicit["task_id"]
 
 
-def test_invalid_recording_config_fails_before_startup_artifacts(tmp_path):
+def test_invalid_config_prevents_startup_artifacts(tmp_path):
     with pytest.raises(ValueError, match="object_stride"):
         process({"evaluation": {"object_stride": 0}}, tmp_path)
 
     assert list(tmp_path.iterdir()) == []
 
 
-def test_recorders_keep_independent_settings_in_sequential_runs(tmp_path):
+def test_sequential_recorders_keep_independent_settings(tmp_path):
     camera = SimpleNamespace(
         width=1, height=1, fx=1, fy=1, cx=0, cy=0, min_range=0.1, max_range=3
     )
@@ -72,7 +72,7 @@ def test_recorders_keep_independent_settings_in_sequential_runs(tmp_path):
     assert not (surfaces / "observed_objects.json").exists()
 
 
-def test_planned_pipeline_settings_merge_in_file_order(tmp_path):
+def test_pipeline_merge_respects_file_order(tmp_path):
     (tmp_path / "scene").mkdir()
     (tmp_path / "scene/scene.json").write_text("{}")
     first = tmp_path / "first.yaml"

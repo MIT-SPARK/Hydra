@@ -7,7 +7,7 @@ from hydra_python.evaluation.config import EvaluationConfig
 from hydra_python.evaluation.observations import Observations
 
 
-def test_observed_object_bounds_keep_identities_and_transform_depth(tmp_path):
+def test_observed_bounds_transform_instance_depth(tmp_path):
     camera = SimpleNamespace(
         width=2, height=1, fx=1, fy=1, cx=0, cy=0, min_range=0.1, max_range=3
     )
@@ -35,7 +35,7 @@ def test_observed_object_bounds_keep_identities_and_transform_depth(tmp_path):
     assert "0" not in result
 
 
-def test_object_geometry_preserves_identity_without_assuming_label_mapping(tmp_path):
+def test_object_geometry_preserves_instance_identity(tmp_path):
     camera = SimpleNamespace(
         width=2, height=1, fx=1, fy=1, cx=0, cy=0, min_range=0.1, max_range=3
     )

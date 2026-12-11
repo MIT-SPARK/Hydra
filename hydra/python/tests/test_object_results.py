@@ -12,7 +12,7 @@ from hydra_python.evaluation.object_results import (
 from hydra_python.evaluation.objects import Object
 
 
-def test_observed_geometry_distinguishes_hidden_extent_from_reconstruction_loss():
+def test_hidden_extent_and_reconstruction_loss():
     reference = [Object.from_box(1, 3, [[0, 0, 0], [1, 1, 1]])]
     observations = {"1": [[0, 0, 0], [1, 1, 0]]}
     predictions = [Object.from_box(0, 3, [[0, 0, 0], [1.05, 1.05, 0.05]])]
@@ -52,9 +52,7 @@ def scannet_scene(tmp_path):
     }
 
 
-def test_scannet_reference_uses_instance_ids_categories_and_native_mesh_frame(
-    scannet_scene,
-):
+def test_scannet_reference_metadata_and_coordinates(scannet_scene):
     objects = scannet_reference(scannet_scene, [5])
     assert len(objects) == 1
     assert objects[0].id == 1
@@ -94,9 +92,7 @@ def saved_scannet_result(scannet_scene, tmp_path):
     return output
 
 
-def test_saved_object_result_scores_observed_bounds_without_a_tracker(
-    saved_scannet_result,
-):
+def test_observed_bounds_without_tracker(saved_scannet_result):
     result = evaluate_object_result(saved_scannet_result)
     assert result["objects"]["aabb"]["0.5"]["visible"]["f1"] == 1
     assert result["objects"]["annotation_geometry"]["observed_extent"]["0.5"]["f1"] == 1
@@ -105,9 +101,7 @@ def test_saved_object_result_scores_observed_bounds_without_a_tracker(
     )
 
 
-def test_configured_association_gate_controls_detection_and_surface_scores(
-    saved_scannet_result,
-):
+def test_association_gate_controls_shared_scores(saved_scannet_result):
     import spark_dsg
 
     graph_path = saved_scannet_result / "backend/dsg.sparkdsg"
@@ -144,9 +138,7 @@ def test_configured_association_gate_controls_detection_and_surface_scores(
     }
 
 
-def test_centroid_associations_drive_surfaces_even_with_poor_box_overlap(
-    saved_scannet_result,
-):
+def test_centroid_associations_drive_surface_scores(saved_scannet_result):
     import spark_dsg
 
     graph_path = saved_scannet_result / "backend/dsg.sparkdsg"

@@ -8,7 +8,7 @@ from hydra_python.evaluation.display import print_summary
 from rich.console import Console
 
 
-def test_summary_selects_metrics_and_marks_undefined_errors():
+def test_summary_selects_metrics_and_placeholders():
     report = {
         "translation_rmse_m": None,
         "rotation_rmse_deg": 2.5,
@@ -24,7 +24,7 @@ def test_summary_selects_metrics_and_marks_undefined_errors():
     assert "timestamps_s" not in text
 
 
-def test_json_output_preserves_the_complete_report_without_summary(capsys, tmp_path):
+def test_json_preserves_complete_report(capsys, tmp_path):
     report = {"matched": 2, "timestamps_s": [1.0, 2.0], "translation_rmse_m": None}
     _show_evaluation(report, tmp_path / "trajectory_metrics.json", True)
     captured = capsys.readouterr()

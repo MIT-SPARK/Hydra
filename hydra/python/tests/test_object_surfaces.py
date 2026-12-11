@@ -8,7 +8,7 @@ from hydra_python.evaluation.object_surfaces import (
 from hydra_python.evaluation.objects import Object, graph_objects, match_objects
 
 
-def test_surface_scores_distinguish_outliers_from_missing_surface():
+def test_surface_outliers_and_gaps():
     reference = [[0, 0, 0], [1, 0, 0]]
     prediction = [[0.02, 0, 0], [0, 3, 0], [0, 4, 0]]
     result = point_surface_scores(prediction, reference)
@@ -21,7 +21,7 @@ def test_empty_shape_has_zero_coverage():
     assert result["0.05"] == {"precision": 0.0, "recall": 0.0}
 
 
-def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects():
+def test_world_surfaces_include_missed_objects():
     graph = spark_dsg.SceneGraph()
     attrs = spark_dsg.KhronosObjectAttributes()
     attrs.bounding_box = spark_dsg.BoundingBox(np.ones(3), np.array([-2.0, 1.0, 3.0]))
@@ -54,7 +54,7 @@ def test_object_surface_evaluation_uses_world_geometry_and_counts_missed_objects
     assert result["scored_matches"] == 1
 
 
-def test_missing_reference_geometry_remains_visible_in_the_report():
+def test_missing_reference_geometry_is_reported():
     result = surface_report(
         spark_dsg.SceneGraph(), [Object.from_box(7, 3, [[0, 0, 0], [1, 1, 1]])], {}
     )
@@ -64,7 +64,7 @@ def test_missing_reference_geometry_remains_visible_in_the_report():
     assert result["macro"]["0.05"] == {"precision": 0.0, "recall": 0.0}
 
 
-def test_hydra_surface_geometry_uses_scene_mesh_coordinates():
+def test_hydra_surfaces_use_scene_coordinates():
     graph = spark_dsg.SceneGraph()
     mesh = spark_dsg.Mesh()
     mesh.resize_vertices(2)

@@ -40,7 +40,7 @@ def trajectories(tmp_path):
     return graph_trajectory(graph, "b"), read_trajectory(reference)
 
 
-def test_graph_csv_alignment_uses_seconds_and_does_not_modify_inputs(trajectories):
+def test_graph_csv_alignment_preserves_inputs(trajectories):
     prediction, reference = trajectories
     before = prediction.positions_xyz.copy()
     result = trajectory_scores(prediction, reference)
@@ -53,7 +53,7 @@ def test_graph_csv_alignment_uses_seconds_and_does_not_modify_inputs(trajectorie
     np.testing.assert_array_equal(prediction.positions_xyz, before)
 
 
-def test_timestamp_tolerance_is_applied_in_seconds(trajectories):
+def test_timestamp_tolerance_uses_seconds(trajectories):
     from evo.core.sync import SyncException
 
     prediction, reference = trajectories
@@ -63,7 +63,7 @@ def test_timestamp_tolerance_is_applied_in_seconds(trajectories):
         )
 
 
-def test_pose_errors_preserve_translation_and_quaternion_conventions(trajectories):
+def test_pose_error_conventions(trajectories):
     from evo.core import trajectory
 
     prediction, reference = trajectories
@@ -78,7 +78,7 @@ def test_pose_errors_preserve_translation_and_quaternion_conventions(trajectorie
     assert result["rotation_error_deg"] == pytest.approx([90] * 4)
 
 
-def test_first_pose_alignment_is_available(trajectories):
+def test_first_pose_alignment(trajectories):
     prediction, reference = trajectories
     aligned = trajectory_scores(
         prediction, reference, TrajectoryConfig(alignment="origin")
@@ -86,9 +86,7 @@ def test_first_pose_alignment_is_available(trajectories):
     assert aligned["translation_rmse_m"] == pytest.approx(0, abs=1e-12)
 
 
-def test_missing_evo_is_reported_when_trajectory_evaluation_is_used(
-    monkeypatch, tmp_path
-):
+def test_missing_evo_is_reported(monkeypatch, tmp_path):
     import sys
 
     monkeypatch.setitem(sys.modules, "evo.core.trajectory", None)
@@ -96,7 +94,7 @@ def test_missing_evo_is_reported_when_trajectory_evaluation_is_used(
         read_trajectory(tmp_path / "unused.csv")
 
 
-def test_odsg_reference_csv_ignores_velocity_and_bias_columns(tmp_path):
+def test_odsg_csv_ignores_extra_columns(tmp_path):
     pytest.importorskip("evo")
     path = tmp_path / "reference.csv"
     path.write_text(
