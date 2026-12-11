@@ -25,7 +25,7 @@ pip install /path/to/colcon_ws/src/hydra/hydra
 
 Without a Hydra build (CMake cannot find `hydra`), `pip install` installs only the pure-python parts and `import hydra_python` warns that the bindings are not built.
 
-Install `hydra_python[plot]` to use the timing plots.
+Install `hydra_python[plot]` to use timing and MP3D coverage plots.
 
 ### Run configuration and output
 
@@ -221,7 +221,7 @@ Timer names use `component/timer`, such as `frontend/spin` or `backend/update`.
 For runs recorded with `save_raw_timing: true`, inspect processing times and dataset-time update rates:
 
 ```python
-from hydra_python.evaluation import processing_rates
+from hydra_python.evaluation.timing import processing_rates
 
 rates = processing_rates('/results/TASK_ID')
 ```
@@ -231,7 +231,8 @@ rates = processing_rates('/results/TASK_ID')
 Compare reference and predicted graph objects:
 
 ```python
-from hydra_python.evaluation import CentroidAssociation, graph_objects, match_objects, object_scores
+from hydra_python.evaluation.config import CentroidAssociation
+from hydra_python.evaluation.objects import graph_objects, match_objects, object_scores
 
 predictions = graph_objects(predicted_graph)
 reference = graph_objects(reference_graph)
@@ -246,6 +247,6 @@ Matching is one-to-one, so duplicate predictions count against precision.
 For dataset-level navigation, room, and object metrics, see [MP3D evaluation](../../doc/dataset_runner.md#mp3d-evaluation).
 For saved object and annotation-bound comparisons on ScanNet or MP3D, see [object evaluation](../../doc/dataset_runner.md#object-evaluation).
 
-Room and place evaluators are available from `hydra_python.evaluation` as `RoomEvaluator` and `PlaceEvaluator`.
+Room and place evaluators are available from `hydra_python.evaluation.native` as `RoomEvaluator` and `PlaceEvaluator`.
 Construct these with `from_file`, then call `eval(graph)` to reuse their reference geometry across graphs.
 For trajectory alignment and error, see [trajectory evaluation](../../doc/dataset_runner.md#trajectory-evaluation).

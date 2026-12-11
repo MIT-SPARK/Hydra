@@ -4,12 +4,12 @@ from pathlib import Path
 import hydra_python as hydra
 import numpy as np
 import pytest
-from hydra_python.evaluation import Object
 from hydra_python.evaluation.object_results import (
     evaluate_object_result,
     observed_object_scores,
     scannet_reference,
 )
+from hydra_python.evaluation.objects import Object
 
 
 def test_observed_geometry_distinguishes_hidden_extent_from_reconstruction_loss():
@@ -25,7 +25,7 @@ def test_observed_geometry_distinguishes_hidden_extent_from_reconstruction_loss(
 def scannet_scene(tmp_path):
     root = tmp_path / "scene"
     root.mkdir()
-    pytest.importorskip("plyfile")
+    pytest.importorskip("trimesh")
     (root / "scene_vh_clean_2.ply").write_text(
         "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n10 0 1\n11 1 2\n12 2 3\n13 3 4\n3 0 1 2\n"
     )

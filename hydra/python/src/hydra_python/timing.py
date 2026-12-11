@@ -31,66 +31,59 @@ def _plotting():
     return plt, pd, sns
 
 
-def _duration_frame(results, pattern):
+def _duration_frame(results, patterns):
     _, pd, _ = _plotting()
     return pd.DataFrame(
         [
-            {"Result": run, "Timer": name, "Elapsed time (s)": value}
+            (run, name, pattern, stamp / 1e9, elapsed)
             for run, timers in results.items()
             for name, values in timers.items()
+            for pattern in patterns
             if re.match(pattern, name)
-            for value in values[:, 1]
+            for stamp, elapsed in values
         ],
-        columns=["Result", "Timer", "Elapsed time (s)"],
+        columns=["Result", "Timer", "Pattern", "Timestamp (s)", "Elapsed time (s)"],
     )
 
 
 def plot_durations(durations, keys):
-    """Plot distributions for each requested timer pattern."""
+    """Plot processing-time distributions grouped by timer pattern."""
     plt, _, sns = _plotting()
-    figure, axes = plt.subplots(
-        len(keys), 1, squeeze=False, figsize=(14, 6 * len(keys))
-    )
-    for axis, key in zip(axes[:, 0], keys):
-        data = _duration_frame({"run": durations}, key)
-        if not data.empty:
-            sns.boxenplot(data=data, x="Timer", y="Elapsed time (s)", ax=axis)
-            axis.tick_params(axis="x", labelrotation=30)
-
-        axis.set_title(key)
-
-    figure.tight_layout()
-    plt.show()
+    data = _duration_frame({"run": durations}, keys)
+    if not data.empty:
+        sns.catplot(
+            data=data, x="Timer", y="Elapsed time (s)", col="Pattern", kind="boxen"
+        ).tick_params(axis="x", labelrotation=30)
+        plt.show()
 
 
 def plot_trends(durations, keys):
-    """Plot processing times against dataset time for each timer pattern."""
-    plt, _, _ = _plotting()
-    figure, axes = plt.subplots(
-        len(keys), 1, squeeze=False, figsize=(14, 6 * len(keys))
-    )
-    for axis, key in zip(axes[:, 0], keys):
-        for name, values in durations.items():
-            if len(values) and re.match(key, name):
-                axis.plot(values[:, 0] / 1e9, values[:, 1], label=name)
-
-        axis.set(title=key, xlabel="Timestamp (s)", ylabel="Elapsed time (s)")
-        if axis.lines:
-            axis.legend()
-
-    figure.tight_layout()
-    plt.show()
+    """Plot processing times against dataset time."""
+    plt, _, sns = _plotting()
+    data = _duration_frame({"run": durations}, keys)
+    if not data.empty:
+        sns.relplot(
+            data=data,
+            x="Timestamp (s)",
+            y="Elapsed time (s)",
+            hue="Timer",
+            col="Pattern",
+            kind="line",
+            estimator=None,
+        )
+        plt.show()
 
 
 def plot_comparison(results, keys, use_bars=False):
     """Compare processing-time distributions across runs."""
     plt, _, sns = _plotting()
-    data = _duration_frame(results, "|".join(keys) if keys else ".*")
-    figure, axis = plt.subplots(figsize=(14, 8))
+    data = _duration_frame(results, ["|".join(keys)] if keys else [".*"])
     if not data.empty:
-        plot = sns.barplot if use_bars else sns.boxenplot
-        plot(data=data, x="Timer", y="Elapsed time (s)", hue="Result", ax=axis)
-        axis.tick_params(axis="x", labelrotation=30)
-
-    figure.tight_layout()
-    plt.show()
+        sns.catplot(
+            data=data,
+            x="Timer",
+            y="Elapsed time (s)",
+            hue="Result",
+            kind="bar" if use_bars else "boxen",
+        ).tick_params(axis="x", labelrotation=30)
+        plt.show()

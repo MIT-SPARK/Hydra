@@ -64,7 +64,7 @@ Frontend and backend updates follow the active window's configured output rate;
 they need not run for every input frame. Pending work finishes before saving.
 For ScanNet, `options.fps` replaces recorded timestamps with frame-index timing;
 set it when the recording has no timestamps.
-Set `hydra.save_raw_timing: true` to retain the update samples used by `hydra_python.evaluation.processing_rates`.
+Set `hydra.save_raw_timing: true` to retain the update samples used by `hydra_python.evaluation.timing.processing_rates`.
 
 ## Input formats
 
@@ -175,6 +175,7 @@ Use `hydra.active_window.min_output_separation` for its output interval in secon
 Evaluation commands display a terminal summary and save the full JSON report.
 Add `--json` to print the full report to stdout for scripts.
 Install Hydra's `evaluation` extra for reference geometry and trajectory evaluation.
+Use the `plot` extra for optional figures; terminal summaries need no plotting dependencies.
 
 Configure observations before planning tasks:
 

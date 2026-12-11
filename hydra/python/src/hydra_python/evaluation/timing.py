@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 DEFAULT_FOLDERS = ("frontend", "backend", "pgmo", "lcd", "topology", "timing")
 
@@ -26,20 +27,17 @@ def collect_timing_info(path):
             else:
                 name = folder + "/" + stem
 
-            with filename.open() as stream:
-                next(stream, None)
-                rows = [line for line in stream if line.strip()]
-
-            if not rows:
+            if filename.stat().st_size == 0:
                 continue
 
-            values = np.loadtxt(rows, delimiter=",", ndmin=2)
+            values = pd.read_csv(filename).to_numpy(dtype=float)
             if values.shape[1] != 2:
                 raise ValueError(
                     f"Expected timestamp(ns),elapsed(s) columns in {filename}"
                 )
 
-            result[name] = values
+            if len(values):
+                result[name] = values
 
     return result
 

@@ -70,35 +70,25 @@ class Observations:
         cols = cols * stride
         points = self.points(frame, rows, cols)
         ids = frame.instances[rows, cols]
-        if self.config.object_bounds:
-            self._add_object_bounds(ids, points)
-
-        if self.config.object_surface_resolution:
-            self._add_object_surfaces(ids, points)
-
-    def _add_object_bounds(self, instance_ids, points):
-        ids, inverse = np.unique(instance_ids, return_inverse=True)
-        lower = np.full((len(ids), 3), np.inf)
-        upper = np.full((len(ids), 3), -np.inf)
-        np.minimum.at(lower, inverse, points)
-        np.maximum.at(upper, inverse, points)
-        for instance, low, high in zip(ids, lower, upper):
-            previous = self.object_bounds.get(int(instance))
-            if previous is not None:
-                low = np.minimum(low, previous[0])
-                high = np.maximum(high, previous[1])
-
-            self.object_bounds[int(instance)] = np.array([low, high])
-
-    def _add_object_surfaces(self, ids, points):
-        cells = np.floor(points / self.config.object_surface_resolution).astype(
-            np.int32
-        )
         for instance in np.unique(ids):
-            unique = np.unique(cells[ids == instance], axis=0)
-            self.object_surfaces.setdefault(int(instance), set()).update(
-                map(tuple, unique)
-            )
+            observed = points[ids == instance]
+            if self.config.object_bounds:
+                bounds = np.array([observed.min(axis=0), observed.max(axis=0)])
+                previous = self.object_bounds.get(int(instance), bounds)
+                self.object_bounds[int(instance)] = np.array(
+                    [
+                        np.minimum(bounds[0], previous[0]),
+                        np.maximum(bounds[1], previous[1]),
+                    ]
+                )
+
+            if self.config.object_surface_resolution:
+                cells = np.floor(
+                    observed / self.config.object_surface_resolution
+                ).astype(np.int32)
+                self.object_surfaces.setdefault(int(instance), set()).update(
+                    map(tuple, cells)
+                )
 
     def save(self, directory):
         points = _cell_centers(self.surface_cells, 0.1)

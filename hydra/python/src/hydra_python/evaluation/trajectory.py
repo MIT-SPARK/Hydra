@@ -1,24 +1,24 @@
 """Trajectory evaluation using evo; timestamps are seconds and poses map body to world."""
 
+from importlib import import_module
+
 import numpy as np
 
 from hydra_python.evaluation.config import TrajectoryConfig
 
 
-def _evo():
+def _evo(module):
     try:
-        from evo.core import metrics, sync, trajectory
+        return import_module("evo.core." + module)
     except ImportError as error:
         raise ImportError(
             "Install hydra_python[evaluation] to evaluate trajectories"
         ) from error
 
-    return metrics, sync, trajectory
-
 
 def read_trajectory(path):
     """Read the first eight CSV columns as timestamp_ns,XYZ,WXYZ after a header."""
-    _, _, trajectory = _evo()
+    trajectory = _evo("trajectory")
     values = np.loadtxt(path, delimiter=",", skiprows=1, usecols=range(8), ndmin=2)
     if not values.size or not np.isfinite(values).all():
         raise ValueError(
@@ -34,7 +34,6 @@ def read_trajectory(path):
 
 def graph_trajectory(graph, agent="a"):
     """Read timestamped poses from the selected graph agent partition."""
-    _, _, trajectory = _evo()
     nodes = sorted(
         graph.get_layer(graph.get_layer_key("AGENTS").layer, ord(agent)).nodes,
         key=lambda node: node.attributes.timestamp,
@@ -54,7 +53,7 @@ def graph_trajectory(graph, agent="a"):
         )
 
     values = np.asarray(rows).reshape(-1, 8)
-    return trajectory.PoseTrajectory3D(
+    return _evo("trajectory").PoseTrajectory3D(
         timestamps=values[:, 0],
         positions_xyz=values[:, 1:4],
         orientations_quat_wxyz=values[:, 4:8],
@@ -64,11 +63,11 @@ def graph_trajectory(graph, agent="a"):
 def trajectory_scores(prediction, reference, config=None):
     """Return aligned absolute pose errors and RMSE without modifying either input."""
     config = config if config is not None else TrajectoryConfig()
-    metrics, sync, _ = _evo()
+    metrics = _evo("metrics")
     if not prediction.num_poses or not reference.num_poses:
         raise ValueError("Trajectory evaluation requires nonempty trajectories")
 
-    reference, prediction = sync.associate_trajectories(
+    reference, prediction = _evo("sync").associate_trajectories(
         reference, prediction, max_diff=config.max_time_diff_s
     )
     transform = np.eye(4)

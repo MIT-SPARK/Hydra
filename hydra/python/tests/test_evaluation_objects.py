@@ -3,14 +3,11 @@
 import numpy as np
 import pytest
 import spark_dsg
-from hydra_python.evaluation import (
-    CentroidAssociation,
-    IoUAssociation,
+from hydra_python.evaluation.config import CentroidAssociation, IoUAssociation
+from hydra_python.evaluation.objects import (
     Object,
     graph_objects,
     match_objects,
-)
-from hydra_python.evaluation.objects import (
     object_box_diagnostics,
     object_scores,
 )

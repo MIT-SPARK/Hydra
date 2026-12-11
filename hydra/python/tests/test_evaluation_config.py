@@ -8,7 +8,7 @@ import pytest
 from hydra_python.datasets.runner import process
 from hydra_python.datasets.tasks import plan, read_task
 from hydra_python.datasets.types import Frame
-from hydra_python.evaluation import EvaluationConfig
+from hydra_python.evaluation.config import EvaluationConfig
 from hydra_python.evaluation.observations import Observations
 
 
@@ -70,3 +70,21 @@ def test_recorders_keep_independent_settings_in_sequential_runs(tmp_path):
     assert not (bounds / "object_surfaces.npz").exists()
     assert (surfaces / "object_surfaces.npz").exists()
     assert not (surfaces / "observed_objects.json").exists()
+
+
+def test_planned_pipeline_settings_merge_in_file_order(tmp_path):
+    (tmp_path / "scene").mkdir()
+    (tmp_path / "scene/scene.json").write_text("{}")
+    first = tmp_path / "first.yaml"
+    second = tmp_path / "second.yaml"
+    first.write_text("paths: [first]\nbackend: {flag: true, nested: {weight: 1}}\n")
+    second.write_text("paths: [second]\nbackend: {nested: {weight: 2}}\n")
+    config = {
+        "datasets": [{"type": "prepared", "root": str(tmp_path)}],
+        "hydra": [str(first), str(second)],
+    }
+    task = next(plan(config))
+    assert task["hydra"] == {
+        "paths": ["second"],
+        "backend": {"flag": True, "nested": {"weight": 2}},
+    }

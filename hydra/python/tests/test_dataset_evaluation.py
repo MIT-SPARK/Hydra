@@ -1,17 +1,15 @@
 import numpy as np
 import pytest
-from hydra_python.evaluation import (
-    IoUAssociation,
-    Object,
+from hydra_python.evaluation.config import IoUAssociation
+from hydra_python.evaluation.geometry import (
     assign_places,
-    match_objects,
+    connectivity_scores,
     navmesh_support,
-    object_scores,
-    region_scores,
     sample_mesh,
 )
-from hydra_python.evaluation.geometry import connectivity_scores
 from hydra_python.evaluation.mp3d import room_label_ids
+from hydra_python.evaluation.objects import Object, match_objects, object_scores
+from hydra_python.evaluation.regions import region_scores
 
 
 def test_room_taxonomy_does_not_depend_on_available_queries():
@@ -103,3 +101,10 @@ def test_unassigned_singleton_rooms_do_not_form_a_perfect_partition():
     )
     assert result["adjusted_rand"] == 0
     assert result["matched_room_iou"] == 0
+
+
+def test_surface_support_uses_vertical_distance_and_stays_inside_the_mesh():
+    vertices = np.array([[0, 0, 0], [1, 0, 1], [0, 1, 0]])
+    points = np.array([[0.25, 0.25, 0.4], [0.25, 0.25, 0.55], [-0.05, 0.25, 0]])
+    result = navmesh_support(points, vertices, [[0, 1, 2]])
+    assert result.tolist() == [True, False, False]

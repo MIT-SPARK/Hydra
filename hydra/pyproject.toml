@@ -10,11 +10,14 @@ readme = "python/README.md"
 license = "BSD-3-Clause"
 requires-python = ">=3.12"
 dependencies = [
-    "click",
+    "click>=8.2.1,<9",
     "imageio[tifffile]",
+    "mergedeep",
     "numpy",
     "pyyaml",
     "rich",
+    "pandas>=2,<3",
+    "typer>=0.16,<0.26",
     "pydantic>=2,<3",
     "scipy",
 ]
@@ -27,8 +30,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-plot = ["matplotlib", "seaborn", "pandas"]
-evaluation = ["shapely>=2", "plyfile", "evo", "scikit-learn"]
+plot = ["matplotlib", "seaborn"]
+evaluation = ["shapely>=2", "trimesh>=4", "rtree", "evo", "scikit-learn", "networkx"]
 
 [project.urls]
 Repository = "https://github.com/MIT-SPARK/Hydra"
@@ -48,3 +51,6 @@ cmake.source-dir = "python"
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = true
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Argument", "typer.Option"]

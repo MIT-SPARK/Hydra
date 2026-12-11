@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from hydra_python.evaluation.geometry import sample_mesh, triangle_areas
+from hydra_python.evaluation.geometry import sample_mesh
 from hydra_python.evaluation.objects import box_iou
 
 _SURFACE_THRESHOLDS_M = (0.05, 0.1)
@@ -40,8 +40,10 @@ def sample_object_shape(attributes):
     vertices = np.asarray(mesh.get_vertices())[:3].T
     faces = np.asarray(mesh.get_faces()).T
     if len(faces):
-        area = triangle_areas(vertices[faces]).sum()
-        count = max(1000, min(100000, int(area / 0.0001)))
+        from trimesh.triangles import area
+
+        surface_area = area(vertices[faces]).sum()
+        count = max(1000, min(100000, int(surface_area / 0.0001)))
         vertices = sample_mesh(vertices, faces, count=count)
 
     return vertices + attributes.bounding_box.world_P_center
@@ -102,8 +104,7 @@ def _graph_object_points(graph, attributes):
     if mesh is None:
         return np.empty((0, 3))
 
-    points = [mesh.pos(index) for index in attributes.mesh_connections]
-    return np.asarray(points, dtype=float).reshape(-1, 3)
+    return np.asarray(mesh.get_vertices())[:3, attributes.mesh_connections].T
 
 
 def _macro_surface_scores(objects):

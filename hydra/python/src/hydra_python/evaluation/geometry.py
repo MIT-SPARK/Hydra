@@ -7,26 +7,19 @@ def connectivity_scores(node_levels, edges, expected_connections):
     """Recall of reachable floor pairs, keyed by navmesh island and floor IDs."""
     from itertools import combinations
 
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
+    import networkx as nx
 
-    indices = {node: index for index, node in enumerate(node_levels)}
-    rows, cols = (
-        np.array([(indices[a], indices[b]) for a, b in edges], dtype=int)
-        .reshape(-1, 2)
-        .T
-    )
-    adjacency = coo_matrix(
-        (np.ones(len(rows)), (rows, cols)), shape=(len(indices), len(indices))
-    )
-    components, labels = connected_components(adjacency, directed=False)
+    graph = nx.Graph(edges)
+    graph.add_nodes_from(node_levels)
+    components = list(nx.connected_components(graph))
     levels = {}
-    for node, component in zip(node_levels, labels):
-        if node_levels[node] is None:
-            continue
+    for index, component in enumerate(components):
+        for node in component:
+            if node_levels[node] is None:
+                continue
 
-        island, floor = node_levels[node]
-        levels.setdefault((component, island), set()).add(floor)
+            island, floor = node_levels[node]
+            levels.setdefault((index, island), set()).add(floor)
 
     recovered = {
         (island, first, second)
@@ -37,25 +30,19 @@ def connectivity_scores(node_levels, edges, expected_connections):
     recovered_count = len(expected & recovered)
     recall = recovered_count / len(expected) if expected else None
     return {
-        "components": int(components),
+        "components": len(components),
         "expected_floor_connections": len(expected),
         "recovered_floor_connections": recovered_count,
         "floor_connection_recall": recall,
     }
 
 
-def triangle_areas(triangles):
-    """Areas of triangles represented by three 3D vertices."""
-    first_edges = triangles[:, 1] - triangles[:, 0]
-    second_edges = triangles[:, 2] - triangles[:, 0]
-    normals = np.cross(first_edges, second_edges)
-    return np.linalg.norm(normals, axis=1) / 2
-
-
 def sample_mesh(vertices, faces, count=30000, seed=42):
     """Uniform samples over triangle area; each sample has equal area weight."""
+    from trimesh.triangles import area
+
     triangles = np.asarray(vertices)[np.asarray(faces).reshape(-1, 3)]
-    areas = triangle_areas(triangles)
+    areas = area(triangles)
     total_area = areas.sum()
     if total_area <= 0:
         raise ValueError("Mesh has no positive-area triangles")
@@ -92,31 +79,22 @@ def assign_places(points, places, height_tolerance=0.2):
 
 
 def navmesh_support(points, vertices, faces, height_tolerance=0.2):
-    """Check support against triangle planes, preserving overlapping levels."""
+    """Check vertical support against triangle planes, retaining overlapping levels."""
+    from trimesh import Trimesh
+
+    points = np.asarray(points).reshape(-1, 3)
     supported = np.zeros(len(points), dtype=bool)
-    for triangle in np.asarray(vertices)[np.asarray(faces).reshape(-1, 3)]:
-        first = triangle[1] - triangle[0]
-        second = triangle[2] - triangle[0]
-        matrix = np.array([first[:2], second[:2]]).T
-        if abs(np.linalg.det(matrix)) < 1e-10:
-            continue
+    if not len(points) or not len(faces):
+        return supported
 
-        lower = triangle[:, :2].min(axis=0)
-        upper = triangle[:, :2].max(axis=0)
-        above_lower = (points[:, :2] >= lower).all(axis=1)
-        below_upper = (points[:, :2] <= upper).all(axis=1)
-        candidates = np.flatnonzero(~supported & above_lower & below_upper)
-        offsets = points[candidates, :2] - triangle[0, :2]
-        uv = offsets @ np.linalg.inv(matrix).T
-        height_u = uv[:, 0] * first[2]
-        height_v = uv[:, 1] * second[2]
-        heights = triangle[0, 2] + height_u + height_v
-        nonnegative = (uv >= -1e-8).all(axis=1)
-        below_diagonal = uv.sum(axis=1) <= 1 + 1e-8
-        near_surface = np.abs(points[candidates, 2] - heights) <= height_tolerance
-        inside = nonnegative & below_diagonal & near_surface
-        supported[candidates[inside]] = True
-
+    mesh = Trimesh(vertices=vertices, faces=faces, process=False)
+    origins = points + [0, 0, height_tolerance]
+    hits, rays, _ = mesh.ray.intersects_location(
+        origins, np.tile([0, 0, -1], (len(points), 1))
+    )
+    supported[rays[np.abs(hits[:, 2] - points[rays, 2]) <= height_tolerance + 1e-8]] = (
+        True
+    )
     return supported
 
 

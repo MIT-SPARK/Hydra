@@ -1,6 +1,5 @@
 """Object evaluation for saved RGB-D dataset runs."""
 
-import csv
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -45,12 +44,8 @@ def reference_objects(info, category_mapping, object_labels):
 
 def scannet_reference(scene, object_labels):
     """Read ScanNet NYU40 instance boxes in the native sensor trajectory frame."""
-    try:
-        from plyfile import PlyData
-    except ImportError as error:
-        raise ImportError(
-            "Install hydra_python[evaluation] to read ScanNet PLY geometry"
-        ) from error
+    import pandas as pd
+    from trimesh import load_mesh
 
     root = Path(scene["path"])
     name = scene["scene_id"]
@@ -59,14 +54,10 @@ def scannet_reference(scene, object_labels):
             "category_file", root.parent.parent / "scannetv2-labels.combined.tsv"
         )
     )
-    with labels_path.open() as stream:
-        categories = {
-            row["raw_category"]: int(row["nyu40id"])
-            for row in csv.DictReader(stream, delimiter="\t")
-        }
-
-    vertices = PlyData.read(root / f"{name}_vh_clean_2.ply")["vertex"]
-    vertices = np.column_stack([vertices[axis] for axis in ("x", "y", "z")])
+    labels = pd.read_csv(labels_path, sep="\t").set_index("raw_category")["nyu40id"]
+    vertices = np.asarray(
+        load_mesh(root / f"{name}_vh_clean_2.ply", process=False).vertices
+    )
     segmentation = json.loads(
         (root / f"{name}_vh_clean_2.0.010000.segs.json").read_text()
     )
@@ -77,7 +68,7 @@ def scannet_reference(scene, object_labels):
     groups = json.loads((root / f"{name}.aggregation.json").read_text())["segGroups"]
     result = []
     for group in groups:
-        label = categories.get(group["label"], 0)
+        label = int(labels.get(group["label"], 0))
         if label not in object_labels:
             continue
 
@@ -152,12 +143,11 @@ def object_report(directory, task, graph, reference, config):
         matches = match_objects(predictions, targets, config.object_association)
         result[population] = asdict(object_scores(predictions, targets, matches))
         for threshold in sorted(thresholds):
+            policy = IoUAssociation(threshold=threshold)
             gated = (
                 matches
-                if config.object_association == IoUAssociation(threshold=threshold)
-                else match_objects(
-                    predictions, targets, IoUAssociation(threshold=threshold)
-                )
+                if policy == config.object_association
+                else match_objects(predictions, targets, policy)
             )
             result["aabb"].setdefault(str(threshold), {})[population] = asdict(
                 object_scores(predictions, targets, gated)

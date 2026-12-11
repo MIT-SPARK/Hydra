@@ -5,8 +5,8 @@ from datetime import timedelta
 import numpy as np
 import pytest
 import spark_dsg
-from hydra_python.evaluation import (
-    TrajectoryConfig,
+from hydra_python.evaluation.config import TrajectoryConfig
+from hydra_python.evaluation.trajectory import (
     graph_trajectory,
     read_trajectory,
     trajectory_scores,
@@ -91,7 +91,7 @@ def test_missing_evo_is_reported_when_trajectory_evaluation_is_used(
 ):
     import sys
 
-    monkeypatch.setitem(sys.modules, "evo.core", None)
+    monkeypatch.setitem(sys.modules, "evo.core.trajectory", None)
     with pytest.raises(ImportError, match=r"Install hydra_python\[evaluation\]"):
         read_trajectory(tmp_path / "unused.csv")
 

@@ -150,22 +150,6 @@ def floor_connections(
 
     habitat_points = points @ WORLD_T_HABITAT[:3, :3]
     islands = np.array([nav.get_island(p.astype(np.float32)) for p in habitat_points])
-    expected = set()
-    expected_observed = set()
-    for island in np.unique(islands):
-        levels = np.unique(floors[(islands == island) & floor_known])
-        expected.update(
-            (int(island), int(first), int(second))
-            for first, second in combinations(levels, 2)
-        )
-        observed_levels = np.unique(
-            floors[(islands == island) & floor_known & observed]
-        )
-        expected_observed.update(
-            (int(island), int(first), int(second))
-            for first, second in combinations(observed_levels, 2)
-        )
-
     tree = cKDTree(points)
     node_levels = {}
     for node in graph.get_layer("PLACES").nodes:
@@ -180,30 +164,37 @@ def floor_connections(
         for edge, valid in zip(graph.get_layer("PLACES").edges, supported_edges)
         if valid
     ]
-    result = connectivity_scores(node_levels, edges, expected)
-    observed_scores = connectivity_scores(node_levels, edges, expected_observed)
-    for key in (
-        "expected_floor_connections",
-        "recovered_floor_connections",
-        "floor_connection_recall",
-    ):
-        result["observed_" + key] = observed_scores[key]
+    result = {}
+    for prefix, mask in (("", floor_known), ("observed_", floor_known & observed)):
+        expected = {
+            (int(island), int(first), int(second))
+            for island in np.unique(islands)
+            for first, second in combinations(
+                np.unique(floors[(islands == island) & mask]), 2
+            )
+        }
+        scores = connectivity_scores(node_levels, edges, expected)
+        result.update(
+            {
+                prefix + name: value
+                for name, value in scores.items()
+                if not prefix or name != "components"
+            }
+        )
 
     return result
 
 
 def cross_floor_rooms(predicted, floors, floor_known):
-    rooms = np.unique(predicted[(predicted != 0) & floor_known])
-    crossing = 0
-    for room in rooms:
-        samples = floors[(predicted == room) & floor_known]
-        _, counts = np.unique(samples, return_counts=True)
-        minimum_support = max(5, 0.05 * len(samples))
-        supported_floors = np.count_nonzero(counts >= minimum_support)
-        if supported_floors > 1:
-            crossing += 1
+    from sklearn.metrics.cluster import contingency_matrix
 
-    return crossing / len(rooms) if len(rooms) else None
+    known = (predicted != 0) & floor_known
+    if not known.any():
+        return None
+
+    counts = contingency_matrix(predicted[known], floors[known])
+    supported = counts >= np.maximum(5, counts.sum(axis=1) * 0.05)[:, None]
+    return float(np.mean(supported.sum(axis=1) > 1))
 
 
 def _graph_edge_support(graph, vertices, faces):
@@ -292,28 +283,24 @@ def _assign_rooms(graph, places, assigned, points, info, prompts):
     reference = room_reference(points, info)
     region_info = {r["region_index"] + 1: r for r in info["R"]}
     names = room_label_ids([*ROOM_NAME_MAP.values(), *prompts])
-    reference_labels = np.zeros(len(reference), dtype=np.int64)
-    floors = np.zeros(len(reference), dtype=np.int64)
-    for index, room_id in enumerate(reference):
-        if not room_id:
-            continue
-
-        room = region_info[int(room_id)]
-        category = ROOM_NAME_MAP.get(room["label"])
-        reference_labels[index] = names.get(category, 0)
-        floors[index] = room["level_index"]
-
+    metadata = {
+        index: (names.get(ROOM_NAME_MAP.get(room["label"]), 0), room["level_index"])
+        for index, room in region_info.items()
+    }
+    reference_labels, floors = np.array(
+        [metadata.get(int(index), (0, 0)) for index in reference]
+    ).T
     parents = {place["id"]: place["parent"] for place in places}
-    predicted = np.array([parents.get(int(i)) or 0 for i in assigned], dtype=np.int64)
+    predicted = np.array(
+        [parents.get(int(index)) or 0 for index in assigned], dtype=np.int64
+    )
     query_labels = [0, *(names[prompt] for prompt in prompts)]
-    predicted_labels = np.zeros(len(predicted), dtype=np.int64)
-    for index, room_id in enumerate(predicted):
-        if not room_id:
-            continue
-
-        room = graph.get_node(int(room_id))
-        predicted_labels[index] = query_labels[room.attributes.semantic_label]
-
+    labels = {
+        int(index): query_labels[graph.get_node(int(index)).attributes.semantic_label]
+        for index in np.unique(predicted)
+        if index
+    }
+    predicted_labels = np.array([labels.get(int(index), 0) for index in predicted])
     return _RoomAssignments(
         reference, predicted, reference_labels, predicted_labels, floors
     )
@@ -384,34 +371,34 @@ def evaluate_mp3d(directory, *, samples=30000):
 
 def plot_mp3d_result(directory):
     """Save per-floor coverage diagnostics beside metrics."""
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib.colors import ListedColormap
-    from matplotlib.figure import Figure
+    import pandas as pd
+    import seaborn as sns
 
     directory = Path(directory)
-    data = np.load(directory / "evaluation_samples.npz")
-    floors = np.unique(data["floors"][data["floor_known"]])
-    groups = [
-        (f"Floor {floor}", data["floor_known"] & (data["floors"] == floor))
-        for floor in floors
-    ]
-    if (~data["floor_known"]).any():
-        groups.append(("Unassigned ground truth", ~data["floor_known"]))
-
-    colors = ListedColormap(["#d4d4d4", "#db604f", "#238b45"])
-    figure = Figure(figsize=(5 * len(groups), 5))
-    FigureCanvasAgg(figure)
-    axes = figure.subplots(1, len(groups), squeeze=False)
-    for axis, (name, mask) in zip(axes[0], groups):
-        mapped = data["places"][mask] != 0
-        observed = data["observed"][mask].astype(int)
-        status = np.where(mapped, 2, observed)
-        points = data["points"][mask]
-        axis.scatter(
-            points[:, 0], points[:, 1], c=status, cmap=colors, vmin=0, vmax=2, s=2
+    with np.load(directory / "evaluation_samples.npz") as data:
+        frame = pd.DataFrame(data["points"][:, :2], columns=["x", "y"])
+        frame["floor"] = np.where(
+            data["floor_known"], data["floors"].astype(str), "unassigned"
         )
-        axis.set_title(f"{name}: green mapped, red observed gaps")
-        axis.set_aspect("equal")
+        frame["coverage"] = np.where(
+            data["places"] != 0,
+            "mapped",
+            np.where(data["observed"], "observed gap", "unobserved"),
+        )
 
-    figure.tight_layout()
-    figure.savefig(directory / "coverage.png", dpi=160)
+    plot = sns.relplot(
+        data=frame,
+        x="x",
+        y="y",
+        hue="coverage",
+        col="floor",
+        s=2,
+        palette={
+            "mapped": "#238b45",
+            "observed gap": "#db604f",
+            "unobserved": "#d4d4d4",
+        },
+        facet_kws={"sharex": False, "sharey": False},
+    )
+    plot.set(aspect="equal")
+    plot.savefig(directory / "coverage.png", dpi=160)

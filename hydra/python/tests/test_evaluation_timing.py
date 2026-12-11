@@ -48,5 +48,6 @@ def test_empty_logs_do_not_produce_rates(tmp_path):
     timing = tmp_path / "timing"
     timing.mkdir()
     (timing / "frontend_spin_timing_raw.csv").write_text("timestamp(ns),elapsed(s)\n")
+    (timing / "backend_update_timing_raw.csv").touch()
     assert collect_timing_info(tmp_path) == {}
     assert processing_rates(tmp_path) == {}

@@ -1,11 +1,11 @@
 import numpy as np
 import pytest
 import spark_dsg
-from hydra_python.evaluation import Object, graph_objects, match_objects
 from hydra_python.evaluation.object_surfaces import (
     object_surface_scores,
     point_surface_scores,
 )
+from hydra_python.evaluation.objects import Object, graph_objects, match_objects
 
 
 def test_surface_scores_distinguish_outliers_from_missing_surface():
