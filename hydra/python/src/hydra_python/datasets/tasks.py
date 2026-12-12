@@ -63,9 +63,15 @@ def scene_variants(scene):
     if scene.dataset in ("hm3d", "mp3d"):
         from hydra_python.datasets.readers.habitat import resolve_trajectories
 
-        pattern = "*.basis.glb" if scene.dataset == "hm3d" else "*.glb"
-        meshes = [p for p in scene.root.glob(pattern) if ".semantic." not in p.name]
-        scene.options["mesh"] = str(meshes[0])
+        meshes = sorted(
+            p for p in scene.root.glob("*.glb") if ".semantic." not in p.name
+        )
+        basis = [path for path in meshes if path.name.endswith(".basis.glb")]
+        candidates = basis or meshes
+        if len(candidates) != 1:
+            raise ValueError(f"Expected one scene mesh in {scene.root}")
+
+        scene.options["mesh"] = str(candidates[0])
         trajectory = dict(scene.options.get("trajectory", {}))
         if "poses" in trajectory:
             trajectory["poses"] = trajectory["poses"].format(scene_id=scene.scene_id)
@@ -118,7 +124,22 @@ def plan(config):
                             task[key] = settings[key]
 
                     if evaluation is not None:
-                        task["evaluation"] = evaluation
+                        task["evaluation"] = {
+                            **evaluation,
+                            "regions": dict(evaluation["regions"]),
+                        }
+                        reference = task["evaluation"]["regions"]["reference"]
+                        if reference is not None:
+                            path = Path(
+                                reference.format(scene_id=resolved.scene_id)
+                            ).resolve()
+                            task["evaluation"]["regions"]["reference"] = str(path)
+                            task["provenance"] = {
+                                **task.get("provenance", {}),
+                                "region_reference_sha256": hashlib.sha256(
+                                    path.read_bytes()
+                                ).hexdigest(),
+                            }
 
                     task["task_id"] = task_id(task)
                     yield task

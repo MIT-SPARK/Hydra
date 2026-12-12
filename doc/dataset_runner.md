@@ -227,6 +227,40 @@ For Khronos instance tracking and open-vocabulary regions, load `hydra/config/da
 Its object filter excludes structural categories, so update that filter when changing taxonomies.
 Plan and run the tasks using the [commands above](#configure-and-run), then evaluate the resulting directory.
 
+## Region evaluation
+
+Evaluate a saved HM3D or MP3D graph without rerunning reconstruction or loading an image encoder:
+
+```bash
+hydra dataset evaluate-regions /results/TASK_ID
+```
+
+The command writes `region_metrics.json` and `region_evaluation.npz` with overlap matrices, region IDs, projected geometry and per-room coverage.
+It reports HOV-SG-style precision/recall, separately named area-weighted scores, native footprint coverage, cross-floor regions, and ground-truth-room semantic accuracy when saved query embeddings are available.
+The MP3D evaluator includes the same report under `region_evaluation` while retaining its existing partition scores.
+
+MP3D reference geometry comes from the scene's `.house` annotations.
+For HM3D, configure the HOV-SG prepared reference before planning:
+
+```yaml
+evaluation:
+  regions:
+    reference: '/datasets/hm3dsem_walks/val/{scene_id}/scene_info.json'
+```
+
+Planning resolves and hashes the annotation file; evaluation rejects a reference changed since planning.
+The reference supplies projected room points, manual category names, floors, and vertical extents.
+HM3D discovery accepts both flat `.glb` and `.basis.glb` layouts; the Habitat dataset configuration must describe the actual mesh and semantic annotation paths.
+For MP3D, room polygons are sampled on a 5 cm world grid by default.
+`regions.resolution_m` controls footprint/reference polygon sampling, while `regions.assignment_tolerance_m` controls place-to-GT-room assignment for classification (default 0.1 m).
+The benchmark overlap radius and voxel size remain 0.05 m.
+
+> Native Hydra regions are evaluated without filling unmapped areas.
+> MP3D polygon references and HM3D observed semantic references define different evaluation populations, so compare dataset results separately.
+> Strict GT-room semantic accuracy uses saved place features and query names; it is distinct from label accuracy on generated regions.
+
+See the [HM3D benchmark guide](../hydra/eval/README.md) for the fixed cohort, reference preparation, optional clustering comparisons and plots.
+
 ## Object evaluation
 
 For a saved ScanNet or MP3D run, compare extracted objects with instance annotations:

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Compare region clustering methods on prepared HM3D scenes."""
+"""Compare region clustering methods on saved dataset results."""
 
-import argparse
 import csv
 import hashlib
 import itertools
@@ -10,10 +9,13 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import click
 import numpy as np
 import yaml
-from hm3d import SCENES
-from metrics import evaluate, prepare_evaluation
+from hydra_python.evaluation.region_results import (
+    RegionEvaluation,
+    evaluator_fingerprint,
+)
 
 
 def digest(path):
@@ -23,14 +25,9 @@ def digest(path):
 def load_config(path):
     settings = yaml.safe_load(path.read_text())
     required = {
-        "dataset",
-        "hovsg",
-        "observations",
+        "results",
         "output",
         "executable",
-        "places",
-        "camera_height_m",
-        "frame_stride",
         "min_region_nodes",
         "repeats",
         "cases",
@@ -39,15 +36,8 @@ def load_config(path):
     if missing:
         raise ValueError(f"Missing benchmark settings: {sorted(missing)}")
 
-    if settings["places"] not in ("gvd", "traversability"):
-        raise ValueError("places must be gvd or traversability")
-
-    if any(
-        settings[key] < 1 for key in ("frame_stride", "min_region_nodes", "repeats")
-    ):
-        raise ValueError(
-            "Frame stride, minimum region size, and repeats must be positive"
-        )
+    if any(settings[key] < 1 for key in ("min_region_nodes", "repeats")):
+        raise ValueError("Minimum region size and repeats must be positive")
 
     return settings
 
@@ -85,7 +75,9 @@ def select_leave_one_out(records, candidates):
             candidates,
             key=lambda key: (
                 np.mean([row[key]["f1"] for row in training]),
-                np.mean([row[key]["place_semantic_accuracy"] for row in training]),
+                np.mean(
+                    [row[key]["place_semantic_accuracy"] or 0.0 for row in training]
+                ),
                 -np.mean([row[key]["runtime_ms"] for row in training]),
                 key,
             ),
@@ -137,9 +129,8 @@ def predict(source, input_hash, case, settings, binaries, cache_dir, temporary):
     return prediction
 
 
-def run(settings, scenes):
-    root = Path(settings["output"])
-    output = root / "comparison"
+def run(settings, scenes=None):
+    output = Path(settings["output"])
     output.mkdir(parents=True, exist_ok=True)
     executable = Path(settings["executable"]).resolve()
     library = executable.parent.parent / "libhydra.so"
@@ -147,28 +138,25 @@ def run(settings, scenes):
     definitions = cases(settings)
     records, inputs = {}, {}
     with tempfile.TemporaryDirectory(prefix="hydra-regions-") as temporary:
-        for scene in scenes:
-            source = root / "inputs" / f"{scene}.json"
-            raw = source.read_bytes()
-            data = json.loads(raw)
-            inputs[scene] = hashlib.sha256(raw).hexdigest()
-            # Freeze the native inputs once; masks and GT never enter the executable.
-            native_input = Path(temporary) / "input.json"
-            numeric = {
-                key: data[key]
-                for key in (
-                    "ids",
-                    "edges",
-                    "embeddings",
-                    "kappas",
-                    "queries",
-                    "names",
-                    "statistics",
+        for directory in settings["results"]:
+            evaluation = RegionEvaluation(directory)
+            scene = evaluation.task["scene"]["scene_id"]
+            if scenes and scene not in scenes:
+                continue
+
+            if scene in records:
+                raise ValueError(f"Duplicate benchmark scene: {scene}")
+
+            if not evaluation.names:
+                raise ValueError(
+                    "Clustering comparisons require saved region query embeddings"
                 )
-                if key in data
-            }
-            native_input.write_text(json.dumps(numeric))
-            workspace = prepare_evaluation(data)
+
+            numeric = frozen_inputs(evaluation)
+            raw = json.dumps(numeric).encode()
+            inputs[scene] = hashlib.sha256(raw).hexdigest()
+            native_input = Path(temporary) / "input.json"
+            native_input.write_bytes(raw)
             records[scene] = {}
             for name, case in definitions.items():
                 prediction = predict(
@@ -180,12 +168,35 @@ def run(settings, scenes):
                     output / "predictions" / scene,
                     Path(temporary),
                 )
-                records[scene][name] = evaluate(data, prediction, workspace)
+                clusters = [
+                    dict(
+                        id=index,
+                        nodes=cluster["nodes"],
+                        category=evaluation.names[cluster["label"]],
+                    )
+                    for index, cluster in enumerate(prediction["clusters"])
+                ]
+                report, _ = evaluation.score(clusters)
+                records[scene][name] = {
+                    **report["hovsg_overlap"],
+                    "place_semantic_accuracy": report["place_semantic_accuracy"],
+                    "gt_room_accuracy": report["gt_room_semantics"]["accuracy"],
+                    "floor_point_coverage": report["reference_coverage"],
+                    "runtime_ms": prediction["runtime_ms"],
+                    "runtime_iqr_ms": float(
+                        np.subtract(
+                            *np.percentile(prediction["runtime_samples_ms"], [75, 25])
+                        )
+                    ),
+                }
 
             print(f"{scene}: evaluated {len(definitions)} cases", flush=True)
 
+    if not records:
+        raise ValueError("No saved results selected")
+
     held_out = {}
-    if len(scenes) > 1:
+    if len(records) > 1:
         for group in settings.get("sweeps", {}):
             candidates = [
                 name for name, case in definitions.items() if case.get("group") == group
@@ -197,7 +208,7 @@ def run(settings, scenes):
         cases=definitions,
         inputs=inputs,
         binaries=binaries,
-        metrics_sha256=digest(Path(__file__).with_name("metrics.py")),
+        metrics_sha256=evaluator_fingerprint(),
         records=records,
         held_out=held_out,
     )
@@ -246,27 +257,57 @@ def write_results(report, output):
         }
     )
     for name, values in summaries.items():
-        means = {
-            key: np.mean([row[key] for row in values])
-            for key in (
-                "f1",
-                "place_semantic_accuracy",
-                "runtime_ms",
-                "floor_point_coverage",
-            )
-        }
+        means = {}
+        for key in (
+            "f1",
+            "place_semantic_accuracy",
+            "runtime_ms",
+            "floor_point_coverage",
+        ):
+            samples = [row[key] for row in values if row[key] is not None]
+            means[key] = np.mean(samples) if samples else None
+
+        labels = (
+            f"{means['place_semantic_accuracy']:.2%}"
+            if means["place_semantic_accuracy"] is not None
+            else "unavailable"
+        )
         print(
-            f"{name}: F1 {means['f1']:.2%}, labels {means['place_semantic_accuracy']:.2%}, "
+            f"{name}: F1 {means['f1']:.2%}, labels {labels}, "
             f"{means['runtime_ms']:.2f} ms, coverage {means['floor_point_coverage']:.2%}"
         )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("config", type=Path)
-    parser.add_argument("--scene", choices=SCENES, action="append")
-    args = parser.parse_args()
-    run(load_config(args.config), args.scene or SCENES)
+def frozen_inputs(evaluation):
+    """Export only saved production features and graph edges to the native runner."""
+    nodes = evaluation.nodes
+    return dict(
+        ids=[node.id.value for node in nodes],
+        edges=[
+            [edge.source, edge.target]
+            for edge in evaluation.graph.get_layer("PLACES").edges
+        ],
+        embeddings=[
+            np.asarray(node.attributes.semantic_feature).reshape(-1).tolist()
+            for node in nodes
+        ],
+        kappas=[
+            float(np.asarray(node.attributes.feature_concentration).reshape(-1)[0])
+            if np.asarray(node.attributes.feature_concentration).size
+            else 0.0
+            for node in nodes
+        ],
+        queries=evaluation.queries.tolist(),
+        names=evaluation.names,
+    )
+
+
+@click.command()
+@click.argument("config", type=click.Path(exists=True, path_type=Path))
+@click.option("--scene", multiple=True)
+def main(config, scene):
+    """Compare clustering methods on saved dataset results listed in CONFIG."""
+    run(load_config(config), scene)
 
 
 if __name__ == "__main__":

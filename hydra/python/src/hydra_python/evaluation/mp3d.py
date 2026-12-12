@@ -1,6 +1,5 @@
 """Evaluation tools for Hydra scene graphs."""
 
-import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +19,10 @@ from hydra_python.evaluation.object_results import (
     object_reference,
     object_report,
     result_metadata,
+)
+from hydra_python.evaluation.region_results import (
+    RegionEvaluation,
+    evaluator_fingerprint,
 )
 from hydra_python.evaluation.regions import region_scores
 from hydra_python.evaluation.timing import processing_rates
@@ -213,15 +216,6 @@ def _floor_coverage(rooms, assigned, observed):
     return by_floor
 
 
-def _evaluator_fingerprint():
-    identity = hashlib.sha256()
-    for source in sorted(Path(__file__).parent.glob("*.py")):
-        identity.update(source.name.encode())
-        identity.update(source.read_bytes())
-
-    return identity.hexdigest()
-
-
 def _load_navmesh(scene_path, scene_id):
     import habitat_sim
 
@@ -335,7 +329,7 @@ def evaluate_mp3d(directory, *, samples=30000):
     unsupported_area = float(1 - supported.mean()) if supported.size else None
     unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
     result = {
-        "evaluator_sha256": _evaluator_fingerprint(),
+        "evaluator_sha256": evaluator_fingerprint(),
         "rates": processing_rates(directory, exclude_final_update=is_khronos),
         **result_metadata(task),
         "place_count": len(places),
@@ -353,6 +347,9 @@ def evaluate_mp3d(directory, *, samples=30000):
         "regions": rooms.scores(),
         "regions_observed": rooms.scores(observed),
         "objects": objects,
+        "region_evaluation": RegionEvaluation(
+            directory, task=task, graph=graph
+        ).score()[0],
     }
     write_json(directory / "metrics.json", result)
     np.savez_compressed(
