@@ -7,6 +7,50 @@ import numpy as np
 
 from hydra_python.evaluation.region_geometry import Region, plane_grid
 
+ROOM_NAME_MAP = {
+    "a": "bathroom",
+    "b": "bedroom",
+    "c": "closet",
+    "d": "dining room",
+    "e": "lobby",
+    "f": "family room",
+    "g": "garage",
+    "h": "hallway",
+    "i": "library",
+    "j": "laundry room",
+    "k": "kitchen",
+    "l": "living room",
+    "m": "conference room",
+    "n": "lounge",
+    "o": "office",
+    "p": "porch",
+    "r": "game room",
+    "s": "stairwell",
+    "t": "toilet",
+    "u": "utility room",
+    "v": "theater",
+    "w": "gym",
+    "x": "outdoor",
+    "y": "balcony",
+    "z": "other room",
+    "B": "bar",
+    "C": "classroom",
+    "D": "dining booth",
+    "S": "spa",
+    "Z": "junk",
+    "U": "unknown",
+}
+
+ROOM_ALIASES = {
+    "entryway": "lobby",
+    "meeting room": "conference room",
+    "recreation room": "game room",
+    "stairs": "stairwell",
+    "television room": "theater",
+    "outdoor area": "outdoor",
+    "junk room": "junk",
+}
+
 
 def _hm3d_reference(path):
     data = json.loads(path.read_text())
@@ -35,8 +79,6 @@ def _hm3d_reference(path):
 def _mp3d_reference(path, resolution):
     from shapely import contains_xy
     from spark_dsg.mp3d import get_rooms_from_mp3d_info, load_mp3d_info
-
-    from hydra_python.evaluation.mp3d import ROOM_NAME_MAP
 
     info = load_mp3d_info(path)
     rooms = []
@@ -84,3 +126,11 @@ def region_reference(task, config):
         raise ValueError("Reference room IDs must be unique")
 
     return rooms, path.resolve()
+
+
+def room_label_ids(names):
+    """Map query names to a fixed taxonomy, retaining extra predicted categories."""
+    vocabulary = list(dict.fromkeys(ROOM_NAME_MAP.values()))
+    canonical = [ROOM_ALIASES.get(name, name) for name in names]
+    vocabulary.extend(sorted(set(canonical) - set(vocabulary)))
+    return {name: vocabulary.index(label) + 1 for name, label in zip(names, canonical)}

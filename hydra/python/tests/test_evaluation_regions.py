@@ -59,24 +59,13 @@ def _evaluation(tmp_path, floors=(0, 0)):
         "scene": {"dataset": "hm3d", "scene_id": "scene"},
         "evaluation": {"regions": {"reference": str(reference)}},
     }
-    (tmp_path / "pipeline.json").write_text(
-        json.dumps(
-            {
-                "backend": {
-                    "update_functors": {
-                        "regions": {
-                            "clustering": {
-                                "queries": {
-                                    "names": ["office", "bedroom"],
-                                    "embeddings": np.eye(2).tolist(),
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        )
-    )
+    queries = {"names": ["office", "bedroom"], "embeddings": np.eye(2).tolist()}
+    pipeline = {
+        "backend": {
+            "update_functors": {"regions": {"clustering": {"queries": queries}}}
+        }
+    }
+    (tmp_path / "pipeline.json").write_text(json.dumps(pipeline))
     return RegionEvaluation(tmp_path, task=task, graph=graph)
 
 

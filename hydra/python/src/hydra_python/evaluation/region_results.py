@@ -8,13 +8,14 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from hydra_python.datasets.artifacts import load_result, write_json
+from hydra_python.evaluation import evaluator_fingerprint
 from hydra_python.evaluation.config import EvaluationConfig
 from hydra_python.evaluation.region_geometry import (
     Region,
     overlap_scores,
     place_footprint,
 )
-from hydra_python.evaluation.region_reference import region_reference
+from hydra_python.evaluation.region_reference import ROOM_ALIASES, region_reference
 
 
 def _floor_bounds(reference):
@@ -39,12 +40,11 @@ def _floor(height, bounds):
     return min(candidates)[1] if candidates else None
 
 
-def _room_assignments(nodes, reference, bounds, tolerance):
+def _room_assignments(nodes, floors, reference, tolerance):
     trees = [cKDTree(room.points) for room in reference]
     assignments = []
-    for node in nodes:
-        position = np.asarray(node.attributes.position)
-        floor = _floor(position[2], bounds)
+    for node, floor in zip(nodes, floors):
+        position = node.attributes.position
         candidates = [
             (float(tree.query(position[:2])[0]), index)
             for index, (room, tree) in enumerate(zip(reference, trees))
@@ -66,40 +66,42 @@ def _queries(directory):
         .get("clustering", {})
     )
     queries = clustering.get("queries", {})
-    return queries.get("names", []), np.asarray(
-        queries.get("embeddings", []), dtype=float
-    )
+    names = queries.get("names", [])
+    embeddings = np.asarray(queries.get("embeddings", []), dtype=float)
+    if names:
+        if embeddings.ndim != 2 or len(embeddings) != len(names):
+            raise ValueError("Saved query names and embeddings must agree")
+
+        if not np.isfinite(embeddings).all() or np.any(
+            np.linalg.norm(embeddings, axis=1) == 0
+        ):
+            raise ValueError("Saved query embeddings must be finite and nonzero")
+
+    return names, embeddings
 
 
 def _semantic_scores(nodes, reference, assignments, names, queries):
     if not names:
         return {"accuracy": None, "feature_coverage": 0.0, "rooms": []}
 
-    if queries.ndim != 2 or len(queries) != len(names):
-        raise ValueError("Saved query names and embeddings must agree")
+    queries = queries / np.linalg.norm(queries, axis=1)[:, None]
+    features = [[] for _ in reference]
+    for node, assigned in zip(nodes, assignments):
+        if assigned is None:
+            continue
 
-    norms = np.linalg.norm(queries, axis=1)
-    if not np.isfinite(queries).all() or np.any(norms == 0):
-        raise ValueError("Saved query embeddings must be finite and nonzero")
+        feature = np.asarray(node.attributes.semantic_feature).reshape(-1)
+        if feature.size == 0 or np.linalg.norm(feature) == 0:
+            continue
 
-    queries = queries / norms[:, None]
+        if feature.shape != (queries.shape[1],) or not np.isfinite(feature).all():
+            raise ValueError("Place features must match the saved query embeddings")
+
+        features[assigned].append(feature)
+
     rows = []
-    for index, room in enumerate(reference):
-        features = []
-        for node, assigned in zip(nodes, assignments):
-            if assigned != index:
-                continue
-
-            feature = np.asarray(node.attributes.semantic_feature).reshape(-1)
-            if feature.size == 0 or np.linalg.norm(feature) == 0:
-                continue
-
-            if feature.shape != (queries.shape[1],) or not np.isfinite(feature).all():
-                raise ValueError("Place features must match the saved query embeddings")
-
-            features.append(feature)
-
-        mean = np.mean(features, axis=0) if features else None
+    for room, vectors in zip(reference, features):
+        mean = np.mean(vectors, axis=0) if vectors else None
         label = None
         if mean is not None and np.linalg.norm(mean) > 0:
             label = names[int(np.argmax(queries @ mean))]
@@ -117,16 +119,6 @@ def _semantic_scores(nodes, reference, assignments, names, queries):
         "method": "mean_place_feature_cosine",
         "rooms": rows,
     }
-
-
-def evaluator_fingerprint():
-    """Identify the installed Python evaluation implementation."""
-    identity = hashlib.sha256()
-    for source in sorted(Path(__file__).parent.glob("*.py")):
-        identity.update(source.name.encode())
-        identity.update(source.read_bytes())
-
-    return identity.hexdigest()
 
 
 class RegionEvaluation:
@@ -156,16 +148,18 @@ class RegionEvaluation:
             place_footprint(node.attributes, self.config.resolution_m)
             for node in self.nodes
         ]
+        self.floors = [
+            _floor(node.attributes.position[2], self.floor_bounds)
+            for node in self.nodes
+        ]
         self.assignments = _room_assignments(
             self.nodes,
+            self.floors,
             self.reference,
-            self.floor_bounds,
             self.config.assignment_tolerance_m,
         )
         self.names, self.queries = _queries(self.directory)
         if self.task["scene"]["dataset"] == "mp3d":
-            from hydra_python.evaluation.mp3d import ROOM_ALIASES
-
             self.names = [ROOM_ALIASES.get(name, name) for name in self.names]
 
     def _predictions(self, clusters):
@@ -188,7 +182,7 @@ class RegionEvaluation:
             heights = [
                 float(self.nodes[index].attributes.position[2]) for index in members
             ]
-            floors = {_floor(height, self.floor_bounds) for height in heights}
+            floors = {self.floors[index] for index in members}
             crossing += len(floors - {None}) > 1
             points = np.unique(
                 np.concatenate([self.footprints[index] for index in members]), axis=0
@@ -224,22 +218,26 @@ class RegionEvaluation:
 
         return list(clusters.values())
 
-    def score(self, clusters=None):
-        """Score native graph regions or an explicit partition of its places."""
-        clusters = self._graph_clusters() if clusters is None else clusters
-        predicted, crossing, assigned = self._predictions(clusters)
-        scores, overlaps = overlap_scores(self.reference, predicted)
+    def _coverage(self):
+        trees = {}
+        for floor in {room.floor for room in self.reference}:
+            points = [
+                points
+                for points, level in zip(self.footprints, self.floors)
+                if level == floor
+            ]
+            trees[floor] = cKDTree(np.concatenate([np.empty((0, 2)), *points]))
+
         coverage = []
         for room in self.reference:
-            candidates = [
-                points
-                for node, points in zip(self.nodes, self.footprints)
-                if _floor(node.attributes.position[2], self.floor_bounds) == room.floor
-            ]
-            points = np.concatenate(candidates) if candidates else np.empty((0, 2))
-            distances, _ = cKDTree(points).query(room.points, distance_upper_bound=0.05)
+            distances, _ = trees[room.floor].query(
+                room.points, distance_upper_bound=0.05
+            )
             coverage.append(float(np.isfinite(distances).mean()))
 
+        return coverage
+
+    def _place_accuracy(self, clusters):
         categories = {
             node: cluster.get("category")
             for cluster in clusters
@@ -250,6 +248,45 @@ class RegionEvaluation:
             for node, index in zip(self.nodes, self.assignments)
             if index is not None and self.reference[index].category is not None
         ]
+        return (
+            sum(categories.get(node.id.value) == category for node, category in labeled)
+            / len(labeled)
+            if labeled
+            else None
+        )
+
+    def _samples(self, predicted, overlaps, coverage):
+        samples = dict(
+            overlaps,
+            reference_coverage=np.array(coverage),
+            place_points=np.concatenate([np.empty((0, 2)), *self.footprints]),
+            place_ids=np.array([node.id.value for node in self.nodes], dtype=np.uint64),
+            place_offsets=np.cumsum([0, *(len(points) for points in self.footprints)]),
+        )
+        for prefix, rooms in (("reference", self.reference), ("predicted", predicted)):
+            samples[prefix + "_ids"] = np.array(
+                [room.id for room in rooms], dtype=np.uint64
+            )
+            samples[prefix + "_points"] = np.concatenate(
+                [np.empty((0, 2)), *(room.points for room in rooms)]
+            )
+            samples[prefix + "_offsets"] = np.cumsum(
+                [0, *(len(room.points) for room in rooms)]
+            )
+            samples[prefix + "_floors"] = np.array([room.floor for room in rooms])
+
+        samples["predicted_floors"] = np.array(
+            [str(floor) for floor in samples["predicted_floors"]]
+        )
+
+        return samples
+
+    def score(self, clusters=None):
+        """Score native graph regions or an explicit partition of its places."""
+        clusters = self._graph_clusters() if clusters is None else clusters
+        predicted, crossing, assigned = self._predictions(clusters)
+        scores, overlaps = overlap_scores(self.reference, predicted)
+        coverage = self._coverage()
         return {
             "scene": self.task["scene"]["scene_id"],
             "dataset": self.task["scene"]["dataset"],
@@ -266,50 +303,11 @@ class RegionEvaluation:
             "places": len(self.nodes),
             "assigned_places": len(assigned),
             "reference_coverage": float(np.mean(coverage)),
-            "place_semantic_accuracy": sum(
-                categories.get(node.id.value) == category for node, category in labeled
-            )
-            / len(labeled)
-            if labeled
-            else None,
+            "place_semantic_accuracy": self._place_accuracy(clusters),
             "gt_room_semantics": _semantic_scores(
                 self.nodes, self.reference, self.assignments, self.names, self.queries
             ),
         }, self._samples(predicted, overlaps, coverage)
-
-    def _samples(self, predicted, overlaps, coverage):
-        mapped = (
-            np.concatenate(self.footprints) if self.footprints else np.empty((0, 2))
-        )
-        return {
-            **overlaps,
-            "reference_ids": np.array(
-                [room.id for room in self.reference], dtype=np.uint64
-            ),
-            "predicted_ids": np.array([room.id for room in predicted], dtype=np.uint64),
-            "reference_coverage": np.array(coverage),
-            "place_points": mapped,
-            "place_ids": np.array(
-                [node.id.value for node in self.nodes], dtype=np.uint64
-            ),
-            "place_offsets": np.cumsum(
-                [0, *(len(points) for points in self.footprints)]
-            ),
-            "reference_points": np.concatenate(
-                [room.points for room in self.reference]
-            ),
-            "reference_offsets": np.cumsum(
-                [0, *(len(room.points) for room in self.reference)]
-            ),
-            "reference_floors": np.array([room.floor for room in self.reference]),
-            "predicted_points": np.concatenate([room.points for room in predicted])
-            if predicted
-            else np.empty((0, 2)),
-            "predicted_offsets": np.cumsum(
-                [0, *(len(room.points) for room in predicted)]
-            ),
-            "predicted_floors": np.array([str(room.floor) for room in predicted]),
-        }
 
 
 def evaluate_region_result(directory):

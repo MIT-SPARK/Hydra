@@ -48,8 +48,8 @@ Copy [`region_benchmark.yaml`](region_benchmark.yaml), list saved result directo
 python3 src/hydra/hydra/eval/region_benchmark.py /path/to/benchmark.yaml
 ```
 
-The optional driver freezes saved place features, concentrations and edges for every case and calls the shared evaluator on each partition.
-It supports either dataset; ground truth never enters the clustering executable.
+The optional driver clusters each saved graph directly and calls the shared evaluator on each partition.
+It supports either dataset; only the graph and query configuration enter the clustering executable.
 Outputs include JSON, per-scene CSV, repeated clustering timing, and optional leave-one-scene-out parameter selection.
 `--scene SCENE_ID` limits the selected inputs.
 Cases may set `kappa_max` to clip saved concentrations; they cannot recover concentrations above the reconstruction's original cap.
