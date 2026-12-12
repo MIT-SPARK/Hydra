@@ -41,7 +41,7 @@ FOUND-IT's public code does not currently include its room benchmark; compatibil
 
 ## Compare clustering methods
 
-Build Hydra with `HYDRA_BUILD_EVALUATION=ON` and Python bindings, then source the workspace.
+Build Hydra with Python bindings, then source the workspace.
 Copy [`region_benchmark.yaml`](region_benchmark.yaml), list saved result directories, and run:
 
 ```bash
