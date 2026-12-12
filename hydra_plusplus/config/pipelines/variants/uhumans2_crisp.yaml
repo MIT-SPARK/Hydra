@@ -6,9 +6,9 @@ active_window:
   object_detector: {type: ConnectedSemantics, min_cluster_size: 50, grid_size: 0.1, max_range: 4.5}
   tracker: {type: MaxIouTracker, track_by: voxels, min_semantic_iou: 0.25, min_cross_iou: 0.1, voxel_size: 0.2, min_num_observations: 15}
   object_extractor:
+    frame_data_buffer: {max_buffer_size: 10000}
     type: ExternalObjectExtractor
     min_object_allocation_confidence: 0.5
     excluded_labels: []
-  frame_data_buffer: {max_buffer_size: 10000}
 frontend:
   enable_mesh_objects: false

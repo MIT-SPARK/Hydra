@@ -92,13 +92,10 @@ sensors:
   appear). Such tracks are metadata only by default (all observations `kept: false`, no
   image files); `keep_images_of_dropped_tracks: true` keeps their images.
 - `semantic_label` is `null` for tracks without semantics.
-- Observations: every observation of the track with a semantic cluster, `k = 0..n-1` in
-  observation order (by time), including those whose frame the frame buffer
-  (`frame_data_buffer.max_buffer_size`) dropped before the track was logged: when the
-  buffer drops a frame, the logger snapshots that frame's observations of live tracks
-  (metadata always, encoded images only while the observation ranks within its track's
-  best `max_images_per_object`; snapshots follow Khronos track merges and are dropped
-  with deleted tracks). `track.json` is therefore the same whatever the buffer size.
+- Observations: every observation of the track with a semantic cluster, `k = 0..n-1` in observation order (by time).
+  The logger captures metadata during ingestion independently of extractor frame history.
+  It retains encoded images only while the observation ranks within its track's best `max_images_per_object`.
+  Records follow Khronos track merges and are dropped with deleted tracks.
 - The best `max_images_per_object` by `score` (ties: older `timestamp_ns`, then sensor
   name) are `kept` and have image files; the others are metadata only (`color`, `depth`,
   `mask` are `null`) with an optional `mask_rle`.

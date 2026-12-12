@@ -28,7 +28,6 @@ active_window:
     merge_containment_threshold: 0.35
     merge_distance_factor: 2.0
   object_extractor: {type: AccumulatedObjectExtractor, min_object_allocation_confidence: 0.5, max_object_volume: 50.0}
-  frame_data_buffer: {max_buffer_size: 600, store_every_n_frames: 1}
   live_accumulated_bounding_box: true
 frontend:
   enable_mesh_objects: false
