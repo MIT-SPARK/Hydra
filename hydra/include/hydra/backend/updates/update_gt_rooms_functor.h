@@ -58,7 +58,7 @@ struct RoomExtents {
   BoundingBoxes room_bounding_boxes;
 };
 
-struct UpdateGtRoomsFunctor : public UpdateFunctor {
+struct UpdateGtRoomsFunctor : public ReconciliationFunctor {
   using Sink = OutputSink<uint64_t, const RoomExtents&>;
   struct Config {
     std::filesystem::path ground_truth_rooms_path;
@@ -71,7 +71,7 @@ struct UpdateGtRoomsFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& /* unmerged */,
             SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            const ReconciliationInfo::ConstPtr& info) const override;
 
  private:
   const RoomExtents room_extents_;

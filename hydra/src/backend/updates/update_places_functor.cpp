@@ -50,25 +50,32 @@ using namespace spark_dsg;
 using timing::ScopedTimer;
 using MergeId = std::optional<NodeId>;
 
+void declare_config(UpdatePlacesCorrector::Config& config) {
+  config::base<VerbosityConfig>(config);
+  config::field(config.layer, "layer");
+  config::field(config.use_temp_values, "use_temp_values");
+  config::field(config.deformation_interpolator, "deformation_interpolator");
+}
+
+UpdatePlacesCorrector::UpdatePlacesCorrector(const Config& config)
+    : config(config::checkValid(config)),
+      deformation_interpolator(config.deformation_interpolator) {}
+
 void declare_config(UpdatePlacesFunctor::Config& config) {
   config::base<VerbosityConfig>(config);
   using namespace config;
   name("UpdatePlacesFunctor::Config");
   field(config.pos_threshold_m, "pos_threshold_m", "m");
   field(config.distance_tolerance_m, "distance_tolerance_m", "m");
-  field(config.deformation_interpolator, "deformation_interpolator");
   field(config.merge_proposer, "merge_proposer");
   field(config.layer, "layer");
-  field(config.use_temp_values, "use_temp_values");
 }
 
 UpdatePlacesFunctor::UpdatePlacesFunctor(const Config& config)
-    : config(config::checkValid(config)),
-      merge_proposer(config.merge_proposer),
-      deformation_interpolator(config.deformation_interpolator) {}
+    : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-UpdateFunctor::Hooks UpdatePlacesFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
+ReconciliationFunctor::Hooks UpdatePlacesFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
   my_hooks.find_merges = [this](const auto& graph, const auto& info) {
     return findMerges(graph, info);
   };
@@ -98,14 +105,13 @@ void UpdatePlacesFunctor::filterMissing(SceneGraph& graph,
   }
 }
 
-size_t UpdatePlacesFunctor::updateFromValues(const LayerView& view,
-                                             SharedDsgInfo& dsg,
-                                             const UpdateInfo::ConstPtr& info) const {
+NodeUpdates UpdatePlacesCorrector::updateFromValues(
+    const LayerView& view, const UpdateInfo::ConstPtr& info) const {
   if (!info->places_values) {
-    return 0;
+    return {};
   }
 
-  size_t num_changed = 0;
+  NodeUpdates updated;
   const auto& places_values = *info->places_values;
   for (const auto& node : view) {
     if (!places_values.exists(node.id)) {
@@ -115,42 +121,45 @@ size_t UpdatePlacesFunctor::updateFromValues(const LayerView& view,
     }
 
     // TODO(nathan) consider updating distance via parents + deformation graph
-    ++num_changed;
     auto& attrs = node.attributes();
     attrs.position = places_values.at<gtsam::Pose3>(node.id).translation();
-    dsg.graph->setNodeAttributes(node.id, attrs.clone());
+    updated.push_back(node.id);
   }
 
-  // TODO(nathan) fix this
-  // filterMissing(*dsg.graph, missing_nodes);
-  return num_changed;
+  return updated;
 }
 
-void UpdatePlacesFunctor::call(const SceneGraph& unmerged,
-                               SharedDsgInfo& dsg,
-                               const UpdateInfo::ConstPtr& info) const {
+NodeUpdates UpdatePlacesCorrector::call(const SceneGraph& source,
+                                        SceneGraph& unmerged,
+                                        const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_places", info->timestamp_ns);
 
   if (!unmerged.hasLayer(config.layer)) {
-    return;
+    return {};
   }
 
   const auto& places = unmerged.getLayer(config.layer);
   active_tracker.clear();  // reset from previous pass
-  const auto view = info->full_update ? LayerView(places) : active_tracker.view(places);
+  const auto view = active_tracker.view(places, false, info->full_update);
 
-  size_t num_changed = 0;
-  if (config.use_temp_values) {
-    num_changed = updateFromValues(view, dsg, info);
-  } else {
-    deformation_interpolator.interpolateNodePositions(unmerged, *dsg.graph, info, view);
-  }
-
-  MLOG(2, "Places update: {} nodes", num_changed);
+  auto updated = config.use_temp_values
+                     ? updateFromValues(view, info)
+                     : deformation_interpolator.interpolateNodePositions(
+                           source, unmerged, info, view);
+  MLOG(2, "Places update: {} nodes", updated.size());
+  return updated;
 }
 
-MergeList UpdatePlacesFunctor::findMerges(const SceneGraph& graph,
-                                          const UpdateInfo::ConstPtr& info) const {
+void UpdatePlacesFunctor::call(const SceneGraph& unmerged,
+                               SharedDsgInfo&,
+                               const ReconciliationInfo::ConstPtr& info) const {
+  if (unmerged.hasLayer(config.layer)) {
+    active_tracker.update(unmerged.getLayer(config.layer), info->new_nodes);
+  }
+}
+
+MergeList UpdatePlacesFunctor::findMerges(
+    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
   const auto& places = graph.getLayer(config.layer);
   // freeze layer view to avoid messing with tracker
   const auto view =

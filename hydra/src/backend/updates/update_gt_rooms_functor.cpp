@@ -50,7 +50,7 @@ namespace {
 
 using namespace spark_dsg;
 
-const auto reg = config::RegistrationWithConfig<UpdateFunctor,
+const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
                                                 UpdateGtRoomsFunctor,
                                                 UpdateGtRoomsFunctor::Config>(
     "UpdateGtRoomsFunctor");
@@ -160,7 +160,7 @@ UpdateGtRoomsFunctor::UpdateGtRoomsFunctor(const Config& config)
 
 void UpdateGtRoomsFunctor::call(const spark_dsg::SceneGraph&,
                                 SharedDsgInfo& dsg,
-                                const UpdateInfo::ConstPtr& info) const {
+                                const ReconciliationInfo::ConstPtr& info) const {
   using namespace spark_dsg;
   auto& graph = *dsg.graph;
   const auto places = graph.findLayer(config.places_layer);

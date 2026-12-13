@@ -12,6 +12,7 @@ add_executable(
   src/resources.cpp
   active_window/test_volumetric_window.cpp
   backend/test_deformation_interpolator.cpp
+  backend/test_dsg_updater.cpp
   backend/test_external_loop_closure.cpp
   backend/test_merge_tracker.cpp
   backend/test_mst_factors.cpp
@@ -23,6 +24,7 @@ add_executable(
   backend/updates/test_update_gt_rooms_functor.cpp
   backend/updates/test_update_objects_functor.cpp
   backend/updates/test_update_places_functor.cpp
+  backend/updates/test_update_surface_places_functor.cpp
   common/test_config_utilities.cpp
   common/test_graph_update.cpp
   common/test_node_matchers.cpp

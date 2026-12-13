@@ -35,13 +35,11 @@
 #include "hydra/backend/dsg_updater.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/printing.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
-#include "hydra/common/launch_callbacks.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/pgmo_mesh_traits.h"  // IWYU pragma: keep
 #include "hydra/utils/timing_utilities.h"
@@ -49,48 +47,16 @@
 using namespace spark_dsg;
 
 namespace hydra {
-namespace {
-
-void findAndApplyMerges(const VerbosityConfig& config,
-                        const UpdateFunctor::Hooks& hooks,
-                        const UpdateInfo::ConstPtr& info,
-                        const SceneGraph& source,
-                        SharedDsgInfo& target,
-                        MergeTracker& tracker,
-                        bool exhaustive) {
-  // TODO(nathan) handle given merges
-  auto merges = hooks.find_merges(source, info);
-  auto applied = tracker.applyMerges(source, merges, target, hooks.merge);
-  MLOG(1, "pass 0: {} merges (applied {})", merges.size(), applied);
-  if (!exhaustive) {
-    return;
-  }
-
-  applied = 0;
-  size_t iter = 0;
-  do {
-    merges = hooks.find_merges(*target.graph, info);
-    applied = tracker.applyMerges(source, merges, target, hooks.merge);
-    MLOG(1, "pass {}: {} merges (applied {})", iter, merges.size(), applied);
-    ++iter;
-  } while (applied > 0);
-}
-
-}  // namespace
-
 using hydra::timing::ScopedTimer;
 
-DsgUpdater::Config::Config() : VerbosityConfig("dsg_updater") {}
+DsgUpdater::Config::Config() : Reconciler::Config("dsg_updater") {}
 
 void declare_config(DsgUpdater::Config& config) {
   using namespace config;
   name("DsgUpdaterConfig");
-  base<VerbosityConfig>(config);
-  field(config.functor_logging, "functor_logging");
-  field(config.enable_node_merging, "enable_node_merging");
+  base<Reconciler::Config>(config);
+  field(config.correctors, "correctors");
   field(config.reset_dsg_on_loop_closure, "reset_dsg_on_loop_closure");
-  field(config.update_functors, "update_functors");
-  field(config.exhaustive_functors, "exhaustive_functors");
   enum_field(
       config.save_graph_mode,
       "save_graph_mode",
@@ -102,19 +68,14 @@ DsgUpdater::DsgUpdater(const Config& config,
                        SceneGraph::Ptr source,
                        SharedDsgInfo::Ptr target)
     : config(config::checkValid(config)),
-      exhaustive_names_(config.exhaustive_functors.begin(),
-                        config.exhaustive_functors.end()),
+      reconciler_(config),
       source_graph_(source),
+      working_graph_(source->empty_like()),
       target_dsg_(target) {
-  std::set<std::string> seen;
-  for (const auto& [name, functor] : config.update_functors) {
-    if (!seen.insert(name).second) {
-      HYDRA_LOG(WARNING, "Ignoring duplicate update functor '{}'", name);
-      continue;
+  for (const auto& [name, corrector] : config.correctors) {
+    if (corrector) {
+      correctors_.push_back(corrector.create());
     }
-
-    update_functors_.emplace_back(name, functor.create());
-    merge_tracker.initializeTracker(name);
   }
 }
 
@@ -130,44 +91,25 @@ void DsgUpdater::save(const DataDirectory& output, const std::string& label) con
 void DsgUpdater::reset(uint64_t timestamp_ns) {
   ScopedTimer timer("dsg_updater/reset_dsg", timestamp_ns, true, 1, false);
   constexpr bool reset_mesh = false;
-  {
-    std::unique_lock<std::mutex> graph_lock(target_dsg_->mutex);
-    // First reset private graph
-    target_dsg_->graph->clear(reset_mesh);
-  }
-
-  // TODO(nathan) this might break mesh stuff
-  // NOTE(lschmid): This does break mesh stuff (copyMeshDelta and
-  // extractObjectAABBs-from mesh object segmentation). If reset mesh functionality is
-  // added again "deformation_graph_->setRecalculateVertices();" used to be called here.
-  target_dsg_->graph->mergeGraph(*source_graph_);
+  std::lock_guard<std::mutex> graph_lock(target_dsg_->mutex);
+  target_dsg_->graph->clear(reset_mesh);
+  working_graph_->clear();
+  working_graph_->mergeGraph(*source_graph_);
+  working_graph_->setMesh(target_dsg_->graph->mesh());
+  target_dsg_->graph->mergeGraph(*working_graph_);
   target_dsg_->merges.clear();
-  merge_tracker.clear();
+  reconciler_.reset();
+  needs_full_update_ = true;
 }
 
 void DsgUpdater::handleMeshUpdate(uint64_t timestamp_ns,
                                   const kimera_pgmo::MeshOffsetInfo& offsets) {
   ScopedTimer spin_timer("dsg_updater/update_layers", timestamp_ns);
-  std::list<UpdateFunctor::Hooks::MeshUpdateFunc> funcs;
-  for (const auto& [name, functor] : update_functors_) {
-    if (!functor) {
-      continue;
-    }
-
-    const auto hooks = functor->hooks();
-    if (hooks.mesh_update) {
-      funcs.push_back(hooks.mesh_update);
-    }
-  }
-
-  launchCallbacks(funcs, std::cref(*target_dsg_->graph), offsets);
+  reconciler_.handleMeshUpdate(*target_dsg_->graph, offsets);
 }
 
 void DsgUpdater::markNewNodes() {
-  // TODO(nathan) fix!
-  // Nodes occasionally get added to the backend after they've left the active window,
-  // which means they never get deformed or updated correctly. This forces them to be
-  // active for at least one update
+  // Include nodes received after leaving the active window in one update.
   for (const auto& layer : source_graph_->layers()) {
     for (const auto& node : layer.nodes()) {
       auto& attrs = node.attributes();
@@ -179,54 +121,36 @@ void DsgUpdater::markNewNodes() {
   }
 }
 
-void DsgUpdater::callUpdateFunctions(size_t timestamp_ns, UpdateInfo::ConstPtr info) {
+ReconciliationInfo::ConstPtr DsgUpdater::correctGraph(uint64_t timestamp_ns,
+                                                      UpdateInfo::ConstPtr info) {
   ScopedTimer spin_timer("dsg_updater/update_layers", timestamp_ns);
-  // merge topological changes to private dsg, respecting merges
-  // attributes may be overwritten, but ideally we don't bother
-  GraphMergeConfig merge_config;
-  merge_config.previous_merges = &target_dsg_->merges;
-  target_dsg_->graph->mergeGraph(*source_graph_, merge_config);
+  if (needs_full_update_) {
+    auto full_info = std::make_shared<UpdateInfo>(*info);
+    full_info->full_update = true;
+    info = full_info;
+  }
 
   markNewNodes();
-  callFunctors(info);
+  working_graph_->mergeGraph(*source_graph_);
+  working_graph_->setMesh(target_dsg_->graph->mesh());
+  NodeUpdates updated;
+  for (const auto& corrector : correctors_) {
+    auto nodes = corrector->call(*source_graph_, *working_graph_, info);
+    updated.insert(updated.end(), nodes.begin(), nodes.end());
+  }
+
   clearNewNodes();
+  needs_full_update_ = false;
+  return std::make_shared<ReconciliationInfo>(ReconciliationInfo{
+      timestamp_ns, info->full_update, info->robot_id, std::move(updated)});
 }
 
-void DsgUpdater::callFunctors(UpdateInfo::ConstPtr info) {
-  std::list<UpdateFunctor::Hooks::CleanupFunc> cleanup_hooks;
-  for (const auto& [name, functor] : update_functors_) {
-    if (!functor) {
-      continue;
-    }
+void DsgUpdater::reconcileGraph(ReconciliationInfo::ConstPtr info) {
+  reconciler_.update(*working_graph_, *target_dsg_, info);
+}
 
-    const auto hooks = functor->hooks();
-    if (hooks.cleanup) {
-      cleanup_hooks.push_back(hooks.cleanup);
-    }
-
-    functor->call(*source_graph_, *target_dsg_, info);
-    if (hooks.find_merges && config.enable_node_merging) {
-      auto& tracker = merge_tracker.getMergeGroup(name);
-      findAndApplyMerges(config.functor_logging.with_name(name),
-                         hooks,
-                         info,
-                         *source_graph_,
-                         *target_dsg_,
-                         tracker,
-                         exhaustive_names_.count(name));
-      if (info->full_update && hooks.merge) {
-        MLOG(2, "updating all merge attributes for {}", name);
-        MLOG(5, "current tracker: {}", tracker.print());
-        tracker.updateAllMergeAttributes(
-            *source_graph_, *target_dsg_->graph, hooks.merge);
-      }
-    }
-  }
-
-  MLOG(5, "all merges: {}", merge_tracker.print());
-  for (const auto& func : cleanup_hooks) {
-    func(info, *source_graph_, target_dsg_.get());
-  }
+void DsgUpdater::callUpdateFunctions(uint64_t timestamp_ns, UpdateInfo::ConstPtr info) {
+  reconcileGraph(correctGraph(timestamp_ns, info));
 }
 
 void DsgUpdater::clearNewNodes() {
@@ -236,14 +160,30 @@ void DsgUpdater::clearNewNodes() {
     if (node) {
       node->attributes().is_active = false;
     }
+
+    node = working_graph_->findNode(node_id);
+    if (node) {
+      node->attributes().is_active = false;
+    }
   }
+
+  active_nodes_to_restore_.clear();
 
   // clear new node status
   source_graph_->getNewNodes(true);
 }
 
 void DsgUpdater::finalize(UpdateInfo::ConstPtr info) {
+  auto final_info = std::make_shared<UpdateInfo>(*info);
+  final_info->full_update = true;
+  const auto reconciliation = correctGraph(info->timestamp_ns, final_info);
   for (const auto& layer : source_graph_->all_layers()) {
+    for (const auto& node : layer.nodes()) {
+      node.attributes().is_active = false;
+    }
+  }
+
+  for (const auto& layer : working_graph_->all_layers()) {
     for (const auto& node : layer.nodes()) {
       node.attributes().is_active = false;
     }
@@ -255,7 +195,7 @@ void DsgUpdater::finalize(UpdateInfo::ConstPtr info) {
     }
   }
 
-  callFunctors(info);
+  reconcileGraph(reconciliation);
 }
 
 }  // namespace hydra

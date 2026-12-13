@@ -43,7 +43,31 @@
 
 namespace hydra {
 
-struct UpdatePlacesFunctor : public UpdateFunctor {
+struct UpdatePlacesCorrector : public CorrectionFunctor {
+  struct Config : VerbosityConfig {
+    std::string layer = spark_dsg::DsgLayers::PLACES;
+    bool use_temp_values = false;
+    DeformationInterpolator::Config deformation_interpolator;
+  } const config;
+
+  explicit UpdatePlacesCorrector(const Config& config);
+  NodeUpdates call(const spark_dsg::SceneGraph& source,
+                   spark_dsg::SceneGraph& corrected,
+                   const UpdateInfo::ConstPtr& info) const override;
+  NodeUpdates updateFromValues(const spark_dsg::LayerView& view,
+                               const UpdateInfo::ConstPtr& info) const;
+  mutable ActiveWindowTracker active_tracker;
+  const DeformationInterpolator deformation_interpolator;
+
+ private:
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<CorrectionFunctor, UpdatePlacesCorrector, Config>(
+          "UpdatePlacesCorrector");
+};
+
+void declare_config(UpdatePlacesCorrector::Config& config);
+
+struct UpdatePlacesFunctor : public ReconciliationFunctor {
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("update_places") {}
 
@@ -51,29 +75,21 @@ struct UpdatePlacesFunctor : public UpdateFunctor {
     double pos_threshold_m = 0.4;
     //! Max deviation between place radii for a merge to be considered
     double distance_tolerance_m = 0.4;
-    //! Settings for deformation of the places from the deformation graph
-    DeformationInterpolator::Config deformation_interpolator;
     //! Association strategy for finding matches to active nodes
     MergeProposer::Config merge_proposer = {
         config::VirtualConfig<AssociationStrategy>{association::NearestNode::Config{}}};
     //! Layer to update
     std::string layer = spark_dsg::DsgLayers::PLACES;
-    //! Temporary flag to update from values instead of deformation graph
-    bool use_temp_values = false;
   } const config;
 
   explicit UpdatePlacesFunctor(const Config& config);
   Hooks hooks() const override;
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
-
-  size_t updateFromValues(const spark_dsg::LayerView& view,
-                          SharedDsgInfo& dsg,
-                          const UpdateInfo::ConstPtr& info) const;
+            SharedDsgInfo& /* dsg */,
+            const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const UpdateInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const;
 
   std::optional<spark_dsg::NodeId> proposeMerge(
       const spark_dsg::SceneGraphLayer& layer,
@@ -84,12 +100,12 @@ struct UpdatePlacesFunctor : public UpdateFunctor {
 
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;
-  const DeformationInterpolator deformation_interpolator;
 
  private:
   inline static const auto registration_ =
-      config::RegistrationWithConfig<UpdateFunctor, UpdatePlacesFunctor, Config>(
-          "UpdatePlacesFunctor");
+      config::RegistrationWithConfig<ReconciliationFunctor,
+                                     UpdatePlacesFunctor,
+                                     Config>("UpdatePlacesFunctor");
 };
 
 void declare_config(UpdatePlacesFunctor::Config& config);

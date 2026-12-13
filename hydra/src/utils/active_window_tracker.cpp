@@ -49,6 +49,7 @@ void ActiveWindowTracker::clear() {
   for (const auto node : to_clear_) {
     prev_active_.erase(node);
   }
+
   to_clear_.clear();
 }
 
@@ -57,23 +58,43 @@ void ActiveWindowTracker::reset() {
   prev_active_.clear();
 }
 
-spark_dsg::LayerView ActiveWindowTracker::view(const SceneGraphLayer& layer,
-                                               bool freeze) const {
-  if (!freeze) {
-    // prune all removed nodes
-    auto iter = prev_active_.begin();
-    while (iter != prev_active_.end()) {
-      if (!layer.hasNode(*iter)) {
-        to_clear_.erase(*iter);
-        iter = prev_active_.erase(iter);
-      } else {
-        ++iter;
-      }
+void ActiveWindowTracker::update(const SceneGraphLayer& layer,
+                                 const std::vector<spark_dsg::NodeId>& new_nodes) {
+  clear();
+  prune(layer);
+  for (const auto id : new_nodes) {
+    if (layer.hasNode(id)) {
+      prev_active_.insert(id);
     }
   }
 
-  return {layer,
-          [this, freeze](const auto& node) -> bool { return isActive(node, freeze); }};
+  for (const auto& node : layer.nodes()) {
+    isActive(node, false);
+  }
+}
+
+void ActiveWindowTracker::prune(const SceneGraphLayer& layer) const {
+  auto iter = prev_active_.begin();
+  while (iter != prev_active_.end()) {
+    if (!layer.hasNode(*iter)) {
+      to_clear_.erase(*iter);
+      iter = prev_active_.erase(iter);
+    } else {
+      ++iter;
+    }
+  }
+}
+
+spark_dsg::LayerView ActiveWindowTracker::view(const SceneGraphLayer& layer,
+                                               bool freeze,
+                                               bool include_inactive) const {
+  if (!freeze) {
+    prune(layer);
+  }
+
+  return {layer, [this, freeze, include_inactive](const auto& node) {
+            return isActive(node, freeze) || include_inactive;
+          }};
 }
 
 bool ActiveWindowTracker::isActive(const SceneGraphNode& node, bool freeze) const {
@@ -82,6 +103,7 @@ bool ActiveWindowTracker::isActive(const SceneGraphNode& node, bool freeze) cons
     if (!active && !freeze) {
       to_clear_.insert(node.id);
     }
+
     return true;
   }
 

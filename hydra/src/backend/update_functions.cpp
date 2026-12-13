@@ -36,6 +36,10 @@
 
 namespace hydra {
 
-UpdateFunctor::Hooks UpdateFunctor::hooks() const { return {}; }
+ReconciliationFunctor::Hooks ReconciliationFunctor::hooks() const { return {}; }
+
+void ReconciliationFunctor::call(const Graph&,
+                                 SharedDsgInfo&,
+                                 const ReconciliationInfo::ConstPtr&) const {}
 
 }  // namespace hydra

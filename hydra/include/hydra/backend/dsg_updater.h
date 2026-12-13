@@ -44,7 +44,7 @@
 #include <utility>
 #include <vector>
 
-#include "hydra/backend/merge_tracker.h"
+#include "hydra/backend/graph_reconciler.h"
 #include "hydra/common/output_sink.h"
 #include "hydra/common/shared_dsg_info.h"
 #include "hydra/utils/data_directory.h"
@@ -61,26 +61,17 @@ class DsgUpdater {
                           const kimera_pgmo::DeformationGraph&>;
   using NodeToRobotMap = std::unordered_map<spark_dsg::NodeId, size_t>;
 
-  struct Config : public VerbosityConfig {
-    using FunctorConfig = config::VirtualConfig<UpdateFunctor, true>;
-
+  struct Config : public Reconciler::Config {
     Config();
-    //! Verbosity controls for functors
-    VerbosityConfig functor_logging;
-    //! Enable combining multiple nodes together
-    bool enable_node_merging = true;
+    //! Ordered policies for correcting individual geometry from odometry.
+    config::OrderedMap<std::string, config::VirtualConfig<CorrectionFunctor, true>>
+        correctors;
     //! If true, reset the private DSG with the unmerged graph on every loop closure
     bool reset_dsg_on_loop_closure = false;
-    //! Update functors, called in the order they are listed in the config (each
-    //! functor's merges are applied before the next functor runs, so a functor that
-    //! reads a layer should be listed after any functor that merges that layer)
-    config::OrderedMap<std::string, FunctorConfig> update_functors;
     //! Scene graph export format
     GraphSaveMode save_graph_mode = GraphSaveMode::JSON_BOTH;
     //! Separate PLY mesh export format
     MeshSaveMode save_mesh_mode = MeshSaveMode::ASCII;
-    //! Names of functors to use exhaustive merging for
-    std::vector<std::string> exhaustive_functors;
   } const config;
 
   DsgUpdater(const Config& config,
@@ -100,22 +91,31 @@ class DsgUpdater {
   void handleMeshUpdate(uint64_t timestamp_ns,
                         const kimera_pgmo::MeshOffsetInfo& offsets);
 
+  //! Correct geometry without changing the reconciled output.
+  ReconciliationInfo::ConstPtr correctGraph(uint64_t timestamp_ns,
+                                            UpdateInfo::ConstPtr info);
+  //! Process the latest corrected graph without accessing optimization state.
+  void reconcileGraph(ReconciliationInfo::ConstPtr info);
+  //! Latest corrected geometry, independent of reconciliation state.
+  const spark_dsg::SceneGraph& correctedGraph() const { return *working_graph_; }
+
   void callUpdateFunctions(uint64_t timestamp_ns, UpdateInfo::ConstPtr info);
 
   void finalize(UpdateInfo::ConstPtr info);
 
  private:
-  void callFunctors(UpdateInfo::ConstPtr info);
   void markNewNodes();
   void clearNewNodes();
 
-  GroupedMergeTracker merge_tracker;
-  const std::set<std::string> exhaustive_names_;
-  //! Functors in config order (not sorted by name)
-  std::vector<std::pair<std::string, UpdateFunctor::Ptr>> update_functors_;
+  Reconciler reconciler_;
+  std::vector<CorrectionFunctor::Ptr> correctors_;
 
+  bool needs_full_update_ = true;
   std::vector<spark_dsg::NodeId> active_nodes_to_restore_;
+  //! Odometric node geometry supplied by the frontend.
   spark_dsg::SceneGraph::Ptr source_graph_;
+  //! Optimized attributes for every unmerged source node.
+  std::unique_ptr<spark_dsg::SceneGraph> working_graph_;
   SharedDsgInfo::Ptr target_dsg_;
 };
 

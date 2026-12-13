@@ -80,7 +80,7 @@ TEST(UpdateGtRoomsFunctorTests, AssignsWithoutDistancesAndExcludesFrontiers) {
 
   graph.insertEdge("p0"_id, "t0"_id);
   UpdateGtRoomsFunctor functor(gtConfig());
-  functor.call(graph, *dsg, std::make_shared<UpdateInfo>());
+  functor.call(graph, *dsg, std::make_shared<ReconciliationInfo>());
   const auto& rooms = graph.getLayer(DsgLayers::ROOMS);
   ASSERT_EQ(rooms.numNodes(), 2u);
   EXPECT_EQ(graph.getNode("x0"_id).getParent(), "R0"_id);
@@ -105,7 +105,7 @@ TEST(UpdateGtRoomsFunctorTests, ReplacesAssignmentsAndRemovesUnoccupiedRooms) {
   addPlace(graph, "p1"_id, 4.0, std::make_unique<PlaceNodeAttributes>());
   graph.insertEdge("p0"_id, "p1"_id);
   UpdateGtRoomsFunctor functor(gtConfig());
-  const auto info = std::make_shared<UpdateInfo>();
+  const auto info = std::make_shared<ReconciliationInfo>();
   functor.call(graph, *dsg, info);
   ASSERT_TRUE(graph.hasEdge("R0"_id, "R1"_id));
 

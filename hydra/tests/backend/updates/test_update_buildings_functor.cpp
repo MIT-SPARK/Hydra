@@ -64,7 +64,7 @@ TEST(UpdateRoomsBuildingsFunctor, BuildingUpdate) {
   graph.insertEdge("B0"_id, 4);
   graph.insertEdge("B0"_id, 5);
 
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, nullptr, false, {}});
+  ReconciliationInfo::ConstPtr info(new ReconciliationInfo{});
   UpdateBuildingsFunctor functor(UpdateBuildingsFunctor::Config{});
   const auto unmerged = dsg->graph->clone();
   functor.call(*unmerged, *dsg, info);

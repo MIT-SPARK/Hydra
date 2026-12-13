@@ -39,7 +39,7 @@
 
 namespace hydra {
 
-struct UpdateRoomsFunctor : public UpdateFunctor {
+struct UpdateRoomsFunctor : public ReconciliationFunctor {
   using Sink = OutputSink<uint64_t, const RoomFinder&>;
   struct Config {
     RoomFinderConfig room_finder;
@@ -49,9 +49,9 @@ struct UpdateRoomsFunctor : public UpdateFunctor {
 
   explicit UpdateRoomsFunctor(const Config& config);
 
-  void call(const spark_dsg::SceneGraph& unmerged,
+  void call(const spark_dsg::SceneGraph& /* unmerged */,
             SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            const ReconciliationInfo::ConstPtr& info) const override;
 
   void rewriteRooms(const spark_dsg::SceneGraphLayer* new_rooms,
                     spark_dsg::SceneGraph& graph) const;

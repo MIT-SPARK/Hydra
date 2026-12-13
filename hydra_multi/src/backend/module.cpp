@@ -806,8 +806,8 @@ void MultiBackendModule::combineAndDeformMesh(Timestamp timestamp_ns,
     unmerged_dsg_->robot_num_vertices[id] = mesh_data->mesh->numVertices();
   }
 
+  merged_dsg_->graph->setMesh(combined_mesh);
   if (combined_mesh) {
-    unmerged_dsg_->graph->setMesh(combined_mesh);
     reindexMeshConnections(*unmerged_dsg_->graph,
                            unmerged_dsg_->node_robot_map,
                            unmerged_dsg_->robot_vertex_offset);
@@ -820,7 +820,9 @@ void MultiBackendModule::combineAndDeformMesh(Timestamp timestamp_ns,
   // MergeTracker)
   dsg_updater_->reset(timestamp_ns);
   std::lock_guard<std::mutex> merged_graph_lock(merged_dsg_->mutex);
+  const auto mesh = merged_dsg_->graph->mesh();
   merged_dsg_->update(*unmerged_dsg_);
+  merged_dsg_->graph->setMesh(mesh);
 }
 
 void MultiBackendModule::initialAlignment() {

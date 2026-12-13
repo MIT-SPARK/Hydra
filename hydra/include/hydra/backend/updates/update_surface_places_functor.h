@@ -43,7 +43,29 @@
 
 namespace hydra {
 
-struct Update2dPlacesFunctor : public UpdateFunctor {
+struct Update2dPlacesCorrector : public CorrectionFunctor {
+  struct Config : VerbosityConfig {
+    std::string layer = spark_dsg::DsgLayers::MESH_PLACES;
+    double connection_ellipse_scale_factor = 1.0;
+  } const config;
+
+  explicit Update2dPlacesCorrector(const Config& config);
+  NodeUpdates call(const spark_dsg::SceneGraph& /* source */,
+                   spark_dsg::SceneGraph& corrected,
+                   const UpdateInfo::ConstPtr& info) const override;
+
+  mutable ActiveWindowTracker active_tracker;
+
+ private:
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<CorrectionFunctor,
+                                     Update2dPlacesCorrector,
+                                     Config>("Update2dPlacesCorrector");
+};
+
+void declare_config(Update2dPlacesCorrector::Config& config);
+
+struct Update2dPlacesFunctor : public ReconciliationFunctor {
   struct Config : VerbosityConfig {
     using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
     using SemanticAssociation = association::SemanticNearestNode::Config;
@@ -69,11 +91,11 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
   Hooks hooks() const override;
 
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            SharedDsgInfo& /* dsg */,
+            const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const UpdateInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const;
 
   bool shouldMerge(const spark_dsg::Place2dNodeAttributes& from_attrs,
                    const spark_dsg::Place2dNodeAttributes& to_attrs) const;

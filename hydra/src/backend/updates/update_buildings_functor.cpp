@@ -47,7 +47,7 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
+static const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
                                                        UpdateBuildingsFunctor,
                                                        UpdateBuildingsFunctor::Config>(
     "UpdateBuildingsFunctor");
@@ -62,7 +62,7 @@ UpdateBuildingsFunctor::UpdateBuildingsFunctor(const Config&) {}
 
 void UpdateBuildingsFunctor::call(const SceneGraph&,
                                   SharedDsgInfo& dsg,
-                                  const UpdateInfo::ConstPtr&) const {
+                                  const ReconciliationInfo::ConstPtr&) const {
   const NodeSymbol building_id('B', 0);
   const auto& rooms = dsg.graph->getLayer(DsgLayers::ROOMS);
 

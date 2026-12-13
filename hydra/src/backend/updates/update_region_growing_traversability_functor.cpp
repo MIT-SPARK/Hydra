@@ -60,7 +60,6 @@ void declare_config(UpdateRegionGrowingTraversabilityFunctor::Config& config) {
   name("UpdateRegionGrowingTraversabilityFunctor::Config");
   base<VerbosityConfig>(config);
   field(config.layer, "layer");
-  field(config.deformation, "deformation");
   field(config.pairwise_overlap, "pairwise_overlap");
   field(config.union_overlap, "union_overlap");
   field(config.overlap_samples, "overlap_samples");
@@ -108,27 +107,25 @@ double coveredFraction(const TravNodeAttributes& attrs,
 }  // namespace
 
 static const auto registration =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    UpdateRegionGrowingTraversabilityFunctor,
                                    UpdateRegionGrowingTraversabilityFunctor::Config>(
         "UpdateRegionGrowingTraversabilityFunctor");
 
 UpdateRegionGrowingTraversabilityFunctor::UpdateRegionGrowingTraversabilityFunctor(
     const Config& config)
-    : config(config::checkValid(config)),
-      deformation_interpolator_(config.deformation) {}
+    : config(config::checkValid(config)) {}
 
-UpdateFunctor::Hooks UpdateRegionGrowingTraversabilityFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
+ReconciliationFunctor::Hooks UpdateRegionGrowingTraversabilityFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
   my_hooks.find_merges = [this](const SceneGraph& dsg,
-                                const UpdateInfo::ConstPtr& info) {
+                                const ReconciliationInfo::ConstPtr& info) {
     return findNodeMerges(dsg, info);
   };
   my_hooks.merge = [this](const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) {
     return mergeNodes(dsg, merge_ids);
   };
-  my_hooks.cleanup = [this](const UpdateInfo::ConstPtr& info,
-                            SceneGraph&,
+  my_hooks.cleanup = [this](const ReconciliationInfo::ConstPtr& info,
                             SharedDsgInfo* dsg) { cleanup(info, dsg); };
   return my_hooks;
 }
@@ -136,14 +133,11 @@ UpdateFunctor::Hooks UpdateRegionGrowingTraversabilityFunctor::hooks() const {
 void UpdateRegionGrowingTraversabilityFunctor::call(
     const SceneGraph& unmerged,
     SharedDsgInfo& dsg,
-    const UpdateInfo::ConstPtr& info) const {
+    const ReconciliationInfo::ConstPtr& info) const {
   Timer timer("backend/update_traversability", info->timestamp_ns);
   if (!unmerged.hasLayer(config.layer)) {
     return;
   }
-
-  // Update global poses (deformation) of all nodes.
-  updateDeformation(unmerged, dsg, info);
 
   // In the case of loop closures, reset all added edges.
   merge_candidates_.clear();
@@ -161,16 +155,6 @@ void UpdateRegionGrowingTraversabilityFunctor::call(
     return;
   }
   pruneActiveWindowEdges(*dsg.graph);
-}
-
-void UpdateRegionGrowingTraversabilityFunctor::updateDeformation(
-    const SceneGraph& unmerged,
-    SharedDsgInfo& dsg,
-    const UpdateInfo::ConstPtr& info) const {
-  // Update global poses (deformation) of all nodes.
-  const auto& places = unmerged.getLayer(config.layer);
-  const auto view = info->full_update ? LayerView(places) : activeNodes(places);
-  deformation_interpolator_.interpolateNodePositions(unmerged, *dsg.graph, info, view);
 }
 
 void UpdateRegionGrowingTraversabilityFunctor::resetAddedEdges(SceneGraph& dsg) const {
@@ -259,7 +243,7 @@ void UpdateRegionGrowingTraversabilityFunctor::pruneActiveWindowEdges(
 }
 
 MergeList UpdateRegionGrowingTraversabilityFunctor::findNodeMerges(
-    const SceneGraph& dsg, const UpdateInfo::ConstPtr& /* info */) const {
+    const SceneGraph& dsg, const ReconciliationInfo::ConstPtr& /* info */) const {
   // TODO(lschmid): Consider an incremental version in the future.
   MergeList result;
   std::set<NodeId> merged;
@@ -358,8 +342,8 @@ NodeAttributes::Ptr UpdateRegionGrowingTraversabilityFunctor::mergeNodes(
   return result;
 }
 
-void UpdateRegionGrowingTraversabilityFunctor::cleanup(const UpdateInfo::ConstPtr&,
-                                                       SharedDsgInfo*) const {}
+void UpdateRegionGrowingTraversabilityFunctor::cleanup(
+    const ReconciliationInfo::ConstPtr&, SharedDsgInfo*) const {}
 
 std::vector<NodeId> UpdateRegionGrowingTraversabilityFunctor::findConnections(
     const SceneGraph& dsg, const TravNodeAttributes& from_attrs) const {

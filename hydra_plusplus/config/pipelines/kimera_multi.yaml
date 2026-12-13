@@ -17,8 +17,11 @@ backend:
   min_dsg_separation_s: 2
   min_mesh_separation_s: 2
   publish_mesh: false
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: UpdateObjectsCorrector}
+    surface_places: {type: Update2dPlacesCorrector}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects: {type: UpdateObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}
   pgmo:

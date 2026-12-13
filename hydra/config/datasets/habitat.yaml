@@ -42,9 +42,11 @@ frontend:
 backend:
   optimize_on_lc: true
   enable_node_merging: true
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: UpdateObjectsCorrector}
+    places: {type: UpdatePlacesCorrector}
   update_functors:
-    agents:
-      type: UpdateAgentsFunctor
     objects:
       type: UpdateObjectsFunctor
     places:

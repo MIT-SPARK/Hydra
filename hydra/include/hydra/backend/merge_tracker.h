@@ -39,7 +39,7 @@
 namespace hydra {
 
 struct MergeTracker {
-  using MergeFunc = UpdateFunctor::Hooks::MergeFunc;
+  using MergeFunc = ReconciliationFunctor::Hooks::MergeFunc;
 
   size_t applyMerges(const spark_dsg::SceneGraph& unmerged,
                      const MergeList& proposals,

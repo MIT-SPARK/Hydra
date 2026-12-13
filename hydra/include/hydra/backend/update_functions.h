@@ -82,16 +82,41 @@ struct UpdateInfo {
   size_t robot_id = 0;
 };
 
-struct UpdateFunctor {
-  using Ptr = std::shared_ptr<UpdateFunctor>;
+using NodeUpdates = std::vector<spark_dsg::NodeId>;
+
+struct ReconciliationInfo {
+  using ConstPtr = std::shared_ptr<const ReconciliationInfo>;
+
+  uint64_t timestamp_ns = 0;
+  bool full_update = false;
+  size_t robot_id = 0;
+  //! Individual geometry written by the correction stage.
+  NodeUpdates updated_nodes;
+  //! Nodes introduced when synchronizing the reconciled output.
+  std::vector<spark_dsg::NodeId> new_nodes = {};
+};
+
+struct CorrectionFunctor {
+  using Ptr = std::unique_ptr<CorrectionFunctor>;
+  using Graph = spark_dsg::SceneGraph;
+
+  virtual ~CorrectionFunctor() = default;
+  //! Correct individual geometry from odometry using the current estimates.
+  virtual NodeUpdates call(const Graph& source,
+                           Graph& corrected,
+                           const UpdateInfo::ConstPtr& info) const = 0;
+};
+
+struct ReconciliationFunctor {
+  using Ptr = std::unique_ptr<ReconciliationFunctor>;
   using Graph = spark_dsg::SceneGraph;
   using AttrPtr = std::unique_ptr<spark_dsg::NodeAttributes>;
 
   struct Hooks {
     using CleanupFunc =
-        std::function<void(const UpdateInfo::ConstPtr&, Graph&, SharedDsgInfo*)>;
+        std::function<void(const ReconciliationInfo::ConstPtr&, SharedDsgInfo*)>;
     using FindMergeFunc =
-        std::function<MergeList(const Graph&, const UpdateInfo::ConstPtr&)>;
+        std::function<MergeList(const Graph&, const ReconciliationInfo::ConstPtr&)>;
     using MergeFunc =
         std::function<AttrPtr(const Graph&, const std::vector<spark_dsg::NodeId>&)>;
     using MeshUpdateFunc =
@@ -103,11 +128,12 @@ struct UpdateFunctor {
     MergeFunc merge;
   };
 
-  virtual ~UpdateFunctor() = default;
+  virtual ~ReconciliationFunctor() = default;
   virtual Hooks hooks() const;
+  //! Update the output using corrected individual nodes.
   virtual void call(const Graph& unmerged,
                     SharedDsgInfo& dsg,
-                    const UpdateInfo::ConstPtr& info) const = 0;
+                    const ReconciliationInfo::ConstPtr& info) const;
 };
 
 }  // namespace hydra

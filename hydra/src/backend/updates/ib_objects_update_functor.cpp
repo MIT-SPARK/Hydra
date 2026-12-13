@@ -19,7 +19,7 @@ namespace hydra {
 namespace {
 
 static const auto functor_reg =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    IBObjectsUpdateFunctor,
                                    IBObjectsUpdateFunctor::Config>("ObjectsIBFunctor");
 
@@ -202,7 +202,7 @@ IBObjectsUpdateFunctor::IBObjectsUpdateFunctor(const Config& config)
 
 void IBObjectsUpdateFunctor::call(const SceneGraph&,
                                   SharedDsgInfo& dsg,
-                                  const UpdateInfo::ConstPtr& info) const {
+                                  const ReconciliationInfo::ConstPtr& info) const {
   ScopedTimer timer("backend/object_clustering", info->timestamp_ns);
   auto& graph = *dsg.graph;
 

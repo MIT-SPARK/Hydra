@@ -48,7 +48,7 @@ class ZmqReceiver;
 
 namespace hydra {
 
-class ZmqRoomLabelUpdater : public UpdateFunctor {
+class ZmqRoomLabelUpdater : public ReconciliationFunctor {
  public:
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("room_labels") {}
@@ -62,7 +62,7 @@ class ZmqRoomLabelUpdater : public UpdateFunctor {
   virtual ~ZmqRoomLabelUpdater();
   void call(const spark_dsg::SceneGraph&,
             SharedDsgInfo& graph,
-            const UpdateInfo::ConstPtr&) const override;
+            const ReconciliationInfo::ConstPtr&) const override;
 
  private:
   void checkForUpdates();

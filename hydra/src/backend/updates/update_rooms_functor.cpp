@@ -47,7 +47,7 @@ namespace hydra {
 namespace {
 
 static const auto reg =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    UpdateRoomsFunctor,
                                    UpdateRoomsFunctor::Config>("UpdateRoomsFunctor");
 
@@ -95,7 +95,7 @@ void UpdateRoomsFunctor::rewriteRooms(const SceneGraphLayer* new_rooms,
 
 void UpdateRoomsFunctor::call(const SceneGraph&,
                               SharedDsgInfo& dsg,
-                              const UpdateInfo::ConstPtr& info) const {
+                              const ReconciliationInfo::ConstPtr& info) const {
   if (!room_finder) {
     return;
   }

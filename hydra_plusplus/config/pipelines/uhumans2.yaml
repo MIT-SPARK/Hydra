@@ -12,8 +12,11 @@ frontend:
   deformation_graph_builder: {horizon_s: 15.0, resolution: 2.5}
   pose_graph_tracker: {min_pose_separation: 0.1, rotation_separation_weight: 1.0, min_time_separation_s: 1.0}
 backend:
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: UpdateObjectsCorrector}
+    places: {type: UpdatePlacesCorrector}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects: {type: UpdateObjectsFunctor}
     places: {type: UpdatePlacesFunctor}
     rooms:

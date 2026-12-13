@@ -45,7 +45,29 @@
 
 namespace hydra {
 
-struct GenericUpdateFunctor : public UpdateFunctor {
+struct DeformationCorrector : public CorrectionFunctor {
+  struct Config : VerbosityConfig {
+    std::string layer;
+    DeformationInterpolator::Config deformation_interpolator;
+  } const config;
+
+  explicit DeformationCorrector(const Config& config);
+  NodeUpdates call(const spark_dsg::SceneGraph& source,
+                   spark_dsg::SceneGraph& corrected,
+                   const UpdateInfo::ConstPtr& info) const override;
+
+  mutable ActiveWindowTracker active_tracker;
+  const DeformationInterpolator deformation_interpolator;
+
+ private:
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<CorrectionFunctor, DeformationCorrector, Config>(
+          "DeformationCorrector");
+};
+
+void declare_config(DeformationCorrector::Config& config);
+
+struct GenericUpdateFunctor : public ReconciliationFunctor {
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("update_layer") {}
 
@@ -53,8 +75,6 @@ struct GenericUpdateFunctor : public UpdateFunctor {
     std::string layer;
     //! Enable merging for this update functor
     bool enable_merging = true;
-    //! Settings for deformation of the places from the deformation graph
-    DeformationInterpolator::Config deformation_interpolator = {};
     //! Validator of association between two nodes
     config::VirtualConfig<NodeMatcher> matcher{DistanceNodeMatcher::Config{}};
     //! Association strategy for finding matches to active nodes
@@ -65,11 +85,11 @@ struct GenericUpdateFunctor : public UpdateFunctor {
   explicit GenericUpdateFunctor(const Config& config);
   Hooks hooks() const override;
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            SharedDsgInfo& /* dsg */,
+            const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const UpdateInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const;
 
   std::optional<spark_dsg::NodeId> proposeMerge(
       const spark_dsg::SceneGraphLayer& layer,
@@ -78,7 +98,6 @@ struct GenericUpdateFunctor : public UpdateFunctor {
   mutable ActiveWindowTracker active_tracker;
   const std::unique_ptr<NodeMatcher> node_matcher;
   const MergeProposer merge_proposer;
-  const DeformationInterpolator deformation_interpolator;
 };
 
 void declare_config(GenericUpdateFunctor::Config& config);

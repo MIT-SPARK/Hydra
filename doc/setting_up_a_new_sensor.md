@@ -185,11 +185,14 @@ active_window:
 
 #### Other useful configuration points
 
-The backend of Hydra uses "update functors" to optimize and reconcile layers of the scene graph.
+The backend of Hydra uses correctors to update geometry and reconciliation functors to process the corrected graph.
 These are specified in this block:
 ```yaml
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: UpdateObjectsCorrector}
+    surface_places: {type: Update2dPlacesCorrector}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects: {type: UpdateObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}
 ```

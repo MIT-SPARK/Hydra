@@ -35,7 +35,6 @@
 #pragma once
 #include <spark_dsg/traversability_boundary.h>
 
-#include "hydra/backend/deformation_interpolator.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/nearest_neighbor_utilities.h"
@@ -46,7 +45,7 @@ namespace hydra {
  * @brief Functor to update traversability places in the DSG. This functor should be
  * called with exhaustive merging enabled.
  */
-struct UpdateBlockTraversabilityFunctor : public UpdateFunctor {
+struct UpdateBlockTraversabilityFunctor : public ReconciliationFunctor {
   struct Config {
     //! Layer to update traversability in
     std::string layer = spark_dsg::DsgLayers::TRAVERSABILITY;
@@ -61,11 +60,9 @@ struct UpdateBlockTraversabilityFunctor : public UpdateFunctor {
     //! meters.
     double tolerance = 0.1;
 
-    //! If false, compute the topoligcal distance to occupied space. If true, use metric
-    //! distance.
+    //! Use metric distance instead of topological distance to occupied space.
     bool use_metric_distance = false;
 
-    DeformationInterpolator::Config deformation;
   } const config;
 
   using EdgeSet = std::set<spark_dsg::EdgeKey>;
@@ -78,27 +75,25 @@ struct UpdateBlockTraversabilityFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            const ReconciliationInfo::ConstPtr& info) const override;
 
  protected:
   // Hook callbacks.
   MergeList findNodeMerges(const spark_dsg::SceneGraph& dsg,
-                           const UpdateInfo::ConstPtr& info) const;
+                           const ReconciliationInfo::ConstPtr& info) const;
 
   spark_dsg::NodeAttributes::Ptr mergeNodes(
       const spark_dsg::SceneGraph& dsg,
       const std::vector<spark_dsg::NodeId>& merge_ids) const;
 
-  void cleanup(const UpdateInfo::ConstPtr& /* info */, SharedDsgInfo* dsg) const;
+  void cleanup(const ReconciliationInfo::ConstPtr& /* info */,
+               SharedDsgInfo* dsg) const;
 
   // Processing Steps.
   /**
    * @brief Update the positions of all traversability nodes in the DSG. Propagates to
    * the complete DSG in case of new loop closures.
    */
-  void updateDeformation(const spark_dsg::SceneGraph& unmerged,
-                         SharedDsgInfo& dsg,
-                         const UpdateInfo::ConstPtr& info) const;
 
   EdgeSet findActiveWindowEdges(spark_dsg::SceneGraph& dsg) const;
 
@@ -157,7 +152,6 @@ struct UpdateBlockTraversabilityFunctor : public UpdateFunctor {
 
   // Members.
   mutable ActiveWindowTracker active_tracker_;
-  const DeformationInterpolator deformation_interpolator_;
   mutable NearestNodeFinder::Ptr nn_;
 };
 

@@ -19,7 +19,7 @@ namespace hydra {
 namespace {
 
 static const auto functor_reg =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    OpenVocabRegionsUpdateFunctor,
                                    OpenVocabRegionsUpdateFunctor::Config>(
         "OpenVocabRegionsUpdateFunctor");
@@ -56,9 +56,10 @@ OpenVocabRegionsUpdateFunctor::Config::Config() : VerbosityConfig("ib_regions") 
 OpenVocabRegionsUpdateFunctor::OpenVocabRegionsUpdateFunctor(const Config& config)
     : config(config::checkValid(config)), clustering_(config.clustering.create()) {}
 
-void OpenVocabRegionsUpdateFunctor::call(const SceneGraph&,
-                                         SharedDsgInfo& dsg,
-                                         const UpdateInfo::ConstPtr& info) const {
+void OpenVocabRegionsUpdateFunctor::call(
+    const SceneGraph&,
+    SharedDsgInfo& dsg,
+    const ReconciliationInfo::ConstPtr& info) const {
   ScopedTimer timer("backend/region_clustering", info->timestamp_ns);
 
   auto& graph = *dsg.graph;

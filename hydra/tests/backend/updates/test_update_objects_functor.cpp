@@ -33,6 +33,7 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
+#include <hydra/backend/dsg_updater.h>
 #include <hydra/backend/updates/update_objects_functor.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
@@ -45,15 +46,22 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-MergeList callWithUnmerged(const UpdateFunctor& functor,
+MergeList callWithUnmerged(const ReconciliationFunctor& functor,
                            SharedDsgInfo& dsg,
                            const UpdateInfo::ConstPtr& info,
                            bool enable_merging) {
   const auto unmerged = dsg.graph->clone();
-  functor.call(*unmerged, dsg, info);
+  UpdateObjectsCorrector::Config correction;
+  UpdateObjectsCorrector(correction).call(*unmerged->clone(), *unmerged, info);
+  spark_dsg::GraphMergeConfig merge_config;
+  merge_config.update_archived_attributes = true;
+  dsg.graph->mergeGraph(*unmerged, merge_config);
+  const auto reconciliation = std::make_shared<ReconciliationInfo>(
+      ReconciliationInfo{info->timestamp_ns, info->full_update, info->robot_id, {}});
+  functor.call(*unmerged, dsg, reconciliation);
   const auto hooks = functor.hooks();
   if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, info);
+    return hooks.find_merges(*unmerged, reconciliation);
   } else {
     return {};
   }
@@ -195,6 +203,57 @@ TEST(UpdateObjectsFunctor, ObjectUpdateMergeNoLC) {
 
   MergeList expected{{1, 0}};
   EXPECT_EQ(result_merges, expected);
+}
+
+TEST(UpdateObjectsFunctor, MergesOptimizedMembers) {
+  auto output = test::makeSharedDsg();
+  SceneGraph::Ptr source = output->graph->empty_like();
+  auto mesh = std::make_shared<Mesh>();
+  mesh->resizeVertices(4);
+  mesh->setPos(0, Mesh::Pos(-1, -1, -1));
+  mesh->setPos(1, Mesh::Pos(1, 1, 1));
+  mesh->setPos(2, Mesh::Pos(-0.5, -0.5, -0.5));
+  mesh->setPos(3, Mesh::Pos(1.5, 1.5, 1.5));
+  output->graph->setMesh(mesh);
+  for (size_t i = 0; i < 2; ++i) {
+    auto attrs = std::make_unique<ObjectNodeAttributes>();
+    attrs->position = Eigen::Vector3d(10 + 10 * i, 0, 0);
+    attrs->bounding_box =
+        BoundingBox(Eigen::Vector3f::Ones(), attrs->position.cast<float>());
+    attrs->semantic_label = 1;
+    attrs->mesh_connections = {2 * i, 2 * i + 1};
+    attrs->is_active = i == 1;
+    source->emplaceNode(DsgLayers::OBJECTS, i, std::move(attrs));
+  }
+
+  source->getNewNodes(true);
+  DsgUpdater::Config config;
+  config.correctors.emplace_back("objects", UpdateObjectsCorrector::Config{});
+  config.update_functors.emplace_back("objects", UpdateObjectsFunctor::Config{});
+  DsgUpdater updater(config, source, output);
+  auto info = std::make_shared<UpdateInfo>();
+  updater.callUpdateFunctions(10, info);
+  ASSERT_EQ(output->merges.size(), 1u);
+  const auto parent = output->merges.at(1);
+  const auto& attrs = output->graph->getNode(parent).attributes<ObjectNodeAttributes>();
+  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d::Constant(0.25)));
+  EXPECT_EQ(attrs.mesh_connections.size(), 4u);
+
+  // A full update must recompute the aggregate from individual optimized members.
+  mesh->setPos(2, Mesh::Pos(0, 0, 0));
+  mesh->setPos(3, Mesh::Pos(2, 2, 2));
+  info->full_update = true;
+  updater.callUpdateFunctions(20, info);
+  const auto& updated =
+      output->graph->getNode(parent).attributes<ObjectNodeAttributes>();
+  EXPECT_TRUE(updated.position.isApprox(Eigen::Vector3d::Constant(0.5)));
+  EXPECT_EQ(updated.mesh_connections.size(), 4u);
+  EXPECT_EQ(output->graph->numNodes(), 1u);
+  EXPECT_TRUE(
+      source->getNode(0).attributes().position.isApprox(Eigen::Vector3d(10, 0, 0)));
+  EXPECT_TRUE(
+      source->getNode(1).attributes().position.isApprox(Eigen::Vector3d(20, 0, 0)));
+  EXPECT_FALSE(source->hasMesh());
 }
 
 }  // namespace hydra

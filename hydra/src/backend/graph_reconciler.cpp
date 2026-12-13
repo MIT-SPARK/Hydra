@@ -35,87 +35,151 @@
 #include "hydra/backend/graph_reconciler.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/printing.h>
 #include <config_utilities/validation.h>
 
-#include <iostream>
 #include <nlohmann/json.hpp>
 
-#include "hydra/backend/merge_tracker.h"
+#include "hydra/common/launch_callbacks.h"
 #include "hydra/utils/logging.h"
 
 namespace hydra {
+namespace {
+
+using spark_dsg::SceneGraph;
+
+void findAndApplyMerges(const VerbosityConfig& config,
+                        const ReconciliationFunctor::Hooks& hooks,
+                        const ReconciliationInfo::ConstPtr& info,
+                        const SceneGraph& source,
+                        SharedDsgInfo& target,
+                        MergeTracker& tracker,
+                        bool exhaustive) {
+  // TODO(nathan) handle given merges
+  auto merges = hooks.find_merges(source, info);
+  auto applied = tracker.applyMerges(source, merges, target, hooks.merge);
+  MLOG(1, "pass 0: {} merges (applied {})", merges.size(), applied);
+  if (!exhaustive) {
+    return;
+  }
+
+  applied = 0;
+  size_t iter = 0;
+  do {
+    merges = hooks.find_merges(*target.graph, info);
+    applied = tracker.applyMerges(source, merges, target, hooks.merge);
+    MLOG(1, "pass {}: {} merges (applied {})", iter, merges.size(), applied);
+    ++iter;
+  } while (applied > 0);
+}
+
+}  // namespace
 
 void declare_config(Reconciler::Config& config) {
   config::base<VerbosityConfig>(config);
-  using namespace config;
-  name("Reconciler::Config");
-  field(config.update_functors, "update_functors");
-  field(config.exhaustive_functors, "exhaustive_functors");
+  config::name("Reconciler::Config");
+  config::field(config.functor_logging, "functor_logging");
+  config::field(config.enable_node_merging, "enable_node_merging");
+  config::field(config.update_functors, "update_functors");
+  config::field(config.exhaustive_functors, "exhaustive_functors");
 }
 
-Reconciler::Reconciler(const Config& config) : config(config::checkValid(config)) {
-  std::cout << "Creating reconciler with config:\n"
-            << config::toString(config) << std::endl;
+Reconciler::Reconciler(const Config& config)
+    : config(config::checkValid(config)),
+      exhaustive_names_(config.exhaustive_functors.begin(),
+                        config.exhaustive_functors.end()) {
+  std::set<std::string> seen;
   for (const auto& [name, functor] : config.update_functors) {
-    functors.emplace_back(name, functor.create());
+    if (!seen.insert(name).second) {
+      HYDRA_LOG(WARNING, "Ignoring duplicate update functor '{}'", name);
+      continue;
+    }
+
+    functors_.emplace_back(name, functor.create());
+    merge_tracker_.initializeTracker(name);
   }
 }
 
-auto Reconciler::reconcile(Graph& graph) const -> Graph::Ptr {
-  const std::set<std::string> exhaustive_names(config.exhaustive_functors.begin(),
-                                               config.exhaustive_functors.end());
+void Reconciler::reset() { merge_tracker_.clear(); }
 
-  SharedDsgInfo target(SharedDsgInfo::Config{});
-  target.graph = graph.clone();
-  const auto& metadata = graph.metadata.get();
-  const auto merges = metadata.value("node_merges", nlohmann::json::object());
-  for (const auto& [original, parent] : merges.items()) {
-    target.merges.emplace(std::stoull(original), parent.get<spark_dsg::NodeId>());
-  }
-
-  auto info = std::make_shared<UpdateInfo>();
-  info->full_update = true;
-  GroupedMergeTracker merge_tracker;
-  std::list<UpdateFunctor::Hooks::CleanupFunc> cleanup_hooks;
-  for (const auto& [name, functor] : functors) {
+void Reconciler::handleMeshUpdate(const Graph& output,
+                                  const kimera_pgmo::MeshOffsetInfo& offsets) const {
+  std::list<ReconciliationFunctor::Hooks::MeshUpdateFunc> callbacks;
+  for (const auto& [name, functor] : functors_) {
     if (!functor) {
       continue;
     }
 
-    merge_tracker.initializeTracker(name);
     const auto hooks = functor->hooks();
-    if (hooks.cleanup) {
-      cleanup_hooks.push_back(hooks.cleanup);
-    }
-
-    functor->call(graph, target, info);
-    if (hooks.find_merges) {
-      auto& tracker = merge_tracker.getMergeGroup(name);
-      auto merges = hooks.find_merges(graph, info);
-      auto applied = tracker.applyMerges(graph, merges, target, hooks.merge);
-      MLOG(1, "pass 0: {} merges (applied {})", merges.size(), applied);
-      if (!exhaustive_names.count(name)) {
-        continue;
-      }
-
-      applied = 0;
-      size_t iter = 0;
-      do {
-        merges = hooks.find_merges(*target.graph, info);
-        applied = tracker.applyMerges(graph, merges, target, hooks.merge);
-        MLOG(1, "pass {}: {} merges (applied {})", iter, merges.size(), applied);
-        ++iter;
-      } while (applied > 0);
-    }
-
-    for (const auto& func : cleanup_hooks) {
-      func(info, graph, &target);
+    if (hooks.mesh_update) {
+      callbacks.push_back(hooks.mesh_update);
     }
   }
 
-  target.updateMergesMetadata();
-  return target.graph;
+  launchCallbacks(callbacks, std::cref(output), offsets);
+}
+
+void Reconciler::update(const Graph& corrected,
+                        SharedDsgInfo& output,
+                        ReconciliationInfo::ConstPtr info) {
+  spark_dsg::GraphMergeConfig merge_config;
+  merge_config.previous_merges = &output.merges;
+  merge_config.update_archived_attributes = info->full_update;
+  output.graph->mergeGraph(corrected, merge_config);
+  if (!info->full_update) {
+    for (const auto id : info->updated_nodes) {
+      if (output.graph->hasNode(id)) {
+        output.graph->setNodeAttributes(id, corrected.getNode(id).attributes().clone());
+      }
+    }
+  }
+
+  auto update = std::make_shared<ReconciliationInfo>(*info);
+  update->new_nodes = output.graph->getNewNodes(false);
+  info = update;
+  for (const auto& [name, functor] : functors_) {
+    if (!functor) {
+      continue;
+    }
+
+    functor->call(corrected, output, info);
+    const auto hooks = functor->hooks();
+    if (config.enable_node_merging && hooks.find_merges) {
+      auto& tracker = merge_tracker_.getMergeGroup(name);
+      findAndApplyMerges(config.functor_logging.with_name(name),
+                         hooks,
+                         info,
+                         corrected,
+                         output,
+                         tracker,
+                         exhaustive_names_.count(name));
+      if (hooks.merge) {
+        tracker.updateAllMergeAttributes(corrected, *output.graph, hooks.merge);
+      }
+    }
+
+    if (hooks.cleanup) {
+      hooks.cleanup(info, &output);
+    }
+  }
+
+  output.graph->getNewNodes(true);
+}
+
+auto Reconciler::reconcile(const Graph& graph) const -> Graph::Ptr {
+  SharedDsgInfo output(SharedDsgInfo::Config{});
+  output.graph = graph.clone();
+  const auto merges =
+      graph.metadata.get().value("node_merges", nlohmann::json::object());
+  for (const auto& [original, parent] : merges.items()) {
+    output.merges.emplace(std::stoull(original), parent.get<spark_dsg::NodeId>());
+  }
+
+  auto info = std::make_shared<ReconciliationInfo>();
+  info->full_update = true;
+  Reconciler engine(config);
+  engine.update(graph, output, info);
+  output.updateMergesMetadata();
+  return output.graph;
 }
 
 }  // namespace hydra

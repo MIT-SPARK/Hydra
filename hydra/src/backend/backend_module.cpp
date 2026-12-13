@@ -132,8 +132,8 @@ BackendModule::BackendModule(const Config& config,
   }
 
   // set up frontend graph copy
-  unmerged_graph_ = private_dsg_->graph->clone();
-  unmerged_graph_->setMesh(private_dsg_->graph->mesh());
+  unmerged_graph_ = private_dsg_->graph->empty_like();
+  unmerged_graph_->mergeGraph(*private_dsg_->graph);
   dsg_updater_.reset(new DsgUpdater(this->config, unmerged_graph_, private_dsg_));
 }
 
@@ -352,7 +352,6 @@ void BackendModule::loadState(const std::filesystem::path& mesh_path,
   }
 
   private_dsg_->graph->setMesh(mesh);
-  unmerged_graph_->setMesh(mesh);
   have_new_mesh_ = true;
   have_loopclosures_ = force_loopclosures;
 
@@ -491,7 +490,6 @@ void BackendModule::copyMeshDelta(const FrontendOutput& input) {
       mesh = std::make_shared<Mesh>(
           props.has_color, true, props.has_label, props.has_first_seen_stamp);
       private_dsg_->graph->setMesh(mesh);
-      unmerged_graph_->setMesh(mesh);
     }
 
     input.mesh_update->updateMesh(*mesh, mesh_offsets_);

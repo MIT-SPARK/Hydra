@@ -162,4 +162,23 @@ TEST(Reconciler, PreservesMergesFromInputGraphMetadata) {
   EXPECT_EQ(result->metadata.get().at("node_merges"), mapping);
 }
 
+TEST(Reconciler, PreservesArchivedAnnotations) {
+  auto input = test::makeSharedDsg();
+  auto attrs = std::make_unique<SemanticNodeAttributes>();
+  attrs->semantic_label = 3;
+  attrs->is_active = false;
+  input->graph->emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+  auto output = test::makeSharedDsg();
+  Reconciler reconciler(Reconciler::Config{});
+  const auto info = std::make_shared<ReconciliationInfo>();
+  reconciler.update(*input->graph, *output, info);
+  output->graph->getNode(0).attributes<SemanticNodeAttributes>().semantic_label = 12;
+  reconciler.update(*input->graph, *output, info);
+  EXPECT_EQ(
+      output->graph->getNode(0).attributes<SemanticNodeAttributes>().semantic_label,
+      12u);
+  EXPECT_EQ(
+      input->graph->getNode(0).attributes<SemanticNodeAttributes>().semantic_label, 3u);
+}
+
 }  // namespace hydra

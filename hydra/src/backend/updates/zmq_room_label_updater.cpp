@@ -50,7 +50,7 @@ namespace hydra {
 namespace {
 
 static const auto update_registration =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    ZmqRoomLabelUpdater,
                                    ZmqRoomLabelUpdater::Config>("ZmqRoomLabelUpdater");
 
@@ -95,7 +95,7 @@ void ZmqRoomLabelUpdater::checkForUpdates() {
 
 void ZmqRoomLabelUpdater::call(const SceneGraph&,
                                SharedDsgInfo& dsg,
-                               const UpdateInfo::ConstPtr&) const {
+                               const ReconciliationInfo::ConstPtr&) const {
   // start critical section for reading from room label map
   std::lock_guard<std::mutex> lock(mutex_);
   const auto& rooms = dsg.graph->getLayer(DsgLayers::ROOMS);

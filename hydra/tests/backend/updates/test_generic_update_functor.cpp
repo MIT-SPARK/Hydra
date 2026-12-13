@@ -45,87 +45,35 @@
 using namespace spark_dsg;
 
 namespace hydra {
-namespace {
 
-MergeList callWithUnmerged(const UpdateFunctor& functor,
-                           SharedDsgInfo& dsg,
-                           const UpdateInfo::ConstPtr& info,
-                           bool enable_merging) {
-  const auto unmerged = dsg.graph->clone();
-  functor.call(*unmerged, dsg, info);
-  const auto hooks = functor.hooks();
-  if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, info);
-  } else {
-    return {};
-  }
-}
-
-GenericUpdateFunctor::Config defaultConfig() {
-  GenericUpdateFunctor::Config config;
-  config.verbosity = 5;
+TEST(DeformationCorrector, PreservesOdometricGeometry) {
+  auto dsg = test::makeSharedDsg();
+  auto& graph = *dsg->graph;
+  auto attrs = std::make_unique<NodeAttributes>();
+  attrs->position << 0, 3, 1;
+  attrs->is_active = true;
+  attrs->last_update_time_ns = 10;
+  graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+  const auto source = graph.clone();
+  DeformationCorrector::Config config;
   config.layer = "OBJECTS";
-  return config;
-}
-
-}  // namespace
-
-TEST(GenericUpdateFunctor, noUpdate) {
-  auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-
-  const Eigen::Vector3d expected(1.0, 2.0, 3.0);
-  {  // scope limiting moved attrs access
-    auto attrs = std::make_unique<NodeAttributes>();
-    attrs->position = expected;
-    attrs->is_active = true;
-    attrs->last_update_time_ns = 10u;
-    graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
-  }
-
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, nullptr, false, {}});
-  auto config = defaultConfig();
-  config.enable_merging = false;
-  GenericUpdateFunctor functor(config);
-  callWithUnmerged(functor, *dsg, info, false);
-
-  // No deformation, so nothing should change
-  const auto& result = graph.getNode(0).attributes();
-  EXPECT_NEAR(0.0, (expected - result.position).norm(), 1.0e-7);
-}
-
-TEST(GenericUpdateFunctor, shouldUpdate) {
-  auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-
-  {  // scope limiting moved attrs access
-    auto attrs = std::make_unique<NodeAttributes>();
-    attrs->position << 0, 3, 1;
-    attrs->is_active = true;
-    attrs->last_update_time_ns = 10u;
-    graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
-  }
-
-  const auto filepath = test::get_resource_path() / "graph.json";
-  auto dgraph = kimera_pgmo::DeformationGraph::load(filepath);
-
-  auto config = defaultConfig();
-  config.enable_merging = false;
-  HYDRA_VLOG(1, "Using config:\n{}", config::toString(config));
-
-  GenericUpdateFunctor functor(config);
+  DeformationCorrector corrector(config);
   auto info = std::make_shared<UpdateInfo>();
-  info->deformation_graph = dgraph.get();
-  callWithUnmerged(functor, *dsg, info, false);
+  corrector.call(*source, graph, info);
+  EXPECT_TRUE(
+      graph.getNode(0).attributes().position.isApprox(Eigen::Vector3d(0, 3, 1)));
 
-  const auto& result = graph.getNode(0).attributes();
-  const Eigen::Vector3d expected(1.0, 2.0, 3.0);
-  EXPECT_NEAR(0.0, (expected - result.position).norm(), 1.0e-7);
+  auto deformation =
+      kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
+  info->deformation_graph = deformation.get();
+  for (size_t i = 0; i < 2; ++i) {
+    corrector.call(*source, graph, info);
+    EXPECT_TRUE(graph.getNode(0).attributes().position.isApprox(
+        Eigen::Vector3d(1, 2, 3), 1e-6));
+  }
 
-  // second call shouldn't change position
-  graph.getNode(0).attributes().is_active = false;
-  callWithUnmerged(functor, *dsg, info, false);
-  EXPECT_NEAR(0.0, (expected - result.position).norm(), 1.0e-7);
+  EXPECT_TRUE(
+      source->getNode(0).attributes().position.isApprox(Eigen::Vector3d(0, 3, 1)));
 }
 
 }  // namespace hydra

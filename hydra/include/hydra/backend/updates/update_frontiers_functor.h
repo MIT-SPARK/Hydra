@@ -39,7 +39,7 @@
 
 namespace hydra {
 
-struct UpdateFrontiersFunctor : public UpdateFunctor {
+struct UpdateFrontiersFunctor : public ReconciliationFunctor {
   struct Config {
     //! Frontiers within this distance will be checked against places for removal
     double frontier_removal_check_threshold = 4.0;
@@ -51,15 +51,16 @@ struct UpdateFrontiersFunctor : public UpdateFunctor {
 
   explicit UpdateFrontiersFunctor(const Config& config) : config(config) {}
   Hooks hooks() const override;
-  void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo&,
-            const UpdateInfo::ConstPtr&) const override;
-
-  void cleanup(const UpdateInfo::ConstPtr& info,
-               spark_dsg::SceneGraph& unmerged_dsg,
-               SharedDsgInfo& dsg) const;
+  void cleanup(const ReconciliationInfo::ConstPtr& info, SharedDsgInfo& dsg) const;
 
  private:
+  struct State {
+    uint64_t timestamp;
+    bool need_cleanup;
+    bool anti_frontier;
+  };
+
+  mutable std::map<spark_dsg::NodeId, State> states_;
   mutable spark_dsg::NodeSymbol next_node_id_ = spark_dsg::NodeSymbol('G', 0);
   mutable std::set<spark_dsg::NodeId> deleted_frontiers_;
 };

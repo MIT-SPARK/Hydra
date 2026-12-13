@@ -33,35 +33,12 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <spark_dsg/bounding_box.h>
 #include <spark_dsg/layer_view.h>
 
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
-
-struct NodeCache {
-  struct Entry {
-    //! Node entry ID
-    spark_dsg::NodeId id;
-    //! Associated update timestamp
-    uint64_t timestamp;
-    //! Odometric node position
-    Eigen::Vector3f init_pos;
-    //! Odometric bounding box for node
-    spark_dsg::BoundingBox init_bbox;
-    //! Whether the node was active the last time it was added
-    bool was_active = false;
-
-    void update(spark_dsg::NodeAttributes& attrs,
-                const Eigen::Isometry3d& transform) const;
-  };
-
-  Entry* add(spark_dsg::NodeId node, const spark_dsg::NodeAttributes& attrs);
-
-  std::map<spark_dsg::NodeId, Entry> nodes;
-};
 
 /**
  * @brief Tool to apply the deformation of the mesh control points to other nodes in the
@@ -82,34 +59,32 @@ class DeformationInterpolator {
    * @brief Interpolate the node positions based on the deformation graph, using the
    * temporally closest control points as reference.
    *
-   * @param unmerged Unmerged scene graph to keep up to date.
-   * @param dsg Private DSG to update.
+   * @param unmerged Odometric source graph, distinct from the destination.
+   * @param dsg Optimized destination graph.
    * @param info Update information containing deformation graph.
-   * @param view View on the unmerged scene graph selecting all nodes to update.
+   * @param view View selecting node IDs to update from the odometric source.
+   * @return IDs whose attributes were corrected.
    */
-  void interpolate(const spark_dsg::SceneGraph& unmerged,
-                   spark_dsg::SceneGraph& dsg,
-                   const UpdateInfo::ConstPtr& info,
-                   const spark_dsg::LayerView& view) const;
+  NodeUpdates interpolate(const spark_dsg::SceneGraph& unmerged,
+                          spark_dsg::SceneGraph& dsg,
+                          const UpdateInfo::ConstPtr& info,
+                          const spark_dsg::LayerView& view) const;
 
   /**
    * @brief Interpolate the node positions based on the deformation graph, using the
    * temporally closest control points as reference.
    *
-   * @param unmerged Unmerged scene graph to keep up to date.
-   * @param dsg Private DSG to update.
+   * @param unmerged Odometric source graph, distinct from the destination.
+   * @param dsg Optimized destination graph.
    * @param info Update information containing deformation graph.
-   * @param view View on the unmerged scene graph selecting all nodes to update.
+   * @param view View selecting node IDs to update from the odometric source.
    */
-  void interpolateNodePositions(const spark_dsg::SceneGraph& unmerged,
-                                spark_dsg::SceneGraph& dsg,
-                                const UpdateInfo::ConstPtr& info,
-                                const spark_dsg::LayerView& view) const {
-    interpolate(unmerged, dsg, info, view);
+  NodeUpdates interpolateNodePositions(const spark_dsg::SceneGraph& unmerged,
+                                       spark_dsg::SceneGraph& dsg,
+                                       const UpdateInfo::ConstPtr& info,
+                                       const spark_dsg::LayerView& view) const {
+    return interpolate(unmerged, dsg, info, view);
   }
-
- private:
-  mutable NodeCache cache_;
 };
 
 void declare_config(DeformationInterpolator::Config& config);

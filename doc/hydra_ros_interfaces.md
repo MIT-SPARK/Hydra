@@ -42,14 +42,45 @@ Finally, you should understand how the `config_utilities` factories work (see [h
 Searching the code-base (both Hydra and Hydra-ROS) may be necessary to find all options for virtual configurations (that the code-base uses liberally).
 Something like
 ```
-grep -rnw . -e "config::RegistrationWithConfig<UpdateFunctor"
+grep -rnw . -e "config::RegistrationWithConfig<ReconciliationFunctor"
 ```
-will identify all registrations of implementations of a particular base class (in this case, `UpdateFunctor`).
+will identify all registrations of implementations of a particular base class (in this case, `ReconciliationFunctor`).
 You may also find searching for `declare_config` definitions useful (to see what gets parsed). Something like
 ```
 grep -rnw . -e "declare_config(.*) {"
 ```
 should find all definitions.
+
+# Backend Graph Processing
+
+Configure geometry correction separately from graph reconciliation:
+
+```yaml
+backend:
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: DeformationCorrector, layer: OBJECTS}
+    places: {type: UpdatePlacesCorrector}
+  update_functors:
+    objects: {type: GenericUpdateFunctor, layer: OBJECTS}
+    rooms: {type: UpdateRoomsFunctor}
+```
+
+Correction functors read odometric attributes and optimization results and update individual nodes in the corrected, unmerged graph.
+They return the IDs whose geometry they updated, allowing reconciliation to preserve annotations on unchanged archived nodes.
+Use `UpdateObjectsCorrector` and `Update2dPlacesCorrector` for geometry derived from the corrected mesh, or `DeformationCorrector` for interpolation from odometric attributes.
+`UpdatePlacesCorrector` also supports `use_temp_values` to use optimized place estimates.
+These geometry settings belong under `correctors`.
+
+Reconciliation functors read the corrected graph and update the output graph without accessing odometry or optimization state.
+They run in configuration order, applying each functor's merges and cleanup before the next functor runs.
+Regions, rooms, buildings, connectivity changes, and frontier suppression belong in this stage.
+Cleanup affects only the output; frontend node retirement remains upstream.
+The corrected and output graphs share the corrected mesh.
+
+`DsgUpdater::correctGraph` updates geometry independently, and `correctedGraph()` exposes the result until the next correction.
+`reconcileGraph` processes that result; the normal backend update calls both stages.
+The same `Reconciler` implementation supports live updates and offline reconciliation.
 
 # ROS Interaction
 

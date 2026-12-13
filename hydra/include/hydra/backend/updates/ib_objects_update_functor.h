@@ -28,7 +28,7 @@ struct ComponentInfo {
   std::vector<spark_dsg::NodeId> objects;
 };
 
-class IBObjectsUpdateFunctor : public UpdateFunctor {
+class IBObjectsUpdateFunctor : public ReconciliationFunctor {
  public:
   struct Config : VerbosityConfig {
     char id_prefix = 'O';
@@ -45,9 +45,9 @@ class IBObjectsUpdateFunctor : public UpdateFunctor {
 
   explicit IBObjectsUpdateFunctor(const Config& config);
 
-  void call(const spark_dsg::SceneGraph& unmerged,
+  void call(const spark_dsg::SceneGraph& /* unmerged */,
             SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            const ReconciliationInfo::ConstPtr& info) const override;
 
   std::set<size_t> addSegmentEdges(spark_dsg::SceneGraph& graph) const;
 

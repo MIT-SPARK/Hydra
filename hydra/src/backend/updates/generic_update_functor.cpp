@@ -47,7 +47,7 @@ namespace hydra {
 namespace {
 
 static const auto registration =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    GenericUpdateFunctor,
                                    GenericUpdateFunctor::Config>(
         "GenericUpdateFunctor");
@@ -56,12 +56,22 @@ static const auto registration =
 
 using timing::ScopedTimer;
 
+void declare_config(DeformationCorrector::Config& config) {
+  config::base<VerbosityConfig>(config);
+  config::field(config.layer, "layer");
+  config::field(config.deformation_interpolator, "deformation_interpolator");
+  config::checkCondition(!config.layer.empty(), "layer must be non-empty!");
+}
+
+DeformationCorrector::DeformationCorrector(const Config& config)
+    : config(config::checkValid(config)),
+      deformation_interpolator(config.deformation_interpolator) {}
+
 void declare_config(GenericUpdateFunctor::Config& config) {
   using namespace config;
   name("GenericUpdateFunctor::Config");
   base<VerbosityConfig>(config);
   field(config.layer, "layer");
-  field(config.deformation_interpolator, "deformation_interpolator");
   field(config.enable_merging, "enable_merging");
   config.matcher.setOptional();
   field(config.matcher, "node_matcher");
@@ -72,11 +82,10 @@ void declare_config(GenericUpdateFunctor::Config& config) {
 GenericUpdateFunctor::GenericUpdateFunctor(const Config& config)
     : config(config::checkValid(config)),
       node_matcher(config.matcher.create()),
-      merge_proposer(config.merge_proposer),
-      deformation_interpolator(config.deformation_interpolator) {}
+      merge_proposer(config.merge_proposer) {}
 
-UpdateFunctor::Hooks GenericUpdateFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
+ReconciliationFunctor::Hooks GenericUpdateFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
   if (config.enable_merging && node_matcher) {
     my_hooks.find_merges = [this](const auto& graph, const auto& info) {
       return findMerges(graph, info);
@@ -86,23 +95,34 @@ UpdateFunctor::Hooks GenericUpdateFunctor::hooks() const {
   return my_hooks;
 }
 
-void GenericUpdateFunctor::call(const SceneGraph& unmerged,
-                                SharedDsgInfo& dsg,
-                                const UpdateInfo::ConstPtr& info) const {
+NodeUpdates DeformationCorrector::call(const SceneGraph& source,
+                                       SceneGraph& unmerged,
+                                       const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_" + config.layer, info->timestamp_ns);
   if (!unmerged.hasLayer(config.layer)) {
-    return;
+    return {};
   }
 
   const auto& layer = unmerged.getLayer(config.layer);
   active_tracker.clear();  // reset from previous pass
-  const auto view = info->full_update ? LayerView(layer) : active_tracker.view(layer);
-  deformation_interpolator.interpolateNodePositions(unmerged, *dsg.graph, info, view);
+  const auto view = active_tracker.view(layer, false, info->full_update);
+  auto updated =
+      deformation_interpolator.interpolateNodePositions(source, unmerged, info, view);
+
   MLOG(1, "{} update: {} nodes", config.layer, layer.numNodes());
+  return updated;
 }
 
-MergeList GenericUpdateFunctor::findMerges(const SceneGraph& graph,
-                                           const UpdateInfo::ConstPtr& info) const {
+void GenericUpdateFunctor::call(const SceneGraph& unmerged,
+                                SharedDsgInfo&,
+                                const ReconciliationInfo::ConstPtr& info) const {
+  if (unmerged.hasLayer(config.layer)) {
+    active_tracker.update(unmerged.getLayer(config.layer), info->new_nodes);
+  }
+}
+
+MergeList GenericUpdateFunctor::findMerges(
+    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
   if (!node_matcher) {
     HYDRA_LOG(WARNING, "No node matcher!");
     return {};

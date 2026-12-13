@@ -29,8 +29,10 @@ frontend:
     sinks:
       - {type: TraversabilityVisualizer}
 backend:
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    places: {type: DeformationCorrector, layer: PLACES}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     places: {type: UpdateRegionGrowingTraversabilityFunctor, layer: PLACES}
   pgmo:
     num_interp_pts: 3

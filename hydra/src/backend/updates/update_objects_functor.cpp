@@ -48,7 +48,7 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
+static const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
                                                        UpdateObjectsFunctor,
                                                        UpdateObjectsFunctor::Config>(
     "UpdateObjectsFunctor");
@@ -92,6 +92,14 @@ NodeAttributes::Ptr mergeObjectAttributes(const VerbosityConfig& config,
   return attrs_ptr;
 }
 
+void declare_config(UpdateObjectsCorrector::Config& config) {
+  config::base<VerbosityConfig>(config);
+  config::field(config.layer, "layer");
+}
+
+UpdateObjectsCorrector::UpdateObjectsCorrector(const Config& config)
+    : config(config::checkValid(config)) {}
+
 void declare_config(UpdateObjectsFunctor::Config& config) {
   using namespace config;
   name("UpdateObjectsFunctor::Config");
@@ -103,8 +111,8 @@ void declare_config(UpdateObjectsFunctor::Config& config) {
 UpdateObjectsFunctor::UpdateObjectsFunctor(const Config& config)
     : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-UpdateFunctor::Hooks UpdateObjectsFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
+ReconciliationFunctor::Hooks UpdateObjectsFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
   my_hooks.find_merges = [this](const auto& graph, const auto& info) {
     return findMerges(graph, info);
   };
@@ -124,26 +132,25 @@ UpdateFunctor::Hooks UpdateObjectsFunctor::hooks() const {
   return my_hooks;
 }
 
-void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
-                                SharedDsgInfo& dsg,
-                                const UpdateInfo::ConstPtr& info) const {
+NodeUpdates UpdateObjectsCorrector::call(const SceneGraph&,
+                                         SceneGraph& unmerged,
+                                         const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_objects", info->timestamp_ns);
-  if (!unmerged.hasLayer(DsgLayers::OBJECTS)) {
+  if (!unmerged.hasLayer(config.layer)) {
     MLOG(2, "skipping object update due to missing layer");
-    return;
+    return {};
   }
 
   // we want to use the unmerged graph for most things
-  const auto& objects = unmerged.getLayer(DsgLayers::OBJECTS);
+  const auto& objects = unmerged.getLayer(config.layer);
   // we want to iterate over the unmerged graph
   active_tracker.clear();  // reset from previous pass
-  LayerView view =
-      info->full_update ? LayerView(objects) : active_tracker.view(objects);
+  LayerView view = active_tracker.view(objects, false, info->full_update);
 
   // apply updates to every attribute that may have changed since the last call
+  NodeUpdates updated;
   size_t num_changed = 0;
-  // we want to use the optimized mesh (unmerged doesn't have a mesh)
-  const auto mesh = dsg.graph->mesh();
+  const auto mesh = unmerged.mesh();
   for (const auto& node : view) {
     ++num_changed;
     auto attrs = node.tryAttributes<ObjectNodeAttributes>();
@@ -164,15 +171,27 @@ void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
       MLOG(2, "invalid centroid for object {}", NodeSymbol(node.id).str());
     }
 
-    // TODO(nathan) this is sloppy and needs to be cleaned up
-    dsg.graph->setNodeAttributes(node.id, attrs->clone());
+    updated.push_back(node.id);
   }
 
   MLOG(1, "object update: {} node(s)", num_changed);
+
+  return updated;
 }
 
-MergeList UpdateObjectsFunctor::findMerges(const SceneGraph& graph,
-                                           const UpdateInfo::ConstPtr& info) const {
+void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
+                                SharedDsgInfo&,
+                                const ReconciliationInfo::ConstPtr& info) const {
+  const auto layer = unmerged.findLayer(config.layer);
+  if (!layer) {
+    return;
+  }
+
+  active_tracker.update(*layer, info->new_nodes);
+}
+
+MergeList UpdateObjectsFunctor::findMerges(
+    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
   if (!graph.hasLayer(DsgLayers::OBJECTS)) {
     return {};
   }

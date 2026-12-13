@@ -51,8 +51,11 @@ frontend:
         child_layers:
           - {layer: OBJECTS}
 backend:
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: DeformationCorrector, layer: OBJECTS}
+    places: {type: DeformationCorrector, layer: PLACES}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects:
       type: GenericUpdateFunctor
       layer: OBJECTS

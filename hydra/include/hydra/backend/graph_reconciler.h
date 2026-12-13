@@ -37,6 +37,10 @@
 #include <config_utilities/virtual_config.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <set>
+#include <vector>
+
+#include "hydra/backend/merge_tracker.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/verbosity_config.h"
 
@@ -45,17 +49,29 @@ struct Reconciler {
   using Graph = spark_dsg::SceneGraph;
 
   struct Config : VerbosityConfig {
-    using FunctorConfig = config::VirtualConfig<UpdateFunctor, true>;
+    explicit Config(const std::string& name = "reconciler") : VerbosityConfig(name) {}
+    VerbosityConfig functor_logging;
+    bool enable_node_merging = true;
+    using FunctorConfig = config::VirtualConfig<ReconciliationFunctor, true>;
 
+    //! Ordered operations; each completes merging and cleanup before the next.
     config::OrderedMap<std::string, FunctorConfig> update_functors;
     std::vector<std::string> exhaustive_functors;
   } const config;
 
   explicit Reconciler(const Config& config);
-  Graph::Ptr reconcile(Graph& graph) const;
+  Graph::Ptr reconcile(const Graph& graph) const;
+  void update(const Graph& corrected,
+              SharedDsgInfo& output,
+              ReconciliationInfo::ConstPtr info);
+  void handleMeshUpdate(const Graph& output,
+                        const kimera_pgmo::MeshOffsetInfo& offsets) const;
+  void reset();
 
  private:
-  std::vector<std::pair<std::string, std::unique_ptr<UpdateFunctor>>> functors;
+  GroupedMergeTracker merge_tracker_;
+  std::set<std::string> exhaustive_names_;
+  std::vector<std::pair<std::string, ReconciliationFunctor::Ptr>> functors_;
 };
 
 void declare_config(Reconciler::Config& config);

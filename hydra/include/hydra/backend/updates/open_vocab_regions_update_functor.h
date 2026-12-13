@@ -5,7 +5,7 @@
 
 namespace hydra {
 
-struct OpenVocabRegionsUpdateFunctor : public UpdateFunctor {
+struct OpenVocabRegionsUpdateFunctor : public ReconciliationFunctor {
   struct Config : VerbosityConfig {
     char id_prefix = 'R';
     std::string source_layer = spark_dsg::DsgLayers::PLACES;
@@ -18,9 +18,9 @@ struct OpenVocabRegionsUpdateFunctor : public UpdateFunctor {
 
   explicit OpenVocabRegionsUpdateFunctor(const Config& config);
 
-  void call(const spark_dsg::SceneGraph& unmmerged,
+  void call(const spark_dsg::SceneGraph& /* unmerged */,
             SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            const ReconciliationInfo::ConstPtr& info) const override;
 
  private:
   std::unique_ptr<LayerClustering> clustering_;

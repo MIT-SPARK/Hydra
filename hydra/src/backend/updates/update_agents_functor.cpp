@@ -54,9 +54,10 @@ namespace hydra {
 namespace {
 
 static const auto registration_ =
-    config::RegistrationWithConfig<UpdateFunctor,
-                                   UpdateAgentsFunctor,
-                                   UpdateAgentsFunctor::Config>("UpdateAgentsFunctor");
+    config::RegistrationWithConfig<CorrectionFunctor,
+                                   UpdateAgentsCorrector,
+                                   UpdateAgentsCorrector::Config>(
+        "UpdateAgentsCorrector");
 
 inline std::string toString(const Eigen::Quaterniond& q, const Eigen::Vector3d& p) {
   const auto fmt = getDefaultFormat(3);
@@ -70,23 +71,23 @@ inline std::string toString(const Eigen::Quaterniond& q, const Eigen::Vector3d& 
 
 using timing::ScopedTimer;
 
-void declare_config(UpdateAgentsFunctor::Config& config) {
+void declare_config(UpdateAgentsCorrector::Config& config) {
   config::base<VerbosityConfig>(config);
-  config::name("UpdateAgentsFunctor::Config");
+  config::name("UpdateAgentsCorrector::Config");
 }
 
-UpdateAgentsFunctor::UpdateAgentsFunctor(const Config& config) : config(config) {}
+UpdateAgentsCorrector::UpdateAgentsCorrector(const Config& config) : config(config) {}
 
-void UpdateAgentsFunctor::call(const SceneGraph&,
-                               SharedDsgInfo& dsg,
-                               const UpdateInfo::ConstPtr& info) const {
+NodeUpdates UpdateAgentsCorrector::call(const SceneGraph&,
+                                        SceneGraph& graph,
+                                        const UpdateInfo::ConstPtr& info) const {
   if (!info->pgmo_values || info->pgmo_values->size() == 0) {
-    return;
+    return {};
   }
 
   ScopedTimer timer("backend/agent_update", info->timestamp_ns, true, 1, false);
-  auto& graph = *dsg.graph;
   const auto desired_layer = graph.getLayerKey(DsgLayers::AGENTS)->layer;
+  NodeUpdates updated;
   for (const auto& layer : graph.layer_partition(desired_layer)) {
     std::set<NodeId> missing_nodes;
     for (const auto& node : layer.nodes()) {
@@ -102,6 +103,7 @@ void UpdateAgentsFunctor::call(const SceneGraph&,
       auto pose = info->pgmo_values->at<gtsam::Pose3>(attrs.external_key);
       attrs.position = pose.translation();
       attrs.world_R_body = Eigen::Quaterniond(pose.rotation().matrix());
+      updated.push_back(node.id);
 
       const auto diff = prev_pose.between(pose);
       const auto q_diff = Eigen::Quaterniond(diff.rotation().matrix());
@@ -124,6 +126,8 @@ void UpdateAgentsFunctor::call(const SceneGraph&,
                 displayNodeSymbolContainer(missing_nodes));
     }
   }
+
+  return updated;
 }
 
 }  // namespace hydra

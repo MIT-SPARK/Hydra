@@ -46,7 +46,7 @@ using namespace spark_dsg;
 
 namespace hydra {
 
-TEST(UpdateAgentsFunctor, AgentUpdate) {
+TEST(UpdateAgentsCorrector, AgentUpdate) {
   auto dsg = test::makeSharedDsg();
   auto& graph = *dsg->graph;
   graph.emplaceNode(
@@ -89,8 +89,8 @@ TEST(UpdateAgentsFunctor, AgentUpdate) {
       gtsam::Pose3(gtsam::Rot3(0.0, 0.0, 1.0, 0.0), gtsam::Point3(7.0, 8.0, 9.0)));
 
   UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, &agent_values, false, {}});
-  UpdateAgentsFunctor functor;
-  functor.call(*dsg->graph, *dsg, info);
+  UpdateAgentsCorrector functor;
+  functor.call(*dsg->graph->clone(), *dsg->graph, info);
 
   {  // external_key == node_id and in values
     const auto& attrs =

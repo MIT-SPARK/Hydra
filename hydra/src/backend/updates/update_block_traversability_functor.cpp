@@ -61,7 +61,6 @@ void declare_config(UpdateBlockTraversabilityFunctor::Config& config) {
   field(config.max_place_size, "max_place_size", "m");
   field(config.tolerance, "tolerance", "m");
   field(config.use_metric_distance, "use_metric_distance");
-  field(config.deformation, "deformation");
 
   check(config.min_place_size, GT, 0.0, "min_place_size");
   check(config.max_place_size, GT, 0.0, "max_place_size");
@@ -69,7 +68,7 @@ void declare_config(UpdateBlockTraversabilityFunctor::Config& config) {
 }
 
 static const auto registration =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    UpdateBlockTraversabilityFunctor,
                                    UpdateBlockTraversabilityFunctor::Config>(
         "UpdateBlockTraversabilityFunctor");
@@ -77,54 +76,38 @@ static const auto registration =
 UpdateBlockTraversabilityFunctor::UpdateBlockTraversabilityFunctor(const Config& config)
     : config(config::checkValid(config)),
       radius_(2 * config.max_place_size),
-      min_connectivity_(config.min_place_size - config.tolerance),
-      deformation_interpolator_(config.deformation) {}
+      min_connectivity_(config.min_place_size - config.tolerance) {}
 
-UpdateFunctor::Hooks UpdateBlockTraversabilityFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
+ReconciliationFunctor::Hooks UpdateBlockTraversabilityFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
   my_hooks.find_merges = [this](const SceneGraph& dsg,
-                                const UpdateInfo::ConstPtr& info) {
+                                const ReconciliationInfo::ConstPtr& info) {
     return findNodeMerges(dsg, info);
   };
   my_hooks.merge = [this](const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) {
     return mergeNodes(dsg, merge_ids);
   };
-  my_hooks.cleanup = [this](const UpdateInfo::ConstPtr& info,
-                            SceneGraph&,
+  my_hooks.cleanup = [this](const ReconciliationInfo::ConstPtr& info,
                             SharedDsgInfo* dsg) { cleanup(info, dsg); };
   return my_hooks;
 }
 
-void UpdateBlockTraversabilityFunctor::call(const SceneGraph& unmerged,
-                                            SharedDsgInfo& dsg,
-                                            const UpdateInfo::ConstPtr& info) const {
+void UpdateBlockTraversabilityFunctor::call(
+    const SceneGraph& unmerged,
+    SharedDsgInfo& dsg,
+    const ReconciliationInfo::ConstPtr& info) const {
   Timer timer("backend/update_traversability", info->timestamp_ns);
   if (!unmerged.hasLayer(config.layer)) {
     return;
   }
 
-  // Setup and state tracking.
-  active_tracker_.clear();  // reset from previous pass
-
-  // Update global poses (deformation) of all nodes.
-  updateDeformation(unmerged, dsg, info);
+  active_tracker_.update(unmerged.getLayer(config.layer), info->new_nodes);
   resetNeighborFinder(*dsg.graph);
 
   // Find and update all edges from active to inactive nodes.
   const auto active_edges = findActiveWindowEdges(*dsg.graph);
   pruneActiveWindowEdges(*dsg.graph, active_edges);
   previous_active_edges_ = std::move(active_edges);
-}
-
-void UpdateBlockTraversabilityFunctor::updateDeformation(
-    const SceneGraph& unmerged,
-    SharedDsgInfo& dsg,
-    const UpdateInfo::ConstPtr& info) const {
-  // Update global poses (deformation) of all nodes.
-  const auto& places = unmerged.getLayer(config.layer);
-  const auto view =
-      info->full_update ? LayerView(places) : active_tracker_.view(places);
-  deformation_interpolator_.interpolateNodePositions(unmerged, *dsg.graph, info, view);
 }
 
 UpdateBlockTraversabilityFunctor::EdgeSet
@@ -184,7 +167,7 @@ void UpdateBlockTraversabilityFunctor::updateDistances(
 }
 
 MergeList UpdateBlockTraversabilityFunctor::findNodeMerges(
-    const SceneGraph& dsg, const UpdateInfo::ConstPtr& info) const {
+    const SceneGraph& dsg, const ReconciliationInfo::ConstPtr& info) const {
   // Iteratively match all newly archived nodes against inactive candidate nodes.
   resetNeighborFinder(dsg);
   if (!nn_) {
@@ -329,7 +312,7 @@ NodeAttributes::Ptr UpdateBlockTraversabilityFunctor::mergeNodes(
   return result;
 }
 
-void UpdateBlockTraversabilityFunctor::cleanup(const UpdateInfo::ConstPtr&,
+void UpdateBlockTraversabilityFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
                                                SharedDsgInfo* dsg) const {
   if (!dsg || !dsg->graph->hasLayer(config.layer)) {
     return;

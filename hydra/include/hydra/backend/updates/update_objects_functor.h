@@ -42,7 +42,27 @@
 
 namespace hydra {
 
-struct UpdateObjectsFunctor : public UpdateFunctor {
+struct UpdateObjectsCorrector : public CorrectionFunctor {
+  struct Config : VerbosityConfig {
+    std::string layer = spark_dsg::DsgLayers::OBJECTS;
+  } const config;
+
+  explicit UpdateObjectsCorrector(const Config& config);
+  NodeUpdates call(const spark_dsg::SceneGraph& /* source */,
+                   spark_dsg::SceneGraph& corrected,
+                   const UpdateInfo::ConstPtr& info) const override;
+
+  mutable ActiveWindowTracker active_tracker;
+
+ private:
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<CorrectionFunctor, UpdateObjectsCorrector, Config>(
+          "UpdateObjectsCorrector");
+};
+
+void declare_config(UpdateObjectsCorrector::Config& config);
+
+struct UpdateObjectsFunctor : public ReconciliationFunctor {
   struct Config : VerbosityConfig {
     using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
     using SemanticAssociation = association::SemanticNearestNode::Config;
@@ -62,11 +82,11 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
   Hooks hooks() const override;
 
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            SharedDsgInfo& /* dsg */,
+            const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const UpdateInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const;
 
   void mergeAttributes(const spark_dsg::SceneGraph& layer,
                        spark_dsg::NodeId from,

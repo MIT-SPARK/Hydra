@@ -33,10 +33,9 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-
+#include <spark_dsg/layer_view.h>
 #include <spark_dsg/node_attributes.h>
 
-#include "hydra/backend/deformation_interpolator.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/verbosity_config.h"
 
@@ -46,19 +45,16 @@ namespace hydra {
  * @brief Functor to update traversability places in the DSG. This functor should be
  * called with exhaustive merging enabled.
  */
-struct UpdateRegionGrowingTraversabilityFunctor : public UpdateFunctor {
+struct UpdateRegionGrowingTraversabilityFunctor : public ReconciliationFunctor {
   struct Config : public VerbosityConfig {
     //! Layer to update traversability in
     std::string layer = spark_dsg::DsgLayers::TRAVERSABILITY;
-
-    DeformationInterpolator::Config deformation;
 
     //! Merge two overlapping places if either covers at least this fraction of the
     //! other's area.
     double pairwise_overlap = 0.4;
 
-    //! Merge a place into its overlapping neighbors if their union covers at least this
-    //! fraction of its area. Set to > 1 to disable.
+    //! Required coverage by overlapping neighbors; values above 1 disable merging.
     double union_overlap = 0.4;
 
     //! Number of radial samples per boundary ray used to estimate area coverage.
@@ -75,27 +71,25 @@ struct UpdateRegionGrowingTraversabilityFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            const ReconciliationInfo::ConstPtr& info) const override;
 
  protected:
   // Hook callbacks.
   MergeList findNodeMerges(const spark_dsg::SceneGraph& dsg,
-                           const UpdateInfo::ConstPtr& info) const;
+                           const ReconciliationInfo::ConstPtr& info) const;
 
   spark_dsg::NodeAttributes::Ptr mergeNodes(
       const spark_dsg::SceneGraph& dsg,
       const std::vector<spark_dsg::NodeId>& merge_ids) const;
 
-  void cleanup(const UpdateInfo::ConstPtr& /* info */, SharedDsgInfo* /* dsg */) const;
+  void cleanup(const ReconciliationInfo::ConstPtr& /* info */,
+               SharedDsgInfo* /* dsg */) const;
 
   // Processing Steps.
   /**
    * @brief Update the positions of all traversability nodes in the DSG. Propagates to
    * the complete DSG in case of new loop closures.
    */
-  void updateDeformation(const spark_dsg::SceneGraph& unmerged,
-                         SharedDsgInfo& dsg,
-                         const UpdateInfo::ConstPtr& info) const;
 
   /**
    * @brief Remove all active window and inactive edges from the graph.
@@ -141,7 +135,6 @@ struct UpdateRegionGrowingTraversabilityFunctor : public UpdateFunctor {
 
  protected:
   // Members.
-  const DeformationInterpolator deformation_interpolator_;
 
   // State.
   mutable EdgeSet active_edges_;      // Active window edges in the current update.

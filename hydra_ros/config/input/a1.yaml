@@ -52,8 +52,11 @@ backend:
   publish_mesh: false
   min_mesh_separation_s: 10
   optimize_on_lc: true
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: UpdateObjectsCorrector}
+    surface_places: {type: Update2dPlacesCorrector}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects: {type: UpdateObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}
   pgmo:

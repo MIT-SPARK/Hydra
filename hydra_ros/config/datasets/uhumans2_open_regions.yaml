@@ -34,8 +34,11 @@ frontend:
     sinks:
       - {type: TraversabilityVisualizer}
 backend:
+  correctors:
+    agents: {type: UpdateAgentsCorrector}
+    objects: {type: UpdateObjectsCorrector}
+    places: {type: DeformationCorrector, layer: PLACES}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects: {type: UpdateObjectsFunctor}
     places: {type: UpdateRegionGrowingTraversabilityFunctor, layer: PLACES}
     regions:

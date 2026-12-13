@@ -47,15 +47,23 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-MergeList callWithUnmerged(const UpdateFunctor& functor,
+MergeList callWithUnmerged(const ReconciliationFunctor& functor,
                            SharedDsgInfo& dsg,
                            const UpdateInfo::ConstPtr& info,
                            bool enable_merging) {
   const auto unmerged = dsg.graph->clone();
-  functor.call(*unmerged, dsg, info);
+  UpdatePlacesCorrector::Config correction;
+  correction.use_temp_values = info->places_values != nullptr;
+  UpdatePlacesCorrector(correction).call(*unmerged->clone(), *unmerged, info);
+  spark_dsg::GraphMergeConfig merge_config;
+  merge_config.update_archived_attributes = true;
+  dsg.graph->mergeGraph(*unmerged, merge_config);
+  const auto reconciliation = std::make_shared<ReconciliationInfo>(
+      ReconciliationInfo{info->timestamp_ns, info->full_update, info->robot_id, {}});
+  functor.call(*unmerged, dsg, reconciliation);
   const auto hooks = functor.hooks();
   if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, info);
+    return hooks.find_merges(*unmerged, reconciliation);
   } else {
     return {};
   }
@@ -90,7 +98,6 @@ TEST(UpdatePlacesFunctor, PlaceUpdate) {
   UpdatePlacesFunctor::Config config;
   config.pos_threshold_m = 0.4;
   config.distance_tolerance_m = 0.3;
-  config.use_temp_values = true;
 
   const UpdatePlacesFunctor functor(config);
   callWithUnmerged(functor, *dsg, info, false);
@@ -184,7 +191,6 @@ TEST(UpdatePlacesFunctor, PlaceUpdateMerge) {
   UpdatePlacesFunctor::Config config;
   config.pos_threshold_m = 0.4;
   config.distance_tolerance_m = 0.3;
-  config.use_temp_values = true;
 
   UpdatePlacesFunctor functor(config);
   const auto result_merges = callWithUnmerged(functor, *dsg, info, true);

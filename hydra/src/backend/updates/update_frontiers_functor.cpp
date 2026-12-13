@@ -49,7 +49,7 @@ namespace hydra {
 namespace {
 
 static const auto registration =
-    config::RegistrationWithConfig<UpdateFunctor,
+    config::RegistrationWithConfig<ReconciliationFunctor,
                                    UpdateFrontiersFunctor,
                                    UpdateFrontiersFunctor::Config>(
         "UpdateFrontiersFunctor");
@@ -58,23 +58,16 @@ static const auto registration =
 
 using timing::ScopedTimer;
 
-UpdateFunctor::Hooks UpdateFrontiersFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
-  my_hooks.cleanup = [this](const UpdateInfo::ConstPtr& info,
-                            SceneGraph& unmerged_dsg,
+ReconciliationFunctor::Hooks UpdateFrontiersFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
+  my_hooks.cleanup = [this](const ReconciliationInfo::ConstPtr& info,
                             SharedDsgInfo* dsg) {
     if (dsg) {
-      cleanup(info, unmerged_dsg, *dsg);
+      cleanup(info, *dsg);
     }
   };
 
   return my_hooks;
-}
-
-void UpdateFrontiersFunctor::call(const SceneGraph&,
-                                  SharedDsgInfo&,
-                                  const UpdateInfo::ConstPtr&) const {
-  return;
 }
 
 bool check_against_places(const SharedDsgInfo& dsg,
@@ -134,8 +127,7 @@ bool check_against_2d_places(const SharedDsgInfo& dsg,
   return false;
 }
 
-void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
-                                     SceneGraph& unmerged_dsg,
+void UpdateFrontiersFunctor::cleanup(const ReconciliationInfo::ConstPtr& info,
                                      SharedDsgInfo& dsg) const {
   ScopedTimer spin_timer("backend/cleanup_frontiers", info->timestamp_ns);
   if (!dsg.graph->hasLayer(DsgLayers::PLACES)) {
@@ -145,7 +137,17 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
   std::lock_guard<std::mutex> lock(dsg.mutex);
   for (const auto nid : deleted_frontiers_) {
     dsg.graph->removeNode(nid);
-    unmerged_dsg.removeNode(nid);
+  }
+
+  const auto layer = dsg.graph->findLayer(DsgLayers::PLACES);
+  for (const auto& node : layer->nodes()) {
+    const auto attrs = node.tryAttributes<FrontierNodeAttributes>();
+    const auto state = states_.find(node.id);
+    if (attrs && !attrs->real_place && state != states_.end() &&
+        state->second.timestamp == attrs->last_update_time_ns) {
+      attrs->need_cleanup = state->second.need_cleanup;
+      attrs->anti_frontier = state->second.anti_frontier;
+    }
   }
 
   const auto& places_layer = dsg.graph->getLayer(DsgLayers::PLACES);
@@ -230,10 +232,6 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
 
     if (attrs->need_cleanup || close_to_robot) {
       attrs->need_cleanup = false;
-      auto unmerged_node = unmerged_dsg.findNode(node.id);
-      if (unmerged_node) {
-        unmerged_node->attributes<FrontierNodeAttributes>().need_cleanup = false;
-      }
       if (frontier_check_3d_places) {
         remove = check_against_places(dsg, place_finder, *attrs);
       }
@@ -278,10 +276,6 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
   }
 
   for (const auto nid : nodes_to_anti) {
-    auto node = unmerged_dsg.findNode(nid);
-    if (node) {
-      node->attributes<PlaceNodeAttributes>().anti_frontier = true;
-    }
     auto& merged_attrs = dsg.graph->getNode(nid).attributes<PlaceNodeAttributes>();
     merged_attrs.anti_frontier = true;
   }
@@ -289,16 +283,24 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
   for (const auto nid : nodes_to_remove) {
     deleted_frontiers_.insert(nid);
     dsg.graph->removeNode(nid);
-    unmerged_dsg.removeNode(nid);
   }
 
-  // TODO(aaron): do we need to also deal with copying the "active" frontiers to the
-  // unmerged graph?
   for (const auto nid : nodes_to_copy) {
-    NodeSymbol new_node_id = next_node_id_++;
+    const auto new_node_id = next_node_id_;
+    ++next_node_id_;
     auto cloned_attrs = dsg.graph->getNode(nid).attributes().clone();
     dynamic_cast<PlaceNodeAttributes*>(cloned_attrs.get())->active_frontier = false;
     dsg.graph->emplaceNode(DsgLayers::PLACES, new_node_id, std::move(cloned_attrs));
+  }
+
+  states_.clear();
+  for (const auto& node : dsg.graph->getLayer(DsgLayers::PLACES).nodes()) {
+    const auto attrs = node.tryAttributes<FrontierNodeAttributes>();
+    if (attrs && !attrs->real_place) {
+      states_.emplace(
+          node.id,
+          State{attrs->last_update_time_ns, attrs->need_cleanup, attrs->anti_frontier});
+    }
   }
 }
 
