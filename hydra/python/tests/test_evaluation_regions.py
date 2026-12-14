@@ -177,6 +177,31 @@ def test_floor_bounds_override_tall_rooms(tmp_path):
     assert report["gt_room_semantics"]["accuracy"] == 1
 
 
+def test_tall_rooms_keep_floors(tmp_path):
+    evaluation = _evaluation(tmp_path, floors=(0, 1))
+    data = json.loads(evaluation.reference_path.read_text())
+    data["regions"][0]["max_height"] = 6
+    data["regions"][1]["max_height"] = 8
+    for point in data["regions"][1]["bev_region_points"]:
+        point[0] -= 2
+
+    evaluation.graph.get_node(2).attributes.position = np.array([0, 0, 4.0])
+    evaluation.reference_path.write_text(json.dumps(data))
+    evaluation = RegionEvaluation(
+        tmp_path, task=evaluation.task, graph=evaluation.graph
+    )
+    _add_room(evaluation.graph, [1], label=1)
+    room = spark_dsg.NodeSymbol("R", 1).value
+    attrs = spark_dsg.RoomNodeAttributes()
+    attrs.semantic_label = 2
+    evaluation.graph.add_node("ROOMS", room, attrs)
+    evaluation.graph.insert_edge(room, 2)
+
+    report, _ = evaluation.score()
+    assert report["hovsg_overlap"]["f1"] == 1
+    assert report["gt_room_semantics"]["accuracy"] == 1
+
+
 def test_reference_hash_tracks_content(tmp_path):
     scene = tmp_path / "scene"
     scene.mkdir()

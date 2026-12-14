@@ -32,8 +32,9 @@ def _floor_bounds(reference):
 
 
 def _floor(height, bounds):
+    # Tall ceilings can overlap upper floors; prefer the highest eligible floor base.
     candidates = [
-        (abs(height - (lower + upper) / 2), floor)
+        (-lower, floor)
         for floor, (lower, upper) in bounds.items()
         if lower - 0.2 <= height <= upper + 0.2
     ]
