@@ -71,30 +71,23 @@ struct UpdateBlockTraversabilityFunctor : public ReconciliationFunctor {
 
   explicit UpdateBlockTraversabilityFunctor(const Config& config);
 
-  Hooks hooks() const override;
-
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& dsg,
             const ReconciliationInfo::ConstPtr& info) const override;
 
  protected:
-  // Hook callbacks.
-  MergeList findNodeMerges(const spark_dsg::SceneGraph& dsg,
-                           const ReconciliationInfo::ConstPtr& info) const;
+  // Reconciliation operations.
+  MergeList findMerges(const spark_dsg::SceneGraph& dsg,
+                       const ReconciliationInfo::ConstPtr& info) const override;
 
-  spark_dsg::NodeAttributes::Ptr mergeNodes(
+  spark_dsg::NodeAttributes::Ptr mergeAttributes(
       const spark_dsg::SceneGraph& dsg,
-      const std::vector<spark_dsg::NodeId>& merge_ids) const;
+      const std::vector<spark_dsg::NodeId>& merge_ids) const override;
 
   void cleanup(const ReconciliationInfo::ConstPtr& /* info */,
-               SharedDsgInfo* dsg) const;
+               SharedDsgInfo& dsg) const override;
 
   // Processing Steps.
-  /**
-   * @brief Update the positions of all traversability nodes in the DSG. Propagates to
-   * the complete DSG in case of new loop closures.
-   */
-
   EdgeSet findActiveWindowEdges(spark_dsg::SceneGraph& dsg) const;
 
   void pruneActiveWindowEdges(spark_dsg::SceneGraph& dsg,

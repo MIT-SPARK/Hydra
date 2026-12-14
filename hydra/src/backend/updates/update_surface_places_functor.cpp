@@ -171,30 +171,6 @@ void declare_config(Update2dPlacesFunctor::Config& config) {
 Update2dPlacesFunctor::Update2dPlacesFunctor(const Config& config)
     : config(config), merge_proposer(config.merge_proposer) {}
 
-ReconciliationFunctor::Hooks Update2dPlacesFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.cleanup = [this](const auto&, auto dsg) {
-    if (dsg) {
-      cleanup(*dsg);
-    }
-  };
-
-  my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-    return findMerges(graph, info);
-  };
-
-  my_hooks.merge = [this](const auto& graph, const auto& nodes) {
-    cleanup_nodes.insert(nodes.begin(), nodes.end());
-    return merge2dPlaceAttributes(graph, nodes);
-  };
-
-  my_hooks.mesh_update = [this](const auto& graph, const auto& offsets) {
-    updateMeshIndices(graph, offsets);
-  };
-
-  return my_hooks;
-}
-
 NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
                                           SceneGraph& unmerged,
                                           const UpdateInfo::ConstPtr& info) const {
@@ -229,6 +205,12 @@ NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
   MLOG(1, "updated {} node(s)", num_changed);
 
   return updated;
+}
+
+ReconciliationFunctor::AttrPtr Update2dPlacesFunctor::mergeAttributes(
+    const Graph& graph, const std::vector<NodeId>& nodes) const {
+  cleanup_nodes.insert(nodes.begin(), nodes.end());
+  return merge2dPlaceAttributes(graph, nodes);
 }
 
 void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
@@ -300,7 +282,8 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from_attrs,
   return overlap_distance > 0.0;
 }
 
-void Update2dPlacesFunctor::cleanup(SharedDsgInfo& dsg) const {
+void Update2dPlacesFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
+                                    SharedDsgInfo& dsg) const {
   auto& graph = *dsg.graph;
   auto mesh = graph.mesh();
 
@@ -368,8 +351,8 @@ void Update2dPlacesFunctor::cleanup(SharedDsgInfo& dsg) const {
   }
 }
 
-void Update2dPlacesFunctor::updateMeshIndices(const SceneGraph& graph,
-                                              const MeshOffsetInfo& offsets) const {
+void Update2dPlacesFunctor::handleMeshUpdate(const SceneGraph& graph,
+                                             const MeshOffsetInfo& offsets) const {
   const auto surface_places = graph.findLayer(config.layer);
   if (!surface_places) {
     return;

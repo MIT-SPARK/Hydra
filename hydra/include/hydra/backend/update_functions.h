@@ -37,7 +37,6 @@
 #include <spark_dsg/spark_dsg_fwd.h>
 
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <unordered_map>
@@ -112,24 +111,15 @@ struct ReconciliationFunctor {
   using Graph = spark_dsg::SceneGraph;
   using AttrPtr = std::unique_ptr<spark_dsg::NodeAttributes>;
 
-  struct Hooks {
-    using CleanupFunc =
-        std::function<void(const ReconciliationInfo::ConstPtr&, SharedDsgInfo*)>;
-    using FindMergeFunc =
-        std::function<MergeList(const Graph&, const ReconciliationInfo::ConstPtr&)>;
-    using MergeFunc =
-        std::function<AttrPtr(const Graph&, const std::vector<spark_dsg::NodeId>&)>;
-    using MeshUpdateFunc =
-        std::function<void(const Graph&, const kimera_pgmo::MeshOffsetInfo&)>;
-
-    MeshUpdateFunc mesh_update;
-    CleanupFunc cleanup;
-    FindMergeFunc find_merges;
-    MergeFunc merge;
-  };
-
   virtual ~ReconciliationFunctor() = default;
-  virtual Hooks hooks() const;
+  virtual MergeList findMerges(const Graph& graph,
+                               const ReconciliationInfo::ConstPtr& info) const;
+  virtual AttrPtr mergeAttributes(const Graph& graph,
+                                  const std::vector<spark_dsg::NodeId>& nodes) const;
+  virtual void cleanup(const ReconciliationInfo::ConstPtr& info,
+                       SharedDsgInfo& dsg) const;
+  virtual void handleMeshUpdate(const Graph& graph,
+                                const kimera_pgmo::MeshOffsetInfo& offsets) const;
   //! Update the output using corrected individual nodes.
   virtual void call(const Graph& unmerged,
                     SharedDsgInfo& dsg,

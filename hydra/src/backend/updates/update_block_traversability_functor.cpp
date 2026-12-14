@@ -78,20 +78,6 @@ UpdateBlockTraversabilityFunctor::UpdateBlockTraversabilityFunctor(const Config&
       radius_(2 * config.max_place_size),
       min_connectivity_(config.min_place_size - config.tolerance) {}
 
-ReconciliationFunctor::Hooks UpdateBlockTraversabilityFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.find_merges = [this](const SceneGraph& dsg,
-                                const ReconciliationInfo::ConstPtr& info) {
-    return findNodeMerges(dsg, info);
-  };
-  my_hooks.merge = [this](const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) {
-    return mergeNodes(dsg, merge_ids);
-  };
-  my_hooks.cleanup = [this](const ReconciliationInfo::ConstPtr& info,
-                            SharedDsgInfo* dsg) { cleanup(info, dsg); };
-  return my_hooks;
-}
-
 void UpdateBlockTraversabilityFunctor::call(
     const SceneGraph& unmerged,
     SharedDsgInfo& dsg,
@@ -166,7 +152,7 @@ void UpdateBlockTraversabilityFunctor::updateDistances(
   }
 }
 
-MergeList UpdateBlockTraversabilityFunctor::findNodeMerges(
+MergeList UpdateBlockTraversabilityFunctor::findMerges(
     const SceneGraph& dsg, const ReconciliationInfo::ConstPtr& info) const {
   // Iteratively match all newly archived nodes against inactive candidate nodes.
   resetNeighborFinder(dsg);
@@ -255,7 +241,7 @@ MergeList UpdateBlockTraversabilityFunctor::findNodeMerges(
   return result;
 }
 
-NodeAttributes::Ptr UpdateBlockTraversabilityFunctor::mergeNodes(
+NodeAttributes::Ptr UpdateBlockTraversabilityFunctor::mergeAttributes(
     const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) const {
   auto result = dsg.getNode(merge_ids.front()).attributes().clone();
   auto& to_attrs = dynamic_cast<TraversabilityNodeAttributes&>(*result);
@@ -313,20 +299,20 @@ NodeAttributes::Ptr UpdateBlockTraversabilityFunctor::mergeNodes(
 }
 
 void UpdateBlockTraversabilityFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
-                                               SharedDsgInfo* dsg) const {
-  if (!dsg || !dsg->graph->hasLayer(config.layer)) {
+                                               SharedDsgInfo& dsg) const {
+  if (!dsg.graph->hasLayer(config.layer)) {
     return;
   }
 
   // 1. Update the classification of all overlapping node boundaries.
   for (const auto& id_pair : overlapping_nodes_to_cleanup_) {
-    if (!dsg->graph->hasNode(id_pair.k1) || !dsg->graph->hasNode(id_pair.k2)) {
+    if (!dsg.graph->hasNode(id_pair.k1) || !dsg.graph->hasNode(id_pair.k2)) {
       continue;
     }
     auto& from_attrs =
-        dsg->graph->getNode(id_pair.k1).attributes<TraversabilityNodeAttributes>();
+        dsg.graph->getNode(id_pair.k1).attributes<TraversabilityNodeAttributes>();
     auto& to_attrs =
-        dsg->graph->getNode(id_pair.k2).attributes<TraversabilityNodeAttributes>();
+        dsg.graph->getNode(id_pair.k2).attributes<TraversabilityNodeAttributes>();
     auto from_boundary = Boundary(from_attrs);
     auto to_boundary = Boundary(to_attrs);
     from_boundary.mergeTraversabilityStates(to_boundary, config.min_place_size);
@@ -337,7 +323,7 @@ void UpdateBlockTraversabilityFunctor::cleanup(const ReconciliationInfo::ConstPt
   overlapping_nodes_to_cleanup_.clear();
 
   // 2. Compute the new distances for all nodes.
-  updateDistances(dsg->graph->getLayer(config.layer));
+  updateDistances(dsg.graph->getLayer(config.layer));
 }
 
 std::vector<NodeId> UpdateBlockTraversabilityFunctor::findConnections(

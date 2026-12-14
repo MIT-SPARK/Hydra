@@ -84,17 +84,6 @@ GenericUpdateFunctor::GenericUpdateFunctor(const Config& config)
       node_matcher(config.matcher.create()),
       merge_proposer(config.merge_proposer) {}
 
-ReconciliationFunctor::Hooks GenericUpdateFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  if (config.enable_merging && node_matcher) {
-    my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-      return findMerges(graph, info);
-    };
-  }
-
-  return my_hooks;
-}
-
 NodeUpdates DeformationCorrector::call(const SceneGraph& source,
                                        SceneGraph& unmerged,
                                        const UpdateInfo::ConstPtr& info) const {
@@ -123,8 +112,7 @@ void GenericUpdateFunctor::call(const SceneGraph& unmerged,
 
 MergeList GenericUpdateFunctor::findMerges(
     const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
-  if (!node_matcher) {
-    HYDRA_LOG(WARNING, "No node matcher!");
+  if (!config.enable_merging || !node_matcher) {
     return {};
   }
 

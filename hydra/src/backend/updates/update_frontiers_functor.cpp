@@ -58,18 +58,6 @@ static const auto registration =
 
 using timing::ScopedTimer;
 
-ReconciliationFunctor::Hooks UpdateFrontiersFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.cleanup = [this](const ReconciliationInfo::ConstPtr& info,
-                            SharedDsgInfo* dsg) {
-    if (dsg) {
-      cleanup(info, *dsg);
-    }
-  };
-
-  return my_hooks;
-}
-
 bool check_against_places(const SharedDsgInfo& dsg,
                           const std::shared_ptr<NearestNodeFinder> place_finder,
                           const spark_dsg::PlaceNodeAttributes& attrs) {

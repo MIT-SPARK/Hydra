@@ -67,30 +67,20 @@ struct UpdateRegionGrowingTraversabilityFunctor : public ReconciliationFunctor {
 
   explicit UpdateRegionGrowingTraversabilityFunctor(const Config& config);
 
-  Hooks hooks() const override;
-
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& dsg,
             const ReconciliationInfo::ConstPtr& info) const override;
 
  protected:
-  // Hook callbacks.
-  MergeList findNodeMerges(const spark_dsg::SceneGraph& dsg,
-                           const ReconciliationInfo::ConstPtr& info) const;
+  // Reconciliation operations.
+  MergeList findMerges(const spark_dsg::SceneGraph& dsg,
+                       const ReconciliationInfo::ConstPtr& info) const override;
 
-  spark_dsg::NodeAttributes::Ptr mergeNodes(
+  spark_dsg::NodeAttributes::Ptr mergeAttributes(
       const spark_dsg::SceneGraph& dsg,
-      const std::vector<spark_dsg::NodeId>& merge_ids) const;
-
-  void cleanup(const ReconciliationInfo::ConstPtr& /* info */,
-               SharedDsgInfo* /* dsg */) const;
+      const std::vector<spark_dsg::NodeId>& merge_ids) const override;
 
   // Processing Steps.
-  /**
-   * @brief Update the positions of all traversability nodes in the DSG. Propagates to
-   * the complete DSG in case of new loop closures.
-   */
-
   /**
    * @brief Remove all active window and inactive edges from the graph.
    */

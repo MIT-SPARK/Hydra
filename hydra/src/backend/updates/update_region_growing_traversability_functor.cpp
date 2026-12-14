@@ -116,20 +116,6 @@ UpdateRegionGrowingTraversabilityFunctor::UpdateRegionGrowingTraversabilityFunct
     const Config& config)
     : config(config::checkValid(config)) {}
 
-ReconciliationFunctor::Hooks UpdateRegionGrowingTraversabilityFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.find_merges = [this](const SceneGraph& dsg,
-                                const ReconciliationInfo::ConstPtr& info) {
-    return findNodeMerges(dsg, info);
-  };
-  my_hooks.merge = [this](const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) {
-    return mergeNodes(dsg, merge_ids);
-  };
-  my_hooks.cleanup = [this](const ReconciliationInfo::ConstPtr& info,
-                            SharedDsgInfo* dsg) { cleanup(info, dsg); };
-  return my_hooks;
-}
-
 void UpdateRegionGrowingTraversabilityFunctor::call(
     const SceneGraph& unmerged,
     SharedDsgInfo& dsg,
@@ -242,7 +228,7 @@ void UpdateRegionGrowingTraversabilityFunctor::pruneActiveWindowEdges(
   }
 }
 
-MergeList UpdateRegionGrowingTraversabilityFunctor::findNodeMerges(
+MergeList UpdateRegionGrowingTraversabilityFunctor::findMerges(
     const SceneGraph& dsg, const ReconciliationInfo::ConstPtr& /* info */) const {
   // TODO(lschmid): Consider an incremental version in the future.
   MergeList result;
@@ -336,14 +322,11 @@ MergeList UpdateRegionGrowingTraversabilityFunctor::findNodeMerges(
   return result;
 }
 
-NodeAttributes::Ptr UpdateRegionGrowingTraversabilityFunctor::mergeNodes(
+NodeAttributes::Ptr UpdateRegionGrowingTraversabilityFunctor::mergeAttributes(
     const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) const {
   auto result = dsg.getNode(merge_ids.front()).attributes().clone();
   return result;
 }
-
-void UpdateRegionGrowingTraversabilityFunctor::cleanup(
-    const ReconciliationInfo::ConstPtr&, SharedDsgInfo*) const {}
 
 std::vector<NodeId> UpdateRegionGrowingTraversabilityFunctor::findConnections(
     const SceneGraph& dsg, const TravNodeAttributes& from_attrs) const {

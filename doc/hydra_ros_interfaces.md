@@ -74,6 +74,9 @@ These geometry settings belong under `correctors`.
 
 Reconciliation functors read the corrected graph and update the output graph without accessing odometry or optimization state.
 They run in configuration order, applying each functor's merges and cleanup before the next functor runs.
+Override `findMerges`, `mergeAttributes`, `cleanup`, and `handleMeshUpdate` as needed; the base implementations return no proposals or attributes and otherwise do nothing.
+Returning no attributes preserves the output node's existing attributes.
+Mesh update methods run concurrently and complete before processing continues.
 Regions, rooms, buildings, connectivity changes, and frontier suppression belong in this stage.
 Cleanup affects only the output; frontend node retirement remains upstream.
 The corrected and output graphs share the corrected mesh.

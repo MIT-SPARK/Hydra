@@ -111,27 +111,6 @@ void declare_config(UpdateObjectsFunctor::Config& config) {
 UpdateObjectsFunctor::UpdateObjectsFunctor(const Config& config)
     : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-ReconciliationFunctor::Hooks UpdateObjectsFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-    return findMerges(graph, info);
-  };
-
-  if (config.allow_connection_merging) {
-    my_hooks.merge = [this](const auto& graph, const auto& nodes) {
-      merged_nodes_.insert(nodes.begin(), nodes.end());
-      return mergeObjectAttributes(config, graph, nodes);
-    };
-
-    // merging indices means that we have archived objects with active vertices
-    my_hooks.mesh_update = [this](const auto& graph, const auto& offsets) {
-      updateMeshIndices(graph, offsets);
-    };
-  }
-
-  return my_hooks;
-}
-
 NodeUpdates UpdateObjectsCorrector::call(const SceneGraph&,
                                          SceneGraph& unmerged,
                                          const UpdateInfo::ConstPtr& info) const {
@@ -179,6 +158,16 @@ NodeUpdates UpdateObjectsCorrector::call(const SceneGraph&,
   return updated;
 }
 
+ReconciliationFunctor::AttrPtr UpdateObjectsFunctor::mergeAttributes(
+    const Graph& graph, const std::vector<NodeId>& nodes) const {
+  if (!config.allow_connection_merging) {
+    return nullptr;
+  }
+
+  merged_nodes_.insert(nodes.begin(), nodes.end());
+  return mergeObjectAttributes(config, graph, nodes);
+}
+
 void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
                                 SharedDsgInfo&,
                                 const ReconciliationInfo::ConstPtr& info) const {
@@ -219,8 +208,12 @@ MergeList UpdateObjectsFunctor::findMerges(
   return proposals;
 }
 
-void UpdateObjectsFunctor::updateMeshIndices(const SceneGraph& graph,
-                                             const MeshOffsetInfo& offsets) const {
+void UpdateObjectsFunctor::handleMeshUpdate(const SceneGraph& graph,
+                                            const MeshOffsetInfo& offsets) const {
+  if (!config.allow_connection_merging) {
+    return;
+  }
+
   const auto objects = graph.findLayer(config.layer);
   if (!objects) {
     return;

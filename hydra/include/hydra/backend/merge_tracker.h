@@ -34,12 +34,15 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 
+#include <functional>
+
 #include "hydra/backend/update_functions.h"
 
 namespace hydra {
 
 struct MergeTracker {
-  using MergeFunc = ReconciliationFunctor::Hooks::MergeFunc;
+  using MergeFunc = std::function<ReconciliationFunctor::AttrPtr(
+      const spark_dsg::SceneGraph&, const std::vector<spark_dsg::NodeId>&)>;
 
   size_t applyMerges(const spark_dsg::SceneGraph& unmerged,
                      const MergeList& proposals,

@@ -34,6 +34,7 @@
  * -------------------------------------------------------------------------- */
 #include <config_utilities/printing.h>
 #include <gtest/gtest.h>
+#include <hydra/backend/graph_reconciler.h>
 #include <hydra/backend/updates/generic_update_functor.h>
 #include <kimera_pgmo/deformation_graph.h>
 #include <spark_dsg/scene_graph.h>
@@ -45,6 +46,26 @@
 using namespace spark_dsg;
 
 namespace hydra {
+
+TEST(GenericUpdateFunctor, DisabledMerging) {
+  auto input = test::makeSharedDsg();
+  for (NodeId id = 0; id < 2; ++id) {
+    auto attrs = std::make_unique<NodeAttributes>();
+    attrs->position = Eigen::Vector3d::Zero();
+    attrs->is_active = id == 1;
+    input->graph->emplaceNode(DsgLayers::OBJECTS, id, std::move(attrs));
+  }
+
+  GenericUpdateFunctor::Config objects;
+  objects.layer = "OBJECTS";
+  objects.enable_merging = false;
+  Reconciler::Config config;
+  config.update_functors.emplace_back("objects", objects);
+  const auto output = Reconciler(config).reconcile(*input->graph);
+  EXPECT_EQ(output->numNodes(), 2u);
+  EXPECT_TRUE(output->hasNode(0));
+  EXPECT_TRUE(output->hasNode(1));
+}
 
 TEST(DeformationCorrector, PreservesOdometricGeometry) {
   auto dsg = test::makeSharedDsg();

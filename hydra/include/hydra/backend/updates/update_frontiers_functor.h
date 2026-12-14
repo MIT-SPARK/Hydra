@@ -50,8 +50,8 @@ struct UpdateFrontiersFunctor : public ReconciliationFunctor {
   } const config;
 
   explicit UpdateFrontiersFunctor(const Config& config) : config(config) {}
-  Hooks hooks() const override;
-  void cleanup(const ReconciliationInfo::ConstPtr& info, SharedDsgInfo& dsg) const;
+  void cleanup(const ReconciliationInfo::ConstPtr& info,
+               SharedDsgInfo& dsg) const override;
 
  private:
   struct State {

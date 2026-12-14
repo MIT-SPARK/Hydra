@@ -83,13 +83,12 @@ struct GenericUpdateFunctor : public ReconciliationFunctor {
   } const config;
 
   explicit GenericUpdateFunctor(const Config& config);
-  Hooks hooks() const override;
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& /* dsg */,
             const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const override;
 
   std::optional<spark_dsg::NodeId> proposeMerge(
       const spark_dsg::SceneGraphLayer& layer,

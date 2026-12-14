@@ -59,9 +59,8 @@ MergeList callWithUnmerged(const ReconciliationFunctor& functor,
   const auto reconciliation = std::make_shared<ReconciliationInfo>(
       ReconciliationInfo{info->timestamp_ns, info->full_update, info->robot_id, {}});
   functor.call(*unmerged, dsg, reconciliation);
-  const auto hooks = functor.hooks();
-  if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, reconciliation);
+  if (enable_merging) {
+    return functor.findMerges(*unmerged, reconciliation);
   } else {
     return {};
   }

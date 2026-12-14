@@ -88,22 +88,24 @@ struct Update2dPlacesFunctor : public ReconciliationFunctor {
 
   explicit Update2dPlacesFunctor(const Config& config);
 
-  Hooks hooks() const override;
-
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& /* dsg */,
             const ReconciliationInfo::ConstPtr& info) const override;
 
+  AttrPtr mergeAttributes(const Graph& graph,
+                          const std::vector<spark_dsg::NodeId>& nodes) const override;
+
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const override;
 
   bool shouldMerge(const spark_dsg::Place2dNodeAttributes& from_attrs,
                    const spark_dsg::Place2dNodeAttributes& to_attrs) const;
 
-  void cleanup(SharedDsgInfo& dsg) const;
+  void cleanup(const ReconciliationInfo::ConstPtr& /* info */,
+               SharedDsgInfo& dsg) const override;
 
-  void updateMeshIndices(const spark_dsg::SceneGraph& graph,
-                         const kimera_pgmo::MeshOffsetInfo& offsets) const;
+  void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
+                        const kimera_pgmo::MeshOffsetInfo& offsets) const override;
 
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;

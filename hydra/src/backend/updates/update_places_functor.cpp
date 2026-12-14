@@ -74,15 +74,6 @@ void declare_config(UpdatePlacesFunctor::Config& config) {
 UpdatePlacesFunctor::UpdatePlacesFunctor(const Config& config)
     : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-ReconciliationFunctor::Hooks UpdatePlacesFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-    return findMerges(graph, info);
-  };
-
-  return my_hooks;
-}
-
 // drops any isolated place nodes that would cause an inderminate system error
 void UpdatePlacesFunctor::filterMissing(SceneGraph& graph,
                                         const std::list<NodeId> missing_nodes) const {

@@ -48,15 +48,19 @@ namespace {
 using spark_dsg::SceneGraph;
 
 void findAndApplyMerges(const VerbosityConfig& config,
-                        const ReconciliationFunctor::Hooks& hooks,
+                        const ReconciliationFunctor& functor,
                         const ReconciliationInfo::ConstPtr& info,
                         const SceneGraph& source,
                         SharedDsgInfo& target,
                         MergeTracker& tracker,
                         bool exhaustive) {
+  const auto merge_attributes = [&functor](const auto& graph, const auto& nodes) {
+    return functor.mergeAttributes(graph, nodes);
+  };
+
   // TODO(nathan) handle given merges
-  auto merges = hooks.find_merges(source, info);
-  auto applied = tracker.applyMerges(source, merges, target, hooks.merge);
+  auto merges = functor.findMerges(source, info);
+  auto applied = tracker.applyMerges(source, merges, target, merge_attributes);
   MLOG(1, "pass 0: {} merges (applied {})", merges.size(), applied);
   if (!exhaustive) {
     return;
@@ -65,8 +69,8 @@ void findAndApplyMerges(const VerbosityConfig& config,
   applied = 0;
   size_t iter = 0;
   do {
-    merges = hooks.find_merges(*target.graph, info);
-    applied = tracker.applyMerges(source, merges, target, hooks.merge);
+    merges = functor.findMerges(*target.graph, info);
+    applied = tracker.applyMerges(source, merges, target, merge_attributes);
     MLOG(1, "pass {}: {} merges (applied {})", iter, merges.size(), applied);
     ++iter;
   } while (applied > 0);
@@ -103,19 +107,16 @@ void Reconciler::reset() { merge_tracker_.clear(); }
 
 void Reconciler::handleMeshUpdate(const Graph& output,
                                   const kimera_pgmo::MeshOffsetInfo& offsets) const {
-  std::list<ReconciliationFunctor::Hooks::MeshUpdateFunc> callbacks;
+  std::list<std::function<void()>> callbacks;
   for (const auto& [name, functor] : functors_) {
-    if (!functor) {
-      continue;
-    }
-
-    const auto hooks = functor->hooks();
-    if (hooks.mesh_update) {
-      callbacks.push_back(hooks.mesh_update);
+    if (functor) {
+      callbacks.emplace_back([&output, &offsets, ptr = functor.get()] {
+        ptr->handleMeshUpdate(output, offsets);
+      });
     }
   }
 
-  launchCallbacks(callbacks, std::cref(output), offsets);
+  launchCallbacks(callbacks);
 }
 
 void Reconciler::update(const Graph& corrected,
@@ -142,24 +143,22 @@ void Reconciler::update(const Graph& corrected,
     }
 
     functor->call(corrected, output, info);
-    const auto hooks = functor->hooks();
-    if (config.enable_node_merging && hooks.find_merges) {
+    if (config.enable_node_merging) {
       auto& tracker = merge_tracker_.getMergeGroup(name);
       findAndApplyMerges(config.functor_logging.with_name(name),
-                         hooks,
+                         *functor,
                          info,
                          corrected,
                          output,
                          tracker,
                          exhaustive_names_.count(name));
-      if (hooks.merge) {
-        tracker.updateAllMergeAttributes(corrected, *output.graph, hooks.merge);
-      }
+      tracker.updateAllMergeAttributes(
+          corrected, *output.graph, [&functor](const auto& graph, const auto& nodes) {
+            return functor->mergeAttributes(graph, nodes);
+          });
     }
 
-    if (hooks.cleanup) {
-      hooks.cleanup(info, &output);
-    }
+    functor->cleanup(info, output);
   }
 
   output.graph->getNewNodes(true);

@@ -76,7 +76,7 @@ TEST(UpdateFrontiersFunctor, CleanupUsesLatestPoseInRobotPartition) {
   auto info = std::make_shared<ReconciliationInfo>();
   info->robot_id = 1;
   const UpdateFrontiersFunctor functor({});
-  functor.hooks().cleanup(info, &dsg);
+  functor.cleanup(info, dsg);
   EXPECT_TRUE(
       graph.getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
 }

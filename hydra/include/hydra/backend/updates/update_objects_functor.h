@@ -79,21 +79,18 @@ struct UpdateObjectsFunctor : public ReconciliationFunctor {
 
   explicit UpdateObjectsFunctor(const Config& config);
 
-  Hooks hooks() const override;
-
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& /* dsg */,
             const ReconciliationInfo::ConstPtr& info) const override;
 
+  AttrPtr mergeAttributes(const Graph& graph,
+                          const std::vector<spark_dsg::NodeId>& nodes) const override;
+
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const override;
 
-  void mergeAttributes(const spark_dsg::SceneGraph& layer,
-                       spark_dsg::NodeId from,
-                       spark_dsg::NodeId to) const;
-
-  void updateMeshIndices(const spark_dsg::SceneGraph& graph,
-                         const kimera_pgmo::MeshOffsetInfo& offsets) const;
+  void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
+                        const kimera_pgmo::MeshOffsetInfo& offsets) const override;
 
   mutable std::set<spark_dsg::NodeId> merged_nodes_;
   mutable ActiveWindowTracker active_tracker;
