@@ -28,6 +28,15 @@ def _room(index, points, floor=0):
     )
 
 
+def _add_room(graph, nodes, label=0):
+    room = spark_dsg.NodeSymbol("R", 0).value
+    attrs = spark_dsg.RoomNodeAttributes()
+    attrs.semantic_label = label
+    graph.add_node("ROOMS", room, attrs)
+    for node in nodes:
+        graph.insert_edge(room, node)
+
+
 def _evaluation(tmp_path, floors=(0, 0)):
     graph = spark_dsg.SceneGraph()
     rooms = []
@@ -119,7 +128,8 @@ def test_native_radial_interpolation():
 
 def test_gt_labels_ignore_partition(tmp_path):
     evaluation = _evaluation(tmp_path)
-    report, _ = evaluation.score([dict(id=1, nodes=[1, 2], category="wrong")])
+    _add_room(evaluation.graph, [1, 2])
+    report, _ = evaluation.score()
     assert report["gt_room_semantics"]["accuracy"] == 1
     assert report["place_semantic_accuracy"] == 0
     assert report["hovsg_overlap"]["precision"] == 0.5
@@ -129,7 +139,7 @@ def test_gt_labels_ignore_partition(tmp_path):
 def test_missing_features_count_as_errors(tmp_path):
     evaluation = _evaluation(tmp_path)
     evaluation.graph.get_node(2).attributes.semantic_feature = np.zeros(2)
-    report, _ = evaluation.score([])
+    report, _ = evaluation.score()
     assert report["gt_room_semantics"]["accuracy"] == 0.5
     assert report["gt_room_semantics"]["feature_coverage"] == 0.5
     assert report["hovsg_overlap"]["recall"] == 0
@@ -137,7 +147,8 @@ def test_missing_features_count_as_errors(tmp_path):
 
 def test_cross_floor_predictions_stay_intact(tmp_path):
     evaluation = _evaluation(tmp_path, floors=(0, 1))
-    report, samples = evaluation.score([dict(id=1, nodes=[1, 2])])
+    _add_room(evaluation.graph, [1, 2])
+    report, samples = evaluation.score()
     assert report["cross_floor_regions"] == 1
     assert report["hovsg_overlap"]["predicted_regions"] == 1
     # The average height is between floors; no floor should silently claim it.
@@ -159,21 +170,11 @@ def test_floor_bounds_override_tall_rooms(tmp_path):
     evaluation = RegionEvaluation(
         tmp_path, task=evaluation.task, graph=evaluation.graph
     )
-    report, _ = evaluation.score([dict(id=1, nodes=[2])])
+    _add_room(evaluation.graph, [2], label=2)
+    report, _ = evaluation.score()
     assert report["hovsg_overlap"]["precision"] == 1
     assert report["hovsg_overlap"]["recall"] == 0.5
     assert report["gt_room_semantics"]["accuracy"] == 1
-
-
-def test_reused_evaluator_keeps_labels_fresh(tmp_path):
-    evaluation = _evaluation(tmp_path)
-    clusters = [dict(id=1, nodes=[1], category="office")]
-    first, _ = evaluation.score(clusters)
-    clusters[0]["category"] = "wrong"
-    second, _ = evaluation.score(clusters)
-    assert first["place_semantic_accuracy"] == 0.5
-    assert second["place_semantic_accuracy"] == 0
-    assert first["hovsg_overlap"] == second["hovsg_overlap"]
 
 
 def test_reference_hash_tracks_content(tmp_path):

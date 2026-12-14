@@ -117,11 +117,6 @@ See [its README](src/hydra_python/image_store/README.md) and `hydra image-store 
 Use `hydra dataset` to run recorded scenes or Habitat trajectories and save graphs,
 meshes, and keyframes. See the [dataset runner guide](../../doc/dataset_runner.md).
 
-### HM3D room benchmark
-
-The [HM3D room benchmark](../eval/README.md) compares region clustering methods using
-HOV-SG trajectories and annotations.
-
 ### Running on MP3D Image Dataset
 
 Point Hydra at the scene(s) you want to run:

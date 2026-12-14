@@ -122,7 +122,7 @@ def _semantic_scores(nodes, reference, assignments, names, queries):
 
 
 class RegionEvaluation:
-    """Reuse a saved graph's geometry and annotations across clustering comparisons."""
+    """Evaluate the regions and room features of a saved graph."""
 
     def __init__(self, directory, *, task=None, graph=None):
         self.directory = Path(directory)
@@ -162,23 +162,21 @@ class RegionEvaluation:
         if self.task["scene"]["dataset"] == "mp3d":
             self.names = [ROOM_ALIASES.get(name, name) for name in self.names]
 
-    def _predictions(self, clusters):
-        indices = {node.id.value: index for index, node in enumerate(self.nodes)}
-        predicted = []
-        crossing = 0
-        assigned = set()
-        for cluster in clusters:
-            members = [indices[node] for node in cluster["nodes"]]
-            if (
-                not members
-                or len(set(members)) != len(members)
-                or assigned.intersection(members)
-            ):
-                raise ValueError(
-                    "Predicted regions must have nonempty, disjoint place sets"
-                )
+    def _graph_regions(self):
+        groups = {}
+        for index, node in enumerate(self.nodes):
+            parent = node.get_parent()
+            if parent is not None:
+                groups.setdefault(parent, []).append(index)
 
-            assigned.update(members)
+        predicted, categories = [], {}
+        crossing = 0
+        for parent, members in groups.items():
+            label = self.graph.get_node(parent).attributes.semantic_label
+            category = self.names[label - 1] if 0 < label <= len(self.names) else None
+            categories.update(
+                (self.nodes[index].id.value, category) for index in members
+            )
             heights = [
                 float(self.nodes[index].attributes.position[2]) for index in members
             ]
@@ -189,8 +187,8 @@ class RegionEvaluation:
             )
             predicted.append(
                 Region(
-                    cluster["id"],
-                    cluster.get("category"),
+                    parent,
+                    category,
                     _floor(np.mean(heights), self.floor_bounds),
                     points,
                     min(heights),
@@ -198,25 +196,7 @@ class RegionEvaluation:
                 )
             )
 
-        return predicted, int(crossing), assigned
-
-    def _graph_clusters(self):
-        clusters = {}
-        for node in self.nodes:
-            parent = node.get_parent()
-            if parent is None:
-                continue
-
-            if parent not in clusters:
-                label = self.graph.get_node(parent).attributes.semantic_label
-                category = (
-                    self.names[label - 1] if 0 < label <= len(self.names) else None
-                )
-                clusters[parent] = {"id": parent, "nodes": [], "category": category}
-
-            clusters[parent]["nodes"].append(node.id.value)
-
-        return list(clusters.values())
+        return predicted, int(crossing), categories
 
     def _coverage(self):
         trees = {}
@@ -237,12 +217,7 @@ class RegionEvaluation:
 
         return coverage
 
-    def _place_accuracy(self, clusters):
-        categories = {
-            node: cluster.get("category")
-            for cluster in clusters
-            for node in cluster["nodes"]
-        }
+    def _place_accuracy(self, categories):
         labeled = [
             (node, self.reference[index].category)
             for node, index in zip(self.nodes, self.assignments)
@@ -281,10 +256,9 @@ class RegionEvaluation:
 
         return samples
 
-    def score(self, clusters=None):
-        """Score native graph regions or an explicit partition of its places."""
-        clusters = self._graph_clusters() if clusters is None else clusters
-        predicted, crossing, assigned = self._predictions(clusters)
+    def score(self):
+        """Score the graph's room partition and ground-truth room features."""
+        predicted, crossing, categories = self._graph_regions()
         scores, overlaps = overlap_scores(self.reference, predicted)
         coverage = self._coverage()
         return {
@@ -301,9 +275,9 @@ class RegionEvaluation:
             "hovsg_overlap": scores,
             "cross_floor_regions": crossing,
             "places": len(self.nodes),
-            "assigned_places": len(assigned),
+            "assigned_places": len(categories),
             "reference_coverage": float(np.mean(coverage)),
-            "place_semantic_accuracy": self._place_accuracy(clusters),
+            "place_semantic_accuracy": self._place_accuracy(categories),
             "gt_room_semantics": _semantic_scores(
                 self.nodes, self.reference, self.assignments, self.names, self.queries
             ),
