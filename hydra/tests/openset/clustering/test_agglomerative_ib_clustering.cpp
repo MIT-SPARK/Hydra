@@ -429,4 +429,33 @@ TEST(AgglomerativeIBClustering, RetainedLowScoreClustersKeepTheirBestQuery) {
   EXPECT_TRUE(AgglomerativeIBClustering(config).cluster(layer).empty());
 }
 
+TEST(AgglomerativeIBClustering, HeightSpanLimitsChainedMerges) {
+  EmbeddingGroup queries;
+  queries.embeddings = {Eigen::Vector2f(1, 0), Eigen::Vector2f(0, 1)};
+  queries.names = {"office", "hallway"};
+  AgglomerativeIBClustering::Config config;
+  config.queries = queries;
+  config.max_delta = 2.0;
+
+  SceneGraphLayer layer(1);
+  const std::vector<double> heights{0.0, 0.6, 1.2, 1.4};
+  for (size_t i = 0; i < heights.size(); ++i) {
+    auto attrs = std::make_unique<SemanticNodeAttributes>();
+    attrs->position = Eigen::Vector3d(0, 0, heights[i]);
+    attrs->semantic_feature = i < 2 ? Eigen::Vector2f(1, 0) : Eigen::Vector2f(0.8, 0.6);
+    ASSERT_TRUE(layer.emplaceNode(i, std::move(attrs)));
+  }
+
+  ASSERT_TRUE(layer.insertEdge(0, 1));
+  ASSERT_TRUE(layer.insertEdge(1, 2));
+  ASSERT_TRUE(layer.insertEdge(2, 3));
+  ASSERT_EQ(AgglomerativeIBClustering(config).cluster(layer).size(), 1u);
+
+  config.max_height_span_m = 0.8f;
+  const auto clusters = AgglomerativeIBClustering(config).cluster(layer);
+  ASSERT_EQ(clusters.size(), 2u);
+  EXPECT_EQ(clusters[0]->nodes, (std::set<NodeId>{0, 1}));
+  EXPECT_EQ(clusters[1]->nodes, (std::set<NodeId>{2, 3}));
+}
+
 }  // namespace hydra

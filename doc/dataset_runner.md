@@ -170,6 +170,36 @@ Both evaluation reports record the depth source and annotation tolerance.
 Set `hydra.paths: [khronos]` and `hydra.active_window.type: ActiveWindow`.
 Use `hydra.active_window.min_output_separation` for its output interval in seconds.
 
+### Multi-floor places
+
+Use persistent support surfaces to retain places on vertically overlapping floors.
+For a camera 1.5 m above its support surface, configure the frontend as follows:
+
+```yaml
+frontend:
+  traversability_places:
+    type: traversability
+    layer: PLACES
+    estimator: {type: MultiSurfaceTraversabilityEstimator, clearance_m: 1.2}
+    clustering:
+      type: RegionGrowingTraversabilityClustering
+      max_radius: 0.8
+      support_height_below_body_m: 1.5
+```
+
+Set `support_height_below_body_m` for the body poses supplied by your reader.
+For open-vocabulary regions, limit the world-Z span of an agglomerative cluster to prevent connected stairs from joining rooms on different floors:
+
+```yaml
+backend:
+  update_functors:
+    regions:
+      clustering: {max_height_span_m: 0.75}
+```
+
+This setting requires `AgglomerativeIBClustering`; omit it to leave cluster heights unconstrained.
+Place edges between floors remain available for navigation.
+
 ## Evaluation settings
 
 Evaluation commands display a terminal summary and save the full JSON report.

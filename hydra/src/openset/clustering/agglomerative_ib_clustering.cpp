@@ -5,8 +5,11 @@
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/printing.h>
 
+#include <cmath>
+#include <limits>
 #include <numeric>
 
+#include "hydra/common/config_utilities.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/printing.h"
 #include "hydra/utils/probability_utilities.h"
@@ -94,8 +97,18 @@ ClusterWorkspace::Workspace(const ClusteringConfig& config,
                             const SceneGraphLayer& layer,
                             const NodeEmbeddings& node_embeddings,
                             const EmbeddingGroup& queries,
-                            const EmbeddingDistance& metric)
+                            const EmbeddingDistance& metric,
+                            std::optional<float> max_height_span_m)
     : Workspace(config, node_embeddings, queries, metric) {
+  max_height_span_m_ = max_height_span_m;
+  if (max_height_span_m_) {
+    height_bounds_.resize(order.size());
+    for (const auto& [node_id, index] : order) {
+      const auto height = layer.getNode(node_id).attributes().position.z();
+      height_bounds_[index] = {height, height};
+    }
+  }
+
   for (const auto& edge : layer.edges()) {
     addEdge(edge.source, edge.target);
   }
@@ -155,6 +168,18 @@ ClusterWorkspace::Workspace(const ClusteringConfig& config,
   deltas.clear();
 }
 
+bool ClusterWorkspace::canMerge(const EdgeKey& edge) const {
+  if (!max_height_span_m_) {
+    return true;
+  }
+
+  const auto& source = height_bounds_[edge.k1];
+  const auto& target = height_bounds_[edge.k2];
+  const auto lower = std::min(source.first, target.first);
+  const auto upper = std::max(source.second, target.second);
+  return upper - lower <= *max_height_span_m_;
+}
+
 size_t ClusterWorkspace::size() const { return order.size(); }
 
 size_t ClusterWorkspace::featureDim() const {
@@ -171,6 +196,10 @@ void ClusterWorkspace::reweight(double I_xy_, double delta_weight_) {
 }
 
 double ClusterWorkspace::score(const EdgeKey& edge) const {
+  if (!canMerge(edge)) {
+    return std::numeric_limits<double>::infinity();
+  }
+
   const auto p_s = pz(edge.k1);
   const auto p_t = pz(edge.k2);
   const auto total = p_s + p_t;
@@ -198,6 +227,10 @@ double ClusterWorkspace::score(const EdgeKey& edge) const {
 bool AgglomerativeIBClustering::Workspace::merge(EdgeKey key,
                                                  std::list<EdgeKey>& updated,
                                                  bool force) {
+  if (!canMerge(key)) {
+    return false;
+  }
+
   // we merge target -> source
   const auto p_s = pz(key.k1);
   const auto p_t = pz(key.k2);
@@ -224,6 +257,13 @@ bool AgglomerativeIBClustering::Workspace::merge(EdgeKey key,
   deltas.push_back(delta);
   if (!force && delta >= config.max_delta) {
     return false;
+  }
+
+  if (max_height_span_m_) {
+    auto& source = height_bounds_[key.k1];
+    const auto& target = height_bounds_[key.k2];
+    source.first = std::min(source.first, target.first);
+    source.second = std::max(source.second, target.second);
   }
 
   for (auto& parent : assignments) {
@@ -366,6 +406,12 @@ void declare_config(AgglomerativeIBClustering::Config& config) {
   config.metric.setOptional();
   field(config.metric, "metric");
   field(config.filter_clusters, "filter_clusters");
+  field(config.max_height_span_m, "max_height_span_m");
+  if (config.max_height_span_m) {
+    check(*config.max_height_span_m, GT, 0.0f, "max_height_span_m");
+    checkCondition(std::isfinite(*config.max_height_span_m),
+                   "max_height_span_m must be finite");
+  }
 }
 
 AgglomerativeIBClustering::AgglomerativeIBClustering(const Config& config)
@@ -393,7 +439,7 @@ auto AgglomerativeIBClustering::cluster(const SceneGraphLayer& layer) const
     return {};
   }
 
-  Workspace ws(config, layer, features, *queries_, *metric_);
+  Workspace ws(config, layer, features, *queries_, *metric_, config.max_height_span_m);
   MLOG(1, "starting clustering with {} edges", ws.edges.size());
   cluster(ws, config);
   MLOG(1, "{}", ws.summary());
@@ -453,6 +499,10 @@ void AgglomerativeIBClustering::cluster(Workspace& ws, const VerbosityConfig& co
           return lhs.second < rhs.second;
         });
     HYDRA_CHECK(best_edge_ptr != ws.edges.end());
+
+    if (best_edge_ptr->second == std::numeric_limits<double>::infinity()) {
+      break;
+    }
 
     MLOG(5, "***********************************");
     MLOG(5, "Candidates");

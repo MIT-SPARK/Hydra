@@ -38,6 +38,8 @@
 
 #include <Eigen/Dense>
 #include <map>
+#include <optional>
+#include <utility>
 
 #include "hydra/openset/layer_clustering.h"
 #include "hydra/utils/verbosity_config.h"
@@ -56,6 +58,8 @@ class AgglomerativeIBClustering : public LayerClustering {
 
   struct Config : LayerClustering::Config, ClusteringConfig {
     bool filter_clusters = false;
+    //! Maximum world Z span of a cluster [m]; unset leaves height unconstrained.
+    std::optional<float> max_height_span_m;
   } const config;
 
   struct Workspace {
@@ -73,7 +77,8 @@ class AgglomerativeIBClustering : public LayerClustering {
               const spark_dsg::SceneGraphLayer& layer,
               const NodeEmbeddings& node_embeddings,
               const EmbeddingGroup& tasks,
-              const EmbeddingDistance& metric);
+              const EmbeddingDistance& metric,
+              std::optional<float> max_height_span_m = std::nullopt);
 
     void reweight(double I_xy, double delta_weight);
 
@@ -121,6 +126,11 @@ class AgglomerativeIBClustering : public LayerClustering {
     std::vector<double> deltas;
 
    private:
+    std::optional<float> max_height_span_m_;
+    std::vector<std::pair<double, double>> height_bounds_;
+
+    bool canMerge(const spark_dsg::EdgeKey& edge) const;
+
     Workspace(const ClusteringConfig& config,
               const NodeEmbeddings& node_embeddings,
               const EmbeddingGroup& tasks,
