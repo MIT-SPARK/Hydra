@@ -227,6 +227,30 @@ For Khronos instance tracking and open-vocabulary regions, load `hydra/config/da
 Its object filter excludes structural categories, so update that filter when changing taxonomies.
 Plan and run the tasks using the [commands above](#configure-and-run), then evaluate the resulting directory.
 
+## Region evaluation
+
+Evaluate regions from a saved HM3D or MP3D run:
+
+```bash
+hydra dataset evaluate-regions /results/TASK_ID
+```
+
+For HM3D, configure the prepared room annotations before planning the run:
+
+```yaml
+evaluation:
+  regions:
+    reference: '/datasets/hm3dsem_walks/val/{scene_id}/scene_info.json'
+```
+
+Save per-floor region plots:
+
+```python
+from hydra_python.evaluation.region_results import plot_region_result
+
+plot_region_result('/results/TASK_ID')
+```
+
 ## Object evaluation
 
 For a saved ScanNet or MP3D run, compare extracted objects with instance annotations:

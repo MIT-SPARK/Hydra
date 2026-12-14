@@ -1,6 +1,5 @@
 """Evaluation tools for Hydra scene graphs."""
 
-import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from hydra_python.datasets.artifacts import load_result, write_json
+from hydra_python.evaluation import evaluator_fingerprint
 from hydra_python.evaluation.config import EvaluationConfig
 from hydra_python.evaluation.geometry import (
     assign_places,
@@ -21,52 +21,11 @@ from hydra_python.evaluation.object_results import (
     object_report,
     result_metadata,
 )
+from hydra_python.evaluation.region_reference import ROOM_ALIASES as ROOM_ALIASES
+from hydra_python.evaluation.region_reference import ROOM_NAME_MAP, room_label_ids
+from hydra_python.evaluation.region_results import RegionEvaluation
 from hydra_python.evaluation.regions import region_scores
 from hydra_python.evaluation.timing import processing_rates
-
-ROOM_NAME_MAP = {
-    "a": "bathroom",
-    "b": "bedroom",
-    "c": "closet",
-    "d": "dining room",
-    "e": "lobby",
-    "f": "family room",
-    "g": "garage",
-    "h": "hallway",
-    "i": "library",
-    "j": "laundry room",
-    "k": "kitchen",
-    "l": "living room",
-    "m": "conference room",
-    "n": "lounge",
-    "o": "office",
-    "p": "porch",
-    "r": "game room",
-    "s": "stairwell",
-    "t": "toilet",
-    "u": "utility room",
-    "v": "theater",
-    "w": "gym",
-    "x": "outdoor",
-    "y": "balcony",
-    "z": "other room",
-    "B": "bar",
-    "C": "classroom",
-    "D": "dining booth",
-    "S": "spa",
-    "Z": "junk",
-    "U": "unknown",
-}
-
-ROOM_ALIASES = {
-    "entryway": "lobby",
-    "meeting room": "conference room",
-    "recreation room": "game room",
-    "stairs": "stairwell",
-    "television room": "theater",
-    "outdoor area": "outdoor",
-    "junk room": "junk",
-}
 
 
 @dataclass
@@ -213,15 +172,6 @@ def _floor_coverage(rooms, assigned, observed):
     return by_floor
 
 
-def _evaluator_fingerprint():
-    identity = hashlib.sha256()
-    for source in sorted(Path(__file__).parent.glob("*.py")):
-        identity.update(source.name.encode())
-        identity.update(source.read_bytes())
-
-    return identity.hexdigest()
-
-
 def _load_navmesh(scene_path, scene_id):
     import habitat_sim
 
@@ -272,14 +222,6 @@ def _assign_rooms(graph, places, assigned, points, info, prompts):
     return _RoomAssignments(
         reference, predicted, reference_labels, predicted_labels, floors
     )
-
-
-def room_label_ids(names):
-    """Map query names to a fixed taxonomy, retaining extra predicted categories."""
-    vocabulary = list(dict.fromkeys(ROOM_NAME_MAP.values()))
-    canonical = [ROOM_ALIASES.get(name, name) for name in names]
-    vocabulary.extend(sorted(set(canonical) - set(vocabulary)))
-    return {name: vocabulary.index(label) + 1 for name, label in zip(names, canonical)}
 
 
 def graph_places(graph):
@@ -335,7 +277,7 @@ def evaluate_mp3d(directory, *, samples=30000):
     unsupported_area = float(1 - supported.mean()) if supported.size else None
     unsupported_edges = float(1 - np.mean(edge_support)) if edge_support else None
     result = {
-        "evaluator_sha256": _evaluator_fingerprint(),
+        "evaluator_sha256": evaluator_fingerprint(),
         "rates": processing_rates(directory, exclude_final_update=is_khronos),
         **result_metadata(task),
         "place_count": len(places),
@@ -353,6 +295,9 @@ def evaluate_mp3d(directory, *, samples=30000):
         "regions": rooms.scores(),
         "regions_observed": rooms.scores(observed),
         "objects": objects,
+        "region_evaluation": RegionEvaluation(
+            directory, task=task, graph=graph
+        ).score()[0],
     }
     write_json(directory / "metrics.json", result)
     np.savez_compressed(

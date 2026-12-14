@@ -91,6 +91,20 @@ def validate_command(result):
     click.echo(json.dumps(validate_result(result), indent=2))
 
 
+@cli.command("evaluate-regions")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the complete report as JSON."
+)
+def evaluate_regions_command(result, as_json):
+    """Compare saved HM3D or MP3D regions with room annotations."""
+    from hydra_python.evaluation.region_results import evaluate_region_result
+
+    _show_evaluation(
+        evaluate_region_result(result), result / "region_metrics.json", as_json
+    )
+
+
 @cli.command("evaluate-mp3d")
 @click.argument("result", type=click.Path(exists=True, path_type=Path))
 @click.option(

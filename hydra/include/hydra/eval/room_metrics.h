@@ -53,12 +53,22 @@ struct RoomMetrics {
 
   std::vector<size_t> gt_sizes;
   std::vector<size_t> est_sizes;
+  //! Exact intersection counts, when available.
   Eigen::MatrixXd overlaps;
 
   bool valid() const;
 };
 
 RoomMetrics scoreRooms(const RoomIndices& lhs_rooms, const RoomIndices& rhs_rooms);
+
+/**
+ * Score directional overlap fractions, with GT rows and estimated-room columns.
+ * The result's count matrix is empty because directional matches are asymmetric.
+ */
+RoomMetrics scoreRoomOverlaps(const std::vector<size_t>& gt_sizes,
+                              const std::vector<size_t>& est_sizes,
+                              const Eigen::MatrixXd& recall_overlaps,
+                              const Eigen::MatrixXd& precision_overlaps);
 
 std::ostream& operator<<(std::ostream& out, const RoomMetrics& metrics);
 

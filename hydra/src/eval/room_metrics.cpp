@@ -35,12 +35,11 @@
 #include "hydra/eval/room_metrics.h"
 
 #include <numeric>
-
-#include "hydra/utils/logging.h"
+#include <sstream>
+#include <stdexcept>
 
 namespace hydra::eval {
-
-bool RoomMetrics::valid() const { return !gt_sizes.empty() || !est_sizes.empty(); }
+namespace {
 
 Eigen::MatrixXd computeOverlap(const RoomIndices& gt_rooms,
                                const RoomIndices& est_rooms) {
@@ -70,52 +69,8 @@ std::vector<size_t> getSizes(const RoomIndices& rooms) {
   for (const auto& id_room_pair : rooms) {
     sizes.push_back(id_room_pair.second.size());
   }
+
   return sizes;
-}
-
-RoomMetrics scoreRooms(const RoomIndices& gt_rooms, const RoomIndices& est_rooms) {
-  RoomMetrics results;
-  results.gt_sizes = getSizes(gt_rooms);
-  results.est_sizes = getSizes(est_rooms);
-  results.overlaps = computeOverlap(gt_rooms, est_rooms);
-
-  if (gt_rooms.empty() || est_rooms.empty()) {
-    results.recalls.resize(gt_rooms.size(), 0.0);
-    results.precisions.resize(est_rooms.size(), 0.0);
-    return results;
-  }
-
-  // recalls
-  const auto max_gt_overlaps = results.overlaps.rowwise().maxCoeff();
-  HYDRA_CHECK_EQ(max_gt_overlaps.rows(), static_cast<int>(results.gt_sizes.size()));
-
-  for (size_t i = 0; i < results.gt_sizes.size(); ++i) {
-    const auto curr_size = results.gt_sizes.at(i);
-    results.recalls.push_back(curr_size ? max_gt_overlaps(i) / curr_size : 0.0);
-  }
-
-  const auto total_gt_size =
-      std::accumulate(results.gt_sizes.begin(), results.gt_sizes.end(), size_t{0});
-  results.total_recall = total_gt_size ? max_gt_overlaps.sum() / total_gt_size : 0.0;
-
-  // precisions
-  const auto max_est_overlaps = results.overlaps.colwise().maxCoeff();
-  HYDRA_CHECK_EQ(max_est_overlaps.cols(), static_cast<int>(results.est_sizes.size()));
-
-  for (size_t i = 0; i < results.est_sizes.size(); ++i) {
-    const auto curr_size = results.est_sizes.at(i);
-    results.precisions.push_back(curr_size ? max_est_overlaps(i) / curr_size : 0.0);
-  }
-
-  Eigen::IOFormat fmt(6, Eigen::DontAlignCols, ", ", "; ", "", "", "[", "]");
-  HYDRA_VLOG(4, "GT: {}", max_gt_overlaps.format(fmt));
-  HYDRA_VLOG(4, "EST: {}", max_est_overlaps.format(fmt));
-
-  const auto total_est_size =
-      std::accumulate(results.est_sizes.begin(), results.est_sizes.end(), size_t{0});
-  results.total_precision =
-      total_est_size ? max_est_overlaps.sum() / total_est_size : 0.0;
-  return results;
 }
 
 template <typename T>
@@ -130,6 +85,7 @@ std::string showVector(const std::vector<T>& vec) {
       ss << ", ";
     }
   }
+
   ss << "]";
   return ss.str();
 }
@@ -145,13 +101,83 @@ std::string showMatrix(const Eigen::MatrixXd& mat) {
         ss << ", ";
       }
     }
+
     ss << "]";
     if (r < mat.rows() - 1) {
       ss << ", ";
     }
   }
+
   ss << "]";
   return ss.str();
+}
+
+}  // namespace
+
+bool RoomMetrics::valid() const { return !gt_sizes.empty() || !est_sizes.empty(); }
+
+RoomMetrics scoreRoomOverlaps(const std::vector<size_t>& gt_sizes,
+                              const std::vector<size_t>& est_sizes,
+                              const Eigen::MatrixXd& recall_overlaps,
+                              const Eigen::MatrixXd& precision_overlaps) {
+  for (const auto matrix : {&recall_overlaps, &precision_overlaps}) {
+    if (matrix->rows() != static_cast<Eigen::Index>(gt_sizes.size()) ||
+        matrix->cols() != static_cast<Eigen::Index>(est_sizes.size())) {
+      throw std::invalid_argument("Room overlap dimensions do not match room sizes");
+    }
+
+    if (!matrix->allFinite() ||
+        (matrix->size() && (matrix->minCoeff() < 0.0 || matrix->maxCoeff() > 1.0))) {
+      throw std::invalid_argument(
+          "Room overlap fractions must be finite and in [0, 1]");
+    }
+  }
+
+  RoomMetrics result;
+  result.gt_sizes = gt_sizes;
+  result.est_sizes = est_sizes;
+  result.recalls.resize(gt_sizes.size(), 0.0);
+  result.precisions.resize(est_sizes.size(), 0.0);
+  if (gt_sizes.empty() || est_sizes.empty()) {
+    return result;
+  }
+
+  double recalled = 0.0;
+  for (size_t i = 0; i < gt_sizes.size(); ++i) {
+    result.recalls[i] = recall_overlaps.row(i).maxCoeff();
+    recalled += result.recalls[i] * gt_sizes[i];
+  }
+
+  double precise = 0.0;
+  for (size_t i = 0; i < est_sizes.size(); ++i) {
+    result.precisions[i] = precision_overlaps.col(i).maxCoeff();
+    precise += result.precisions[i] * est_sizes[i];
+  }
+
+  const auto gt_total = std::accumulate(gt_sizes.begin(), gt_sizes.end(), size_t{0});
+  const auto est_total = std::accumulate(est_sizes.begin(), est_sizes.end(), size_t{0});
+  result.total_recall = gt_total ? recalled / gt_total : 0.0;
+  result.total_precision = est_total ? precise / est_total : 0.0;
+  return result;
+}
+
+RoomMetrics scoreRooms(const RoomIndices& gt_rooms, const RoomIndices& est_rooms) {
+  const auto gt_sizes = getSizes(gt_rooms);
+  const auto est_sizes = getSizes(est_rooms);
+  const auto overlaps = computeOverlap(gt_rooms, est_rooms);
+  auto recall = overlaps;
+  for (size_t i = 0; i < gt_sizes.size(); ++i) {
+    recall.row(i) /= gt_sizes[i] ? gt_sizes[i] : 1;
+  }
+
+  auto precision = overlaps;
+  for (size_t i = 0; i < est_sizes.size(); ++i) {
+    precision.col(i) /= est_sizes[i] ? est_sizes[i] : 1;
+  }
+
+  auto result = scoreRoomOverlaps(gt_sizes, est_sizes, recall, precision);
+  result.overlaps = overlaps;
+  return result;
 }
 
 std::ostream& operator<<(std::ostream& out, const RoomMetrics& results) {

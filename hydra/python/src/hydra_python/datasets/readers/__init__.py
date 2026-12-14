@@ -38,7 +38,7 @@ def discover(dataset, root, *, options=None):
         "3rscan": "*/sequence/_info.txt",
         "arkitscenes": "**/lowres_wide.traj",
         "scannetpp": "*/iphone/nerfstudio/transforms.json",
-        "hm3d": "**/*.basis.glb",
+        "hm3d": "**/*.glb",
         "mp3d": "**/*.glb",
     }
     seen = set()

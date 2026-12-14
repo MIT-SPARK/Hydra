@@ -15,6 +15,17 @@ def print_summary(report, console=None):
     selected.update(
         {name: report[name] for name in ("regions", "connectivity") if name in report}
     )
+    regions = report.get("region_evaluation", report)
+    if "hovsg_overlap" in regions:
+        selected["hovsg_overlap"] = regions["hovsg_overlap"]
+
+    if "gt_room_semantics" in regions:
+        selected["gt_room_semantics"] = {
+            name: value
+            for name, value in regions["gt_room_semantics"].items()
+            if name != "rooms"
+        }
+
     objects = report.get("objects", {})
     selected["objects"] = {
         key: objects[key] for key in ("association", "all", "visible") if key in objects
