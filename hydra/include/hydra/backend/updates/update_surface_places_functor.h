@@ -65,7 +65,7 @@ struct Update2dPlacesCorrector : public CorrectionFunctor {
 
 void declare_config(Update2dPlacesCorrector::Config& config);
 
-struct Update2dPlacesFunctor : public ReconciliationFunctor {
+struct Update2dPlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
     using SemanticAssociation = association::SemanticNearestNode::Config;

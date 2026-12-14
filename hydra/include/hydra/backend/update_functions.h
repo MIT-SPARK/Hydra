@@ -106,12 +106,12 @@ struct CorrectionFunctor {
                            const UpdateInfo::ConstPtr& info) const = 0;
 };
 
-struct ReconciliationFunctor {
-  using Ptr = std::unique_ptr<ReconciliationFunctor>;
+struct UpdateFunctor {
+  using Ptr = std::unique_ptr<UpdateFunctor>;
   using Graph = spark_dsg::SceneGraph;
   using AttrPtr = std::unique_ptr<spark_dsg::NodeAttributes>;
 
-  virtual ~ReconciliationFunctor() = default;
+  virtual ~UpdateFunctor() = default;
   virtual MergeList findMerges(const Graph& graph,
                                const ReconciliationInfo::ConstPtr& info) const;
   virtual AttrPtr mergeAttributes(const Graph& graph,

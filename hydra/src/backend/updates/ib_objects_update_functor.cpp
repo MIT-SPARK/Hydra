@@ -19,7 +19,7 @@ namespace hydra {
 namespace {
 
 static const auto functor_reg =
-    config::RegistrationWithConfig<ReconciliationFunctor,
+    config::RegistrationWithConfig<UpdateFunctor,
                                    IBObjectsUpdateFunctor,
                                    IBObjectsUpdateFunctor::Config>("ObjectsIBFunctor");
 

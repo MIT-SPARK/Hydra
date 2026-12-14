@@ -45,7 +45,7 @@ namespace hydra {
  * @brief Functor to update traversability places in the DSG. This functor should be
  * called with exhaustive merging enabled.
  */
-struct UpdateRegionGrowingTraversabilityFunctor : public ReconciliationFunctor {
+struct UpdateRegionGrowingTraversabilityFunctor : public UpdateFunctor {
   struct Config : public VerbosityConfig {
     //! Layer to update traversability in
     std::string layer = spark_dsg::DsgLayers::TRAVERSABILITY;

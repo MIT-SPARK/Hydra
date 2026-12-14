@@ -52,7 +52,7 @@ struct Reconciler {
     explicit Config(const std::string& name = "reconciler") : VerbosityConfig(name) {}
     VerbosityConfig functor_logging;
     bool enable_node_merging = true;
-    using FunctorConfig = config::VirtualConfig<ReconciliationFunctor, true>;
+    using FunctorConfig = config::VirtualConfig<UpdateFunctor, true>;
 
     //! Ordered operations; each completes merging and cleanup before the next.
     config::OrderedMap<std::string, FunctorConfig> update_functors;
@@ -71,7 +71,7 @@ struct Reconciler {
  private:
   GroupedMergeTracker merge_tracker_;
   std::set<std::string> exhaustive_names_;
-  std::vector<std::pair<std::string, ReconciliationFunctor::Ptr>> functors_;
+  std::vector<std::pair<std::string, UpdateFunctor::Ptr>> functors_;
 };
 
 void declare_config(Reconciler::Config& config);

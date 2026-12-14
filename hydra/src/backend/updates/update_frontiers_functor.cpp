@@ -49,7 +49,7 @@ namespace hydra {
 namespace {
 
 static const auto registration =
-    config::RegistrationWithConfig<ReconciliationFunctor,
+    config::RegistrationWithConfig<UpdateFunctor,
                                    UpdateFrontiersFunctor,
                                    UpdateFrontiersFunctor::Config>(
         "UpdateFrontiersFunctor");

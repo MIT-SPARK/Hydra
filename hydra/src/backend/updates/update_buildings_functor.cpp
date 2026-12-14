@@ -47,7 +47,7 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-static const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
+static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                        UpdateBuildingsFunctor,
                                                        UpdateBuildingsFunctor::Config>(
     "UpdateBuildingsFunctor");

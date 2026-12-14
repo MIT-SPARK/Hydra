@@ -39,7 +39,7 @@
 
 namespace hydra {
 
-struct UpdateFrontiersFunctor : public ReconciliationFunctor {
+struct UpdateFrontiersFunctor : public UpdateFunctor {
   struct Config {
     //! Frontiers within this distance will be checked against places for removal
     double frontier_removal_check_threshold = 4.0;

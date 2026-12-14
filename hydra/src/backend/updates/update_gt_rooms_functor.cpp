@@ -50,7 +50,7 @@ namespace {
 
 using namespace spark_dsg;
 
-const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
+const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                 UpdateGtRoomsFunctor,
                                                 UpdateGtRoomsFunctor::Config>(
     "UpdateGtRoomsFunctor");

@@ -53,7 +53,7 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-static const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
+static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                        Update2dPlacesFunctor,
                                                        Update2dPlacesFunctor::Config>(
     "Update2dPlacesFunctor");
@@ -207,7 +207,7 @@ NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
   return updated;
 }
 
-ReconciliationFunctor::AttrPtr Update2dPlacesFunctor::mergeAttributes(
+UpdateFunctor::AttrPtr Update2dPlacesFunctor::mergeAttributes(
     const Graph& graph, const std::vector<NodeId>& nodes) const {
   cleanup_nodes.insert(nodes.begin(), nodes.end());
   return merge2dPlaceAttributes(graph, nodes);

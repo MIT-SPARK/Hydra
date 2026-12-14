@@ -37,7 +37,7 @@
 
 namespace hydra {
 
-struct UpdateBuildingsFunctor : public ReconciliationFunctor {
+struct UpdateBuildingsFunctor : public UpdateFunctor {
   struct Config {};
 
   explicit UpdateBuildingsFunctor(const Config& config);

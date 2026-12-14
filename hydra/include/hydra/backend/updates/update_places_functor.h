@@ -67,7 +67,7 @@ struct UpdatePlacesCorrector : public CorrectionFunctor {
 
 void declare_config(UpdatePlacesCorrector::Config& config);
 
-struct UpdatePlacesFunctor : public ReconciliationFunctor {
+struct UpdatePlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("update_places") {}
 
@@ -102,9 +102,8 @@ struct UpdatePlacesFunctor : public ReconciliationFunctor {
 
  private:
   inline static const auto registration_ =
-      config::RegistrationWithConfig<ReconciliationFunctor,
-                                     UpdatePlacesFunctor,
-                                     Config>("UpdatePlacesFunctor");
+      config::RegistrationWithConfig<UpdateFunctor, UpdatePlacesFunctor, Config>(
+          "UpdatePlacesFunctor");
 };
 
 void declare_config(UpdatePlacesFunctor::Config& config);

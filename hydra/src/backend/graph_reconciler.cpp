@@ -48,7 +48,7 @@ namespace {
 using spark_dsg::SceneGraph;
 
 void findAndApplyMerges(const VerbosityConfig& config,
-                        const ReconciliationFunctor& functor,
+                        const UpdateFunctor& functor,
                         const ReconciliationInfo::ConstPtr& info,
                         const SceneGraph& source,
                         SharedDsgInfo& target,

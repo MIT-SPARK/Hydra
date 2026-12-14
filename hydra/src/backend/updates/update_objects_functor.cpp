@@ -48,7 +48,7 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-static const auto reg = config::RegistrationWithConfig<ReconciliationFunctor,
+static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                        UpdateObjectsFunctor,
                                                        UpdateObjectsFunctor::Config>(
     "UpdateObjectsFunctor");
@@ -158,7 +158,7 @@ NodeUpdates UpdateObjectsCorrector::call(const SceneGraph&,
   return updated;
 }
 
-ReconciliationFunctor::AttrPtr UpdateObjectsFunctor::mergeAttributes(
+UpdateFunctor::AttrPtr UpdateObjectsFunctor::mergeAttributes(
     const Graph& graph, const std::vector<NodeId>& nodes) const {
   if (!config.allow_connection_merging) {
     return nullptr;

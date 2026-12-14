@@ -5,7 +5,7 @@
 
 namespace hydra {
 
-struct OpenVocabRegionsUpdateFunctor : public ReconciliationFunctor {
+struct OpenVocabRegionsUpdateFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     char id_prefix = 'R';
     std::string source_layer = spark_dsg::DsgLayers::PLACES;

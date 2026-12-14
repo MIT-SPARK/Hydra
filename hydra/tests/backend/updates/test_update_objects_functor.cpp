@@ -46,7 +46,7 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-MergeList callWithUnmerged(const ReconciliationFunctor& functor,
+MergeList callWithUnmerged(const UpdateFunctor& functor,
                            SharedDsgInfo& dsg,
                            const UpdateInfo::ConstPtr& info,
                            bool enable_merging) {

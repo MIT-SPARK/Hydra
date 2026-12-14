@@ -48,7 +48,7 @@ class ZmqReceiver;
 
 namespace hydra {
 
-class ZmqRoomLabelUpdater : public ReconciliationFunctor {
+class ZmqRoomLabelUpdater : public UpdateFunctor {
  public:
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("room_labels") {}

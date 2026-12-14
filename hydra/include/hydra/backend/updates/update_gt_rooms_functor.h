@@ -58,7 +58,7 @@ struct RoomExtents {
   BoundingBoxes room_bounding_boxes;
 };
 
-struct UpdateGtRoomsFunctor : public ReconciliationFunctor {
+struct UpdateGtRoomsFunctor : public UpdateFunctor {
   using Sink = OutputSink<uint64_t, const RoomExtents&>;
   struct Config {
     std::filesystem::path ground_truth_rooms_path;

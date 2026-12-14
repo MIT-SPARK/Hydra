@@ -42,9 +42,9 @@ Finally, you should understand how the `config_utilities` factories work (see [h
 Searching the code-base (both Hydra and Hydra-ROS) may be necessary to find all options for virtual configurations (that the code-base uses liberally).
 Something like
 ```
-grep -rnw . -e "config::RegistrationWithConfig<ReconciliationFunctor"
+grep -rnw . -e "config::RegistrationWithConfig<UpdateFunctor"
 ```
-will identify all registrations of implementations of a particular base class (in this case, `ReconciliationFunctor`).
+will identify all registrations of implementations of a particular base class (in this case, `UpdateFunctor`).
 You may also find searching for `declare_config` definitions useful (to see what gets parsed). Something like
 ```
 grep -rnw . -e "declare_config(.*) {"
@@ -72,7 +72,7 @@ Use `UpdateObjectsCorrector` and `Update2dPlacesCorrector` for geometry derived 
 `UpdatePlacesCorrector` also supports `use_temp_values` to use optimized place estimates.
 These geometry settings belong under `correctors`.
 
-Reconciliation functors read the corrected graph and update the output graph without accessing odometry or optimization state.
+Update functors read the corrected graph and update the output graph without accessing odometry or optimization state.
 They run in configuration order, applying each functor's merges and cleanup before the next functor runs.
 Override `findMerges`, `mergeAttributes`, `cleanup`, and `handleMeshUpdate` as needed; the base implementations return no proposals or attributes and otherwise do nothing.
 Returning no attributes preserves the output node's existing attributes.

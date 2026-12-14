@@ -67,7 +67,7 @@ struct DeformationCorrector : public CorrectionFunctor {
 
 void declare_config(DeformationCorrector::Config& config);
 
-struct GenericUpdateFunctor : public ReconciliationFunctor {
+struct GenericUpdateFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("update_layer") {}
 

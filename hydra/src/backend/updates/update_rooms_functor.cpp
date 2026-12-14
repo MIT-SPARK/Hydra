@@ -47,7 +47,7 @@ namespace hydra {
 namespace {
 
 static const auto reg =
-    config::RegistrationWithConfig<ReconciliationFunctor,
+    config::RegistrationWithConfig<UpdateFunctor,
                                    UpdateRoomsFunctor,
                                    UpdateRoomsFunctor::Config>("UpdateRoomsFunctor");
 

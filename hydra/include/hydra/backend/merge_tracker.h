@@ -41,7 +41,7 @@
 namespace hydra {
 
 struct MergeTracker {
-  using MergeFunc = std::function<ReconciliationFunctor::AttrPtr(
+  using MergeFunc = std::function<UpdateFunctor::AttrPtr(
       const spark_dsg::SceneGraph&, const std::vector<spark_dsg::NodeId>&)>;
 
   size_t applyMerges(const spark_dsg::SceneGraph& unmerged,

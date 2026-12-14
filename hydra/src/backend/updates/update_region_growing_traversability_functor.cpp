@@ -107,7 +107,7 @@ double coveredFraction(const TravNodeAttributes& attrs,
 }  // namespace
 
 static const auto registration =
-    config::RegistrationWithConfig<ReconciliationFunctor,
+    config::RegistrationWithConfig<UpdateFunctor,
                                    UpdateRegionGrowingTraversabilityFunctor,
                                    UpdateRegionGrowingTraversabilityFunctor::Config>(
         "UpdateRegionGrowingTraversabilityFunctor");

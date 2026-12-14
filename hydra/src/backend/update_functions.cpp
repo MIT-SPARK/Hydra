@@ -38,25 +38,24 @@
 
 namespace hydra {
 
-MergeList ReconciliationFunctor::findMerges(const Graph&,
-                                            const ReconciliationInfo::ConstPtr&) const {
+MergeList UpdateFunctor::findMerges(const Graph&,
+                                    const ReconciliationInfo::ConstPtr&) const {
   return {};
 }
 
-ReconciliationFunctor::AttrPtr ReconciliationFunctor::mergeAttributes(
+UpdateFunctor::AttrPtr UpdateFunctor::mergeAttributes(
     const Graph&, const std::vector<spark_dsg::NodeId>&) const {
   return nullptr;
 }
 
-void ReconciliationFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
-                                    SharedDsgInfo&) const {}
-
-void ReconciliationFunctor::handleMeshUpdate(const Graph&,
-                                             const kimera_pgmo::MeshOffsetInfo&) const {
+void UpdateFunctor::cleanup(const ReconciliationInfo::ConstPtr&, SharedDsgInfo&) const {
 }
 
-void ReconciliationFunctor::call(const Graph&,
-                                 SharedDsgInfo&,
-                                 const ReconciliationInfo::ConstPtr&) const {}
+void UpdateFunctor::handleMeshUpdate(const Graph&,
+                                     const kimera_pgmo::MeshOffsetInfo&) const {}
+
+void UpdateFunctor::call(const Graph&,
+                         SharedDsgInfo&,
+                         const ReconciliationInfo::ConstPtr&) const {}
 
 }  // namespace hydra

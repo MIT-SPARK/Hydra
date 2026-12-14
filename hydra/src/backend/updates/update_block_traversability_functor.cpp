@@ -68,7 +68,7 @@ void declare_config(UpdateBlockTraversabilityFunctor::Config& config) {
 }
 
 static const auto registration =
-    config::RegistrationWithConfig<ReconciliationFunctor,
+    config::RegistrationWithConfig<UpdateFunctor,
                                    UpdateBlockTraversabilityFunctor,
                                    UpdateBlockTraversabilityFunctor::Config>(
         "UpdateBlockTraversabilityFunctor");

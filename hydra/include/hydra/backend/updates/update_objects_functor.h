@@ -62,7 +62,7 @@ struct UpdateObjectsCorrector : public CorrectionFunctor {
 
 void declare_config(UpdateObjectsCorrector::Config& config);
 
-struct UpdateObjectsFunctor : public ReconciliationFunctor {
+struct UpdateObjectsFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
     using SemanticAssociation = association::SemanticNearestNode::Config;

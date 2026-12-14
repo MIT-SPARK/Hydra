@@ -28,7 +28,7 @@ struct ComponentInfo {
   std::vector<spark_dsg::NodeId> objects;
 };
 
-class IBObjectsUpdateFunctor : public ReconciliationFunctor {
+class IBObjectsUpdateFunctor : public UpdateFunctor {
  public:
   struct Config : VerbosityConfig {
     char id_prefix = 'O';

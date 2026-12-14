@@ -39,7 +39,7 @@
 
 namespace hydra {
 
-struct UpdateRoomsFunctor : public ReconciliationFunctor {
+struct UpdateRoomsFunctor : public UpdateFunctor {
   using Sink = OutputSink<uint64_t, const RoomFinder&>;
   struct Config {
     RoomFinderConfig room_finder;

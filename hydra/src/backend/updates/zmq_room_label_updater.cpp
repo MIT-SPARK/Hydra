@@ -50,7 +50,7 @@ namespace hydra {
 namespace {
 
 static const auto update_registration =
-    config::RegistrationWithConfig<ReconciliationFunctor,
+    config::RegistrationWithConfig<UpdateFunctor,
                                    ZmqRoomLabelUpdater,
                                    ZmqRoomLabelUpdater::Config>("ZmqRoomLabelUpdater");
 

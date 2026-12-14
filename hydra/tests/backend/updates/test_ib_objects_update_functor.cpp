@@ -28,7 +28,7 @@ void addSegment(SceneGraph& graph,
   graph.emplaceNode(DsgLayers::SEGMENTS, NodeSymbol('s', index), std::move(attrs));
 }
 
-void callWithUnmerged(const ReconciliationFunctor& functor, SharedDsgInfo& dsg) {
+void callWithUnmerged(const UpdateFunctor& functor, SharedDsgInfo& dsg) {
   auto info = std::make_shared<ReconciliationInfo>();
   const auto unmerged = dsg.graph->clone();
   functor.call(*unmerged, dsg, info);
