@@ -40,10 +40,7 @@
 
 namespace hydra {
 
-/**
- * @brief Tool to apply the deformation of the mesh control points to other nodes in the
- * DSG.
- */
+//! Apply the deformation of the mesh control points to node attributes
 class DeformationInterpolator {
  public:
   struct Config : VerbosityConfig {
@@ -56,35 +53,18 @@ class DeformationInterpolator {
   explicit DeformationInterpolator(const Config& config);
 
   /**
-   * @brief Interpolate the node positions based on the deformation graph, using the
-   * temporally closest control points as reference.
+   * @brief Interpolate node attributes using the deformation graph
    *
-   * @param unmerged Odometric source graph, distinct from the destination.
-   * @param dsg Optimized destination graph.
+   * @param odometric Odometric source graph, distinct from the destination.
+   * @param optimized Optimized destination graph.
    * @param info Update information containing deformation graph.
    * @param view View selecting node IDs to update from the odometric source.
    * @return IDs whose attributes were corrected.
    */
-  NodeUpdates interpolate(const spark_dsg::SceneGraph& unmerged,
-                          spark_dsg::SceneGraph& dsg,
+  NodeUpdates interpolate(const spark_dsg::SceneGraph& odometric,
+                          spark_dsg::SceneGraph& optimized,
                           const UpdateInfo::ConstPtr& info,
                           const spark_dsg::LayerView& view) const;
-
-  /**
-   * @brief Interpolate the node positions based on the deformation graph, using the
-   * temporally closest control points as reference.
-   *
-   * @param unmerged Odometric source graph, distinct from the destination.
-   * @param dsg Optimized destination graph.
-   * @param info Update information containing deformation graph.
-   * @param view View selecting node IDs to update from the odometric source.
-   */
-  NodeUpdates interpolateNodePositions(const spark_dsg::SceneGraph& unmerged,
-                                       spark_dsg::SceneGraph& dsg,
-                                       const UpdateInfo::ConstPtr& info,
-                                       const spark_dsg::LayerView& view) const {
-    return interpolate(unmerged, dsg, info, view);
-  }
 };
 
 void declare_config(DeformationInterpolator::Config& config);

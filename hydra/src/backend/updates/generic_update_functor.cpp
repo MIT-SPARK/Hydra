@@ -107,8 +107,7 @@ NodeUpdates DeformationCorrector::call(const SceneGraph& odometric,
   const auto& layer = optimized.getLayer(config.layer);
   active_tracker.clear();  // reset from previous pass
   const auto view = active_tracker.view(layer, false, info->full_update);
-  auto updated = deformation_interpolator.interpolateNodePositions(
-      odometric, optimized, info, view);
+  auto updated = deformation_interpolator.interpolate(odometric, optimized, info, view);
 
   MLOG(1, "{} update: {} nodes", config.layer, layer.numNodes());
   return updated;

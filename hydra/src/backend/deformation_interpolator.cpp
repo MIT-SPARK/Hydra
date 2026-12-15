@@ -128,8 +128,8 @@ void declare_config(DeformationInterpolator::Config& config) {
 DeformationInterpolator::DeformationInterpolator(const Config& config)
     : config(config::checkValid(config)) {}
 
-NodeUpdates DeformationInterpolator::interpolate(const SceneGraph& unmerged,
-                                                 SceneGraph& dsg,
+NodeUpdates DeformationInterpolator::interpolate(const SceneGraph& odometric,
+                                                 SceneGraph& optimized,
                                                  const UpdateInfo::ConstPtr& info,
                                                  const LayerView& view) const {
   if (!info->deformation_graph) {
@@ -150,7 +150,7 @@ NodeUpdates DeformationInterpolator::interpolate(const SceneGraph& unmerged,
       }
     }
 
-    const auto& source = unmerged.getNode(node.id).attributes();
+    const auto& source = odometric.getNode(node.id).attributes();
     const auto timestamp = nodeTimestamp(node.id, source);
     if (!timestamp) {
       continue;
@@ -176,7 +176,7 @@ NodeUpdates DeformationInterpolator::interpolate(const SceneGraph& unmerged,
            spark_dsg::NodeSymbol(entry.id).str(),
            printTransform(transform));
 
-      auto node_ptr = dsg.findNode(entry.id);
+      auto node_ptr = optimized.findNode(entry.id);
       if (!node_ptr) {
         return;
       }

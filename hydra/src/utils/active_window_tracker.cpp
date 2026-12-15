@@ -38,8 +38,6 @@
 #include <spark_dsg/scene_graph_layer.h>
 #include <spark_dsg/scene_graph_node.h>
 
-#include "hydra/utils/logging.h"
-
 namespace hydra {
 
 using spark_dsg::SceneGraphLayer;
