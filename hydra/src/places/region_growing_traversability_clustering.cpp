@@ -52,6 +52,43 @@
 namespace hydra::places {
 namespace {
 
+double supportBoundaryDistance(
+    const RegionGrowingTraversabilityClustering::VoxelSet& projected,
+    const Eigen::Vector3d& position,
+    const Eigen::Vector2d& direction,
+    double voxel_size) {
+  Eigen::Vector2i index = (position.head<2>() / voxel_size).array().floor().cast<int>();
+  Eigen::Vector2i step;
+  Eigen::Vector2d next;
+  Eigen::Vector2d delta;
+  for (int axis = 0; axis < 2; ++axis) {
+    if (std::abs(direction[axis]) < 1.0e-10) {
+      step[axis] = 0;
+      next[axis] = std::numeric_limits<double>::infinity();
+      delta[axis] = std::numeric_limits<double>::infinity();
+      continue;
+    }
+
+    step[axis] = direction[axis] > 0 ? 1 : -1;
+    const auto boundary = (index[axis] + (step[axis] > 0 ? 1 : 0)) * voxel_size;
+    next[axis] = (boundary - position[axis]) / direction[axis];
+    delta[axis] = voxel_size / std::abs(direction[axis]);
+  }
+
+  auto distance = 0.0;
+  while (projected.count(VoxelIndex(index.x(), index.y(), 0))) {
+    distance = next.minCoeff();
+    for (int axis = 0; axis < 2; ++axis) {
+      if (next[axis] <= distance + 1.0e-10) {
+        index[axis] += step[axis];
+        next[axis] += delta[axis];
+      }
+    }
+  }
+
+  return distance;
+}
+
 static const auto registration =
     config::RegistrationWithConfig<TraversabilityClustering,
                                    RegionGrowingTraversabilityClustering,
@@ -498,7 +535,8 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
           ? Eigen::Vector3d(layer.voxel_size / 2.0, layer.voxel_size / 2.0, 0.0)
           : Eigen::Vector3d::Zero();
   const auto centroid_index = region.centroid.cast<int>();
-  if (region.voxels.count(centroid_index)) {
+  std::optional<VoxelIndex> support_index;
+  if (!layer.multi_surface && region.voxels.count(centroid_index)) {
     attrs.position = region.centroid.cast<double>() * layer.voxel_size + offset;
   } else {
     // Centroid is not in the voxel set, pick the closest voxel to the centroid.
@@ -515,6 +553,7 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
     }
 
     attrs.position = closest_index.cast<double>() * layer.voxel_size + offset;
+    support_index = closest_index;
   }
 
   // Compute the boundary from the exterior boundary voxels.
@@ -544,6 +583,26 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
   }
 
   attrs.fromExteriorPoints(points, states);
+
+  if (layer.multi_surface) {
+    VoxelSet projected;
+    for (const auto& index : region.voxels) {
+      projected.insert(VoxelIndex(index.x(), index.y(), 0));
+    }
+
+    // Trace each footprint ray to its first exit from the supported cells.
+    attrs.min_radius = std::numeric_limits<double>::infinity();
+    attrs.max_radius = 0.0;
+    for (size_t i = 0; i < attrs.radii.size(); ++i) {
+      const auto angle = 2.0 * std::acos(-1.0) * i / attrs.radii.size();
+      const Eigen::Vector2d direction(std::cos(angle), std::sin(angle));
+      const auto radius = supportBoundaryDistance(
+          projected, attrs.position, direction, layer.voxel_size);
+      attrs.radii[i] = radius;
+      attrs.min_radius = std::min(attrs.min_radius, radius);
+      attrs.max_radius = std::max(attrs.max_radius, radius);
+    }
+  }
 
   // Active and timing attributes.
   if (layer.multi_surface) {
@@ -589,6 +648,13 @@ void RegionGrowingTraversabilityClustering::updatePlaceNodeAttributes(
     attrs.position.z() = msg.world_T_body().translation().z();
   } else {
     attrs.position.z() = prev_z;
+  }
+
+  if (layer.multi_surface && support_index) {
+    const auto voxel = layer.voxel(*support_index);
+    if (voxel && voxel->height) {
+      attrs.position.z() = *voxel->height;
+    }
   }
 }
 

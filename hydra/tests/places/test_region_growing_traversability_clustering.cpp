@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 #include "hydra/places/region_growing_traversability_clustering.h"
@@ -96,6 +98,49 @@ TEST(RegionGrowingTraversabilityClustering, RevisitsPreviouslyReachableStairs) {
     const auto first = graph.getNode(edge.source).attributes().position.z();
     const auto second = graph.getNode(edge.target).attributes().position.z();
     EXPECT_EQ(first < 2.0, second < 2.0);
+  }
+}
+
+TEST(RegionGrowingTraversabilityClustering, NarrowSupportHasCompleteFootprint) {
+  TraversabilityLayer layer(0.1f, 10);
+  layer.multi_surface = true;
+  for (int y = 0; y < 10; ++y) {
+    const VoxelIndex index(-2, y, 0);
+    auto& block = layer.allocateBlock(layer.blockIndexFromGlobal(index), 10);
+    auto& voxel = block.voxel(layer.voxelIndexFromGlobal(index));
+    voxel.height = 0.05f;
+    voxel.state = spark_dsg::TraversabilityState::TRAVERSABLE;
+  }
+
+  Clustering::Config config;
+  config.num_orientation_bins = 32;
+  Clustering clustering(config);
+  spark_dsg::SceneGraph graph;
+  auto input = std::make_shared<InputData>(nullptr);
+  input->world_T_body.translation() = Eigen::Vector3d(-0.15, 0.5, 0.05);
+  ActiveWindowOutput msg(input);
+  msg.timestamp_ns = 1000000000;
+  clustering.updateGraph(layer, msg, graph, "PLACES");
+  ASSERT_EQ(graph.getLayer("PLACES").numNodes(), 1u);
+  const auto& node = *graph.getLayer("PLACES").nodes().begin();
+  const auto& attrs = node.attributes<spark_dsg::TravNodeAttributes>();
+  for (size_t i = 0; i < attrs.radii.size(); ++i) {
+    const auto angle = 2.0 * std::acos(-1.0) * i / attrs.radii.size();
+    const Eigen::Vector2d direction(std::cos(angle), std::sin(angle));
+    auto expected = std::numeric_limits<double>::infinity();
+    for (int axis = 0; axis < 2; ++axis) {
+      if (std::abs(direction[axis]) < 1.0e-10) {
+        continue;
+      }
+
+      const Eigen::Vector2d lower(-0.2, 0.0);
+      const Eigen::Vector2d upper(-0.1, 1.0);
+      const auto boundary = direction[axis] > 0 ? upper[axis] : lower[axis];
+      expected =
+          std::min(expected, (boundary - attrs.position[axis]) / direction[axis]);
+    }
+
+    EXPECT_NEAR(attrs.radii[i], expected, 1.0e-6);
   }
 }
 
