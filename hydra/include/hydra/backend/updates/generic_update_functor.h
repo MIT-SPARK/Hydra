@@ -36,8 +36,8 @@
 
 #include <config_utilities/virtual_config.h>
 
-#include "hydra/backend/association_strategies.h"
 #include "hydra/backend/deformation_interpolator.h"
+#include "hydra/backend/merge_proposer.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/common/node_matchers.h"
 #include "hydra/utils/active_window_tracker.h"
@@ -52,51 +52,44 @@ struct DeformationCorrector : public CorrectionFunctor {
   } const config;
 
   explicit DeformationCorrector(const Config& config);
-  NodeUpdates call(const spark_dsg::SceneGraph& source,
-                   spark_dsg::SceneGraph& corrected,
+  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
+                   spark_dsg::SceneGraph& optimized,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
   const DeformationInterpolator deformation_interpolator;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<CorrectionFunctor, DeformationCorrector, Config>(
-          "DeformationCorrector");
 };
 
 void declare_config(DeformationCorrector::Config& config);
 
 struct GenericUpdateFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
-    Config() : VerbosityConfig("update_layer") {}
+    using AssocConfig = config::VirtualConfig<AssociationStrategy>;
+
+    Config();
 
     //! Layer to update
     std::string layer;
     //! Enable merging for this update functor
     bool enable_merging = true;
-    //! Validator of association between two nodes
-    config::VirtualConfig<NodeMatcher> matcher{DistanceNodeMatcher::Config{}};
-    //! Association strategy for finding matches to active nodes
-    MergeProposer::Config merge_proposer = {
-        config::VirtualConfig<AssociationStrategy>{association::NearestNode::Config{}}};
+    //! Association strategy for finding matches to active nodes (defaults to nearest)
+    MergeProposer::Config merge_proposer;
+    //! Validator of association between two nodes (defaults to distance)
+    config::VirtualConfig<NodeMatcher> matcher;
   } const config;
 
   explicit GenericUpdateFunctor(const Config& config);
+
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& /* dsg */,
+            SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
                        const ReconciliationInfo::ConstPtr& info) const override;
 
-  std::optional<spark_dsg::NodeId> proposeMerge(
-      const spark_dsg::SceneGraphLayer& layer,
-      const spark_dsg::SceneGraphNode& node) const;
-
   mutable ActiveWindowTracker active_tracker;
-  const std::unique_ptr<NodeMatcher> node_matcher;
   const MergeProposer merge_proposer;
+  const std::unique_ptr<NodeMatcher> node_matcher;
 };
 
 void declare_config(GenericUpdateFunctor::Config& config);

@@ -101,29 +101,38 @@ struct CorrectionFunctor {
 
   virtual ~CorrectionFunctor() = default;
   //! Correct individual geometry from odometry using the current estimates.
-  virtual NodeUpdates call(const Graph& source,
-                           Graph& corrected,
+  virtual NodeUpdates call(const Graph& odometric,
+                           Graph& optimized,
                            const UpdateInfo::ConstPtr& info) const = 0;
 };
 
 struct UpdateFunctor {
   using Ptr = std::unique_ptr<UpdateFunctor>;
   using Graph = spark_dsg::SceneGraph;
+  using MergeIds = std::vector<spark_dsg::NodeId>;
   using AttrPtr = std::unique_ptr<spark_dsg::NodeAttributes>;
 
   virtual ~UpdateFunctor() = default;
-  virtual MergeList findMerges(const Graph& graph,
-                               const ReconciliationInfo::ConstPtr& info) const;
-  virtual AttrPtr mergeAttributes(const Graph& graph,
-                                  const std::vector<spark_dsg::NodeId>& nodes) const;
-  virtual void cleanup(const ReconciliationInfo::ConstPtr& info,
-                       SharedDsgInfo& dsg) const;
-  virtual void handleMeshUpdate(const Graph& graph,
-                                const kimera_pgmo::MeshOffsetInfo& offsets) const;
+
   //! Update the output using corrected individual nodes.
   virtual void call(const Graph& unmerged,
                     SharedDsgInfo& dsg,
                     const ReconciliationInfo::ConstPtr& info) const;
+
+  //! Propose candidate merges between nodes
+  virtual MergeList findMerges(const Graph& graph,
+                               const ReconciliationInfo::ConstPtr& info) const;
+
+  //! Combine multiple node attributes into a single node attribute for a set of merges
+  virtual AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const;
+
+  //! Perform any remaining processing after everything else has been updated
+  virtual void cleanup(const ReconciliationInfo::ConstPtr& info,
+                       SharedDsgInfo& merged) const;
+
+  //! Process any changed mesh connections
+  virtual void handleMeshUpdate(const Graph& graph,
+                                const kimera_pgmo::MeshOffsetInfo& offsets) const;
 };
 
 }  // namespace hydra

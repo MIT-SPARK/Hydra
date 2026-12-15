@@ -53,11 +53,12 @@ MergeList callWithUnmerged(const UpdateFunctor& functor,
                            bool enable_merging) {
   const auto unmerged = dsg.graph->clone();
   UpdatePlacesCorrector::Config correction;
-  correction.use_temp_values = info->places_values != nullptr;
   UpdatePlacesCorrector(correction).call(*unmerged->clone(), *unmerged, info);
+
   spark_dsg::GraphMergeConfig merge_config;
   merge_config.update_archived_attributes = true;
   dsg.graph->mergeGraph(*unmerged, merge_config);
+
   const auto reconciliation = std::make_shared<ReconciliationInfo>(
       ReconciliationInfo{info->timestamp_ns, info->full_update, info->robot_id, {}});
   functor.call(*unmerged, dsg, reconciliation);

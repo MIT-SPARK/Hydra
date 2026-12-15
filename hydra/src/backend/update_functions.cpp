@@ -38,13 +38,15 @@
 
 namespace hydra {
 
+using spark_dsg::NodeId;
+
 MergeList UpdateFunctor::findMerges(const Graph&,
                                     const ReconciliationInfo::ConstPtr&) const {
   return {};
 }
 
-UpdateFunctor::AttrPtr UpdateFunctor::mergeAttributes(
-    const Graph&, const std::vector<spark_dsg::NodeId>&) const {
+auto UpdateFunctor::mergeAttributes(const Graph&, const std::vector<NodeId>&) const
+    -> AttrPtr {
   return nullptr;
 }
 

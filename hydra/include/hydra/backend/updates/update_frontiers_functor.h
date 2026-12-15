@@ -50,8 +50,9 @@ struct UpdateFrontiersFunctor : public UpdateFunctor {
   } const config;
 
   explicit UpdateFrontiersFunctor(const Config& config) : config(config) {}
+
   void cleanup(const ReconciliationInfo::ConstPtr& info,
-               SharedDsgInfo& dsg) const override;
+               SharedDsgInfo& merged) const override;
 
  private:
   struct State {

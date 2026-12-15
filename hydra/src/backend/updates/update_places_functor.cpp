@@ -53,13 +53,44 @@ using MergeId = std::optional<NodeId>;
 void declare_config(UpdatePlacesCorrector::Config& config) {
   config::base<VerbosityConfig>(config);
   config::field(config.layer, "layer");
-  config::field(config.use_temp_values, "use_temp_values");
-  config::field(config.deformation_interpolator, "deformation_interpolator");
 }
 
 UpdatePlacesCorrector::UpdatePlacesCorrector(const Config& config)
-    : config(config::checkValid(config)),
-      deformation_interpolator(config.deformation_interpolator) {}
+    : config(config::checkValid(config)) {}
+
+NodeUpdates UpdatePlacesCorrector::call(const SceneGraph&,
+                                        SceneGraph& unmerged,
+                                        const UpdateInfo::ConstPtr& info) const {
+  ScopedTimer spin_timer("backend/update_places", info->timestamp_ns);
+  if (!unmerged.hasLayer(config.layer)) {
+    return {};
+  }
+
+  const auto& places = unmerged.getLayer(config.layer);
+  active_tracker.clear();  // reset from previous pass
+  const auto view = active_tracker.view(places, false, info->full_update);
+  if (!info->places_values) {
+    return {};
+  }
+
+  NodeUpdates updated;
+  const auto& places_values = *info->places_values;
+  for (const auto& node : view) {
+    if (!places_values.exists(node.id)) {
+      // this happens for the GT version
+      MLOG(4, "missing place {} from places factors.", NodeSymbol(node.id).str());
+      continue;
+    }
+
+    // TODO(nathan) consider updating distance via parents + deformation graph
+    auto& attrs = node.attributes();
+    attrs.position = places_values.at<gtsam::Pose3>(node.id).translation();
+    updated.push_back(node.id);
+  }
+
+  MLOG(2, "Places update: {} nodes", updated.size());
+  return updated;
+}
 
 void declare_config(UpdatePlacesFunctor::Config& config) {
   config::base<VerbosityConfig>(config);
@@ -94,51 +125,6 @@ void UpdatePlacesFunctor::filterMissing(SceneGraph& graph,
       graph.removeNode(node_id);
     }
   }
-}
-
-NodeUpdates UpdatePlacesCorrector::updateFromValues(
-    const LayerView& view, const UpdateInfo::ConstPtr& info) const {
-  if (!info->places_values) {
-    return {};
-  }
-
-  NodeUpdates updated;
-  const auto& places_values = *info->places_values;
-  for (const auto& node : view) {
-    if (!places_values.exists(node.id)) {
-      // this happens for the GT version
-      MLOG(4, "missing place {} from places factors.", NodeSymbol(node.id).str());
-      continue;
-    }
-
-    // TODO(nathan) consider updating distance via parents + deformation graph
-    auto& attrs = node.attributes();
-    attrs.position = places_values.at<gtsam::Pose3>(node.id).translation();
-    updated.push_back(node.id);
-  }
-
-  return updated;
-}
-
-NodeUpdates UpdatePlacesCorrector::call(const SceneGraph& source,
-                                        SceneGraph& unmerged,
-                                        const UpdateInfo::ConstPtr& info) const {
-  ScopedTimer spin_timer("backend/update_places", info->timestamp_ns);
-
-  if (!unmerged.hasLayer(config.layer)) {
-    return {};
-  }
-
-  const auto& places = unmerged.getLayer(config.layer);
-  active_tracker.clear();  // reset from previous pass
-  const auto view = active_tracker.view(places, false, info->full_update);
-
-  auto updated = config.use_temp_values
-                     ? updateFromValues(view, info)
-                     : deformation_interpolator.interpolateNodePositions(
-                           source, unmerged, info, view);
-  MLOG(2, "Places update: {} nodes", updated.size());
-  return updated;
 }
 
 void UpdatePlacesFunctor::call(const SceneGraph& unmerged,

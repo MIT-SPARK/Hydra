@@ -60,8 +60,9 @@ class ZmqRoomLabelUpdater : public UpdateFunctor {
 
   ZmqRoomLabelUpdater(const Config& config);
   virtual ~ZmqRoomLabelUpdater();
-  void call(const spark_dsg::SceneGraph&,
-            SharedDsgInfo& graph,
+
+  void call(const spark_dsg::SceneGraph& unmerged,
+            SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr&) const override;
 
  private:

@@ -38,6 +38,7 @@
 #include <config_utilities/validation.h>
 #include <spark_dsg/scene_graph.h>
 
+#include "hydra/backend/association_strategies.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/timing_utilities.h"
 
@@ -46,13 +47,19 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
-static const auto registration =
+static const auto corrector_registration =
+    config::RegistrationWithConfig<CorrectionFunctor,
+                                   DeformationCorrector,
+                                   DeformationCorrector::Config>(
+        "DeformationCorrector");
+
+static const auto update_registration =
     config::RegistrationWithConfig<UpdateFunctor,
                                    GenericUpdateFunctor,
                                    GenericUpdateFunctor::Config>(
         "GenericUpdateFunctor");
 
-}
+}  // namespace
 
 using timing::ScopedTimer;
 
@@ -67,36 +74,41 @@ DeformationCorrector::DeformationCorrector(const Config& config)
     : config(config::checkValid(config)),
       deformation_interpolator(config.deformation_interpolator) {}
 
+GenericUpdateFunctor::Config::Config()
+    : VerbosityConfig("update_layer"),
+      merge_proposer(AssocConfig{association::NearestNode::Config{}}),
+      matcher(DistanceNodeMatcher::Config{}) {}
+
 void declare_config(GenericUpdateFunctor::Config& config) {
   using namespace config;
   name("GenericUpdateFunctor::Config");
   base<VerbosityConfig>(config);
   field(config.layer, "layer");
   field(config.enable_merging, "enable_merging");
+  field(config.merge_proposer, "merge_proposer");
   config.matcher.setOptional();
   field(config.matcher, "node_matcher");
-  field(config.merge_proposer, "merge_proposer");
   checkCondition(!config.layer.empty(), "layer must be non-empty!");
 }
 
 GenericUpdateFunctor::GenericUpdateFunctor(const Config& config)
     : config(config::checkValid(config)),
-      node_matcher(config.matcher.create()),
-      merge_proposer(config.merge_proposer) {}
+      merge_proposer(config.merge_proposer),
+      node_matcher(config.matcher.create()) {}
 
-NodeUpdates DeformationCorrector::call(const SceneGraph& source,
-                                       SceneGraph& unmerged,
+NodeUpdates DeformationCorrector::call(const SceneGraph& odometric,
+                                       SceneGraph& optimized,
                                        const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_" + config.layer, info->timestamp_ns);
-  if (!unmerged.hasLayer(config.layer)) {
+  if (!optimized.hasLayer(config.layer)) {
     return {};
   }
 
-  const auto& layer = unmerged.getLayer(config.layer);
+  const auto& layer = optimized.getLayer(config.layer);
   active_tracker.clear();  // reset from previous pass
   const auto view = active_tracker.view(layer, false, info->full_update);
-  auto updated =
-      deformation_interpolator.interpolateNodePositions(source, unmerged, info, view);
+  auto updated = deformation_interpolator.interpolateNodePositions(
+      odometric, optimized, info, view);
 
   MLOG(1, "{} update: {} nodes", config.layer, layer.numNodes());
   return updated;

@@ -50,8 +50,9 @@ struct Update2dPlacesCorrector : public CorrectionFunctor {
   } const config;
 
   explicit Update2dPlacesCorrector(const Config& config);
-  NodeUpdates call(const spark_dsg::SceneGraph& /* source */,
-                   spark_dsg::SceneGraph& corrected,
+
+  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
+                   spark_dsg::SceneGraph& optimized,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
@@ -89,10 +90,10 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
   explicit Update2dPlacesFunctor(const Config& config);
 
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& /* dsg */,
+            SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr& info) const override;
 
-  AttrPtr mergeAttributes(const Graph& graph,
+  AttrPtr mergeAttributes(const Graph& unmerged,
                           const std::vector<spark_dsg::NodeId>& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
@@ -101,7 +102,7 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
   bool shouldMerge(const spark_dsg::Place2dNodeAttributes& from_attrs,
                    const spark_dsg::Place2dNodeAttributes& to_attrs) const;
 
-  void cleanup(const ReconciliationInfo::ConstPtr& /* info */,
+  void cleanup(const ReconciliationInfo::ConstPtr& info,
                SharedDsgInfo& dsg) const override;
 
   void handleMeshUpdate(const spark_dsg::SceneGraph& graph,

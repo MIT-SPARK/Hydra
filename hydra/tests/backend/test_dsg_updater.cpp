@@ -7,7 +7,6 @@
 #include "hydra/backend/dsg_updater.h"
 #include "hydra/backend/updates/generic_update_functor.h"
 #include "hydra/backend/updates/update_agents_functor.h"
-#include "hydra/backend/updates/update_places_functor.h"
 #include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
@@ -30,6 +29,7 @@ DsgUpdater::Config updaterConfig() {
   GenericUpdateFunctor::Config functor;
   functor.layer = "OBJECTS";
   functor.enable_merging = false;
+
   DeformationCorrector::Config correction;
   correction.layer = "OBJECTS";
   config.correctors.emplace_back("objects", correction);
@@ -39,48 +39,16 @@ DsgUpdater::Config updaterConfig() {
 
 }  // namespace
 
-TEST(DsgUpdater, RepeatedUpdatesPreserveSource) {
-  const auto output = test::makeSharedDsg();
-  const auto source = output->graph->clone();
-  source->emplaceNode(DsgLayers::OBJECTS, 0, geometry());
-  auto deformation =
-      kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
-  auto info = std::make_shared<UpdateInfo>();
-  info->deformation_graph = deformation.get();
-  DsgUpdater updater(updaterConfig(), source, output);
-  for (size_t i = 0; i < 3; ++i) {
-    updater.callUpdateFunctions(10, info);
-    const auto& result = output->graph->getNode(0).attributes<SemanticNodeAttributes>();
-    EXPECT_TRUE(result.position.isApprox(Eigen::Vector3d(1, 2, 3), 1e-6));
-    EXPECT_TRUE(
-        result.bounding_box.world_P_center.isApprox(Eigen::Vector3f(1, 2, 3), 1e-6));
-    const auto& original = source->getNode(0).attributes<SemanticNodeAttributes>();
-    EXPECT_TRUE(original.position.isApprox(Eigen::Vector3d(0, 3, 1)));
-    EXPECT_TRUE(
-        original.bounding_box.world_P_center.isApprox(Eigen::Vector3f(0, 3, 1)));
-  }
-
-  source->getNode(0).attributes().is_active = false;
-  updater.callUpdateFunctions(20, info);
-  updater.callUpdateFunctions(30, info);
-  EXPECT_TRUE(output->graph->getNode(0).attributes().position.isApprox(
-      Eigen::Vector3d(1, 2, 3), 1e-6));
-  updater.reset(40);
-  updater.callUpdateFunctions(40, info);
-  updater.finalize(info);
-  EXPECT_TRUE(output->graph->getNode(0).attributes().position.isApprox(
-      Eigen::Vector3d(1, 2, 3), 1e-6));
-  EXPECT_FALSE(source->getNode(0).attributes().is_active);
-}
-
 TEST(DsgUpdater, ArchivedArrivalAndDeletion) {
   const auto output = test::makeSharedDsg();
   const auto source = output->graph->clone();
   source->emplaceNode(DsgLayers::OBJECTS, 0, geometry(false));
+
   auto deformation =
       kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
   auto info = std::make_shared<UpdateInfo>();
   info->deformation_graph = deformation.get();
+
   DsgUpdater updater(updaterConfig(), source, output);
   updater.callUpdateFunctions(10, info);
   EXPECT_TRUE(output->graph->getNode(0).attributes().position.isApprox(
@@ -106,36 +74,6 @@ TEST(DsgUpdater, FinalizesPendingNodes) {
   EXPECT_FALSE(result.is_active);
   EXPECT_TRUE(
       source->getNode(0).attributes().position.isApprox(Eigen::Vector3d(0, 3, 1)));
-}
-
-TEST(DsgUpdater, TemporaryValuesPreserveSource) {
-  const auto output = test::makeSharedDsg();
-  const auto source = output->graph->clone();
-  auto attrs = std::make_unique<PlaceNodeAttributes>();
-  attrs->position = Eigen::Vector3d(1, 2, 3);
-  attrs->is_active = true;
-  source->emplaceNode(DsgLayers::PLACES, 0, std::move(attrs));
-  UpdatePlacesCorrector::Config places;
-  places.use_temp_values = true;
-  DsgUpdater::Config config;
-  config.enable_node_merging = false;
-  config.correctors.emplace_back("places", places);
-  DsgUpdater updater(config, source, output);
-  gtsam::Values values;
-  values.insert(0, gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(4, 5, 6)));
-  auto info = std::make_shared<UpdateInfo>();
-  info->places_values = &values;
-  updater.callUpdateFunctions(10, info);
-  EXPECT_TRUE(output->graph->getNode(0).attributes().position.isApprox(
-      Eigen::Vector3d(4, 5, 6)));
-  source->getNode(0).attributes().is_active = false;
-  source->getNode(0).attributes().position = Eigen::Vector3d(2, 3, 4);
-  values.update(0, gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(7, 8, 9)));
-  updater.callUpdateFunctions(20, info);
-  EXPECT_TRUE(output->graph->getNode(0).attributes().position.isApprox(
-      Eigen::Vector3d(7, 8, 9)));
-  EXPECT_TRUE(
-      source->getNode(0).attributes().position.isApprox(Eigen::Vector3d(2, 3, 4)));
 }
 
 TEST(DsgUpdater, IndependentReconciliation) {

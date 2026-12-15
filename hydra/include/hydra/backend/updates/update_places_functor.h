@@ -36,7 +36,6 @@
 #include <config_utilities/factory.h>
 
 #include "hydra/backend/association_strategies.h"
-#include "hydra/backend/deformation_interpolator.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
@@ -46,18 +45,15 @@ namespace hydra {
 struct UpdatePlacesCorrector : public CorrectionFunctor {
   struct Config : VerbosityConfig {
     std::string layer = spark_dsg::DsgLayers::PLACES;
-    bool use_temp_values = false;
-    DeformationInterpolator::Config deformation_interpolator;
   } const config;
 
   explicit UpdatePlacesCorrector(const Config& config);
-  NodeUpdates call(const spark_dsg::SceneGraph& source,
-                   spark_dsg::SceneGraph& corrected,
+
+  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
+                   spark_dsg::SceneGraph& optimized,
                    const UpdateInfo::ConstPtr& info) const override;
-  NodeUpdates updateFromValues(const spark_dsg::LayerView& view,
-                               const UpdateInfo::ConstPtr& info) const;
+
   mutable ActiveWindowTracker active_tracker;
-  const DeformationInterpolator deformation_interpolator;
 
  private:
   inline static const auto registration_ =
@@ -84,15 +80,11 @@ struct UpdatePlacesFunctor : public UpdateFunctor {
 
   explicit UpdatePlacesFunctor(const Config& config);
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& /* dsg */,
+            SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
                        const ReconciliationInfo::ConstPtr& info) const override;
-
-  std::optional<spark_dsg::NodeId> proposeMerge(
-      const spark_dsg::SceneGraphLayer& layer,
-      const spark_dsg::SceneGraphNode& node) const;
 
   void filterMissing(spark_dsg::SceneGraph& graph,
                      const std::list<spark_dsg::NodeId> missing_nodes) const;

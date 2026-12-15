@@ -48,8 +48,9 @@ struct UpdateObjectsCorrector : public CorrectionFunctor {
   } const config;
 
   explicit UpdateObjectsCorrector(const Config& config);
-  NodeUpdates call(const spark_dsg::SceneGraph& /* source */,
-                   spark_dsg::SceneGraph& corrected,
+
+  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
+                   spark_dsg::SceneGraph& optimized,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
@@ -80,7 +81,7 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
   explicit UpdateObjectsFunctor(const Config& config);
 
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& /* dsg */,
+            SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr& info) const override;
 
   AttrPtr mergeAttributes(const Graph& graph,

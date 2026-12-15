@@ -68,18 +68,16 @@ struct UpdateRegionGrowingTraversabilityFunctor : public UpdateFunctor {
   explicit UpdateRegionGrowingTraversabilityFunctor(const Config& config);
 
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
+            SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr& info) const override;
 
- protected:
-  // Reconciliation operations.
-  MergeList findMerges(const spark_dsg::SceneGraph& dsg,
+  MergeList findMerges(const spark_dsg::SceneGraph& graph,
                        const ReconciliationInfo::ConstPtr& info) const override;
 
-  spark_dsg::NodeAttributes::Ptr mergeAttributes(
-      const spark_dsg::SceneGraph& dsg,
-      const std::vector<spark_dsg::NodeId>& merge_ids) const override;
+  AttrPtr mergeAttributes(const spark_dsg::SceneGraph& unmerged,
+                          const MergeIds& merge_ids) const override;
 
+ protected:
   // Processing Steps.
   /**
    * @brief Remove all active window and inactive edges from the graph.
