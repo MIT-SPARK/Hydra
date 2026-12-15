@@ -188,6 +188,8 @@ frontend:
 ```
 
 Set `support_height_below_body_m` for the body poses supplied by your reader.
+Clustering also grows from previously reachable support when new neighboring surfaces become observable, including after the camera moves to another floor.
+
 For open-vocabulary regions, limit the world-Z span of an agglomerative cluster to prevent connected stairs from joining rooms on different floors:
 
 ```yaml

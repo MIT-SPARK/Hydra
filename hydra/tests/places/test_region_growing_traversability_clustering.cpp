@@ -37,4 +37,66 @@ TEST(RegionGrowingTraversabilityClustering, DiagonalGapBlockedBy4Connectivity) {
   EXPECT_FALSE(c4.count(VoxelIndex(1, 1, 0)));
 }
 
+TEST(RegionGrowingTraversabilityClustering, RevisitsPreviouslyReachableStairs) {
+  TraversabilityLayer layer(0.1f, 10);
+  layer.multi_surface = true;
+  const auto add_column = [&layer](int x, int z) {
+    for (int y = 0; y < 3; ++y) {
+      const VoxelIndex index(x, y, z);
+      auto& block = layer.allocateBlock(layer.blockIndexFromGlobal(index), 10);
+      auto& voxel = block.voxel(layer.voxelIndexFromGlobal(index));
+      voxel.height = (z + 0.5f) * layer.voxel_size;
+      voxel.state = spark_dsg::TraversabilityState::TRAVERSABLE;
+      voxel.is_active = true;
+    }
+  };
+  for (int x = 0; x < 3; ++x) {
+    add_column(x, 0);
+    add_column(x, 30);
+  }
+
+  Clustering::Config config;
+  config.max_radius = 0.4f;
+  config.max_height_variation_m = 0.15f;
+  Clustering clustering(config);
+  spark_dsg::SceneGraph graph;
+  auto input = std::make_shared<InputData>(nullptr);
+  input->world_T_body.translation() = Eigen::Vector3d(0.15, 0.15, 0.05);
+  ActiveWindowOutput msg(input);
+  msg.timestamp_ns = 1000000000;
+  clustering.updateGraph(layer, msg, graph, "PLACES");
+  ASSERT_GT(graph.getLayer("PLACES").numNodes(), 0u);
+
+  // New stair support becomes available after the robot moves to another floor.
+  for (auto& block : layer) {
+    for (auto& voxel : block.voxels) {
+      voxel.is_active = false;
+    }
+  }
+
+  for (int x = 0; x < 3; ++x) {
+    add_column(x, 30);
+  }
+
+  for (int x = 3; x < 9; ++x) {
+    add_column(x, 2 * (x - 2));
+  }
+
+  input->world_T_body.translation().z() = 3.05;
+  msg.timestamp_ns += 1000000000;
+  clustering.updateGraph(layer, msg, graph, "PLACES");
+  bool reached_stairs = false;
+  for (const auto& node : graph.getLayer("PLACES").nodes()) {
+    const auto height = node.attributes().position.z();
+    reached_stairs |= height > 1.0 && height < 2.0;
+  }
+
+  EXPECT_TRUE(reached_stairs);
+  for (const auto& edge : graph.getLayer("PLACES").edges()) {
+    const auto first = graph.getNode(edge.source).attributes().position.z();
+    const auto second = graph.getNode(edge.target).attributes().position.z();
+    EXPECT_EQ(first < 2.0, second < 2.0);
+  }
+}
+
 }  // namespace hydra::places

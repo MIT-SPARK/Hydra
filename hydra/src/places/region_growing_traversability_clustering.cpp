@@ -186,9 +186,20 @@ VoxelSet RegionGrowingTraversabilityClustering::initializeVoxels(
                         : VoxelSet();
   for (const auto& [id, region] : regions_) {
     for (const auto& index : region.voxels) {
-      if (candidates.count(index)) {
-        reachable.insert(index);
+      if (!candidates.count(index) || reachable.count(index)) {
+        continue;
       }
+
+      // Revisit known reachable support when new neighboring surfaces appear.
+      const auto connected = growRegion(
+          candidates,
+          index,
+          num_neighbors,
+          [](const VoxelIndex&) { return true; },
+          &layer,
+          config.max_step_m,
+          config.max_slope);
+      reachable.insert(connected.begin(), connected.end());
     }
   }
 
