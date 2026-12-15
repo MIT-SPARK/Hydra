@@ -43,10 +43,9 @@ backend:
   optimize_on_lc: true
   enable_node_merging: true
   correctors:
-    agents: {type: UpdateAgentsCorrector}
-    objects: {type: UpdateObjectsCorrector}
-    surface_places: {type: Update2dPlacesCorrector}
-    places: {type: UpdatePlacesCorrector}
+    AGENTS: {type: UpdateAgentsCorrector}
+    OBJECTS: {type: UpdateObjectsCorrector}
+    MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
     objects:
       type: UpdateObjectsFunctor

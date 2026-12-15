@@ -3,6 +3,7 @@
 #include <gtsam/inference/Symbol.h>
 #include <kimera_pgmo/deformation_graph.h>
 #include <spark_dsg/node_attributes.h>
+#include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
 #include "hydra/backend/deformation_interpolator.h"
@@ -84,6 +85,31 @@ TEST(DeformationInterpolator, TransformsObjectOrientation) {
   const auto& original = source->getNode(0).attributes<ObjectNodeAttributes>();
   EXPECT_TRUE(original.position.isApprox(Eigen::Vector3d(0, 3, 1)));
   EXPECT_TRUE(original.world_R_object.toRotationMatrix().isApprox(original_rotation));
+}
+
+TEST(DeformationInterpolator, UsesAgentTimestamp) {
+  auto output = test::makeSharedDsg();
+  const NodeId id = NodeSymbol('a', 0);
+  output->graph->emplaceNode(
+      2,
+      id,
+      std::make_unique<AgentNodeAttributes>(std::chrono::nanoseconds(10),
+                                            Eigen::Quaterniond::Identity(),
+                                            Eigen::Vector3d(0, 3, 1),
+                                            id),
+      'a');
+  const auto odometric = output->graph->clone();
+  auto deformation =
+      kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
+  auto info = std::make_shared<UpdateInfo>();
+  info->deformation_graph = deformation.get();
+  DeformationInterpolator interpolator(DeformationInterpolator::Config{});
+  const auto& agents = odometric->getLayer(2, 'a');
+  EXPECT_EQ(
+      interpolator.interpolate(*odometric, *output->graph, info, LayerView(agents)),
+      NodeUpdates{id});
+  EXPECT_TRUE(output->graph->getNode(id).attributes().position.isApprox(
+      Eigen::Vector3d(1, 2, 3), 1e-6));
 }
 
 }  // namespace hydra

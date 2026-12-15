@@ -62,10 +62,11 @@ class DsgUpdater {
   using NodeToRobotMap = std::unordered_map<spark_dsg::NodeId, size_t>;
 
   struct Config : public Reconciler::Config {
+    using CorrectorConfig = config::VirtualConfig<CorrectionFunctor, true>;
+
     Config();
-    //! Ordered policies for correcting individual geometry from odometry.
-    config::OrderedMap<std::string, config::VirtualConfig<CorrectionFunctor, true>>
-        correctors;
+    //! Per-layer overrides for deformation-based attribute correction.
+    std::map<std::string, CorrectorConfig> correctors;
     //! If true, reset the private DSG with the unmerged graph on every loop closure
     bool reset_dsg_on_loop_closure = false;
     //! Scene graph export format
@@ -75,8 +76,8 @@ class DsgUpdater {
   } const config;
 
   DsgUpdater(const Config& config,
-             spark_dsg::SceneGraph::Ptr source,
-             SharedDsgInfo::Ptr target);
+             spark_dsg::SceneGraph::Ptr odometric,
+             SharedDsgInfo::Ptr merged);
 
   virtual ~DsgUpdater() = default;
 
@@ -97,26 +98,27 @@ class DsgUpdater {
   //! Process the latest corrected graph without accessing optimization state.
   void reconcileGraph(ReconciliationInfo::ConstPtr info);
   //! Latest corrected geometry, independent of reconciliation state.
-  const spark_dsg::SceneGraph& correctedGraph() const { return *working_graph_; }
+  const spark_dsg::SceneGraph& correctedGraph() const { return *optimized_graph_; }
 
   void callUpdateFunctions(uint64_t timestamp_ns, UpdateInfo::ConstPtr info);
 
   void finalize(UpdateInfo::ConstPtr info);
 
  private:
+  const CorrectionFunctor* getCorrector(spark_dsg::LayerKey layer);
   void markNewNodes();
   void clearNewNodes();
 
   Reconciler reconciler_;
-  std::vector<CorrectionFunctor::Ptr> correctors_;
+  std::map<spark_dsg::LayerKey, CorrectionFunctor::Ptr> correctors_;
 
   bool needs_full_update_ = true;
   std::vector<spark_dsg::NodeId> active_nodes_to_restore_;
   //! Odometric node geometry supplied by the frontend.
-  spark_dsg::SceneGraph::Ptr source_graph_;
+  spark_dsg::SceneGraph::Ptr odometric_graph_;
   //! Optimized attributes for every unmerged source node.
-  std::unique_ptr<spark_dsg::SceneGraph> working_graph_;
-  SharedDsgInfo::Ptr target_dsg_;
+  std::unique_ptr<spark_dsg::SceneGraph> optimized_graph_;
+  SharedDsgInfo::Ptr merged_dsg_;
 };
 
 void declare_config(DsgUpdater::Config& conf);

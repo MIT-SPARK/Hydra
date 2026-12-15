@@ -33,7 +33,6 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
-#include <hydra/backend/graph_reconciler.h>
 #include <hydra/backend/updates/update_frontiers_functor.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
@@ -42,7 +41,7 @@ using namespace spark_dsg;
 
 namespace hydra {
 
-TEST(UpdateFrontiersFunctor, CleanupUsesLatestPoseInRobotPartition) {
+TEST(UpdateFrontiersFunctor, UsesLatestRobotPose) {
   SharedDsgInfo dsg({});
   auto& graph = *dsg.graph;
   ASSERT_TRUE(graph.emplaceNode(
@@ -98,18 +97,19 @@ TEST(UpdateFrontiersFunctor, KeepsCleanupStateLocal) {
   frontier->last_update_time_ns = 10;
   graph.emplaceNode(DsgLayers::PLACES, "f0"_id, std::move(frontier));
   const auto corrected = graph.clone();
-  Reconciler::Config config;
-  config.update_functors.emplace_back("frontiers", UpdateFrontiersFunctor::Config{});
-  Reconciler reconciler(config);
+  UpdateFrontiersFunctor functor({});
   auto info = std::make_shared<ReconciliationInfo>();
-  reconciler.update(*corrected, output, info);
+  functor.cleanup(info, output);
   EXPECT_TRUE(
       graph.getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
   EXPECT_FALSE(
       corrected->getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
 
   corrected->getNode("a0"_id).attributes().position = Eigen::Vector3d(10, 0, 0);
-  reconciler.update(*corrected, output, info);
+  spark_dsg::GraphMergeConfig merge_config;
+  merge_config.update_archived_attributes = true;
+  graph.mergeGraph(*corrected, merge_config);
+  functor.cleanup(info, output);
   EXPECT_TRUE(
       graph.getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
   EXPECT_FALSE(

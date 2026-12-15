@@ -90,7 +90,7 @@ TEST(UpdateAgentsCorrector, AgentUpdate) {
 
   UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, &agent_values, false, {}});
   UpdateAgentsCorrector functor;
-  functor.call(*dsg->graph->clone(), *dsg->graph, info);
+  functor.call(*dsg->graph->clone(), *dsg->graph, {2, 'a'}, info);
 
   {  // external_key == node_id and in values
     const auto& attrs =

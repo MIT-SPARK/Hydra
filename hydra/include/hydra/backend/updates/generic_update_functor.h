@@ -47,13 +47,13 @@ namespace hydra {
 
 struct DeformationCorrector : public CorrectionFunctor {
   struct Config : VerbosityConfig {
-    std::string layer;
     DeformationInterpolator::Config deformation_interpolator;
   } const config;
 
   explicit DeformationCorrector(const Config& config);
   NodeUpdates call(const spark_dsg::SceneGraph& odometric,
                    spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;

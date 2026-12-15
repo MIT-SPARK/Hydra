@@ -53,14 +53,14 @@ should find all definitions.
 
 # Backend Graph Processing
 
-Configure geometry correction separately from graph reconciliation:
+Geometry correction defaults to deformation interpolation for every layer.
+Configure layer-specific overrides separately from graph updates:
 
 ```yaml
 backend:
   correctors:
-    agents: {type: UpdateAgentsCorrector}
-    objects: {type: DeformationCorrector, layer: OBJECTS}
-    places: {type: UpdatePlacesCorrector}
+    AGENTS: {type: UpdateAgentsCorrector}
+    OBJECTS: {type: UpdateObjectsCorrector}
   update_functors:
     objects: {type: GenericUpdateFunctor, layer: OBJECTS}
     rooms: {type: UpdateRoomsFunctor}
@@ -69,8 +69,12 @@ backend:
 Correction functors read odometric attributes and optimization results and update individual nodes in the corrected, unmerged graph.
 They return the IDs whose geometry they updated, allowing reconciliation to preserve annotations on unchanged archived nodes.
 Use `UpdateObjectsCorrector` and `Update2dPlacesCorrector` for geometry derived from the corrected mesh, or `DeformationCorrector` for interpolation from odometric attributes.
-`UpdatePlacesCorrector` also supports `use_temp_values` to use optimized place estimates.
-These geometry settings belong under `correctors`.
+`UpdatePlacesCorrector` uses optimized place estimates directly when configured for `PLACES`.
+The keys under `correctors` are scene graph layer names; each entry replaces deformation correction for that layer.
+For example, `MESH_PLACES: {type: Update2dPlacesCorrector}` selects mesh-based correction for surface places while leaving `PLACES` on deformation interpolation.
+`AGENTS` selects the robot partitions, independently of `OBJECTS`.
+Use `type: ''` to disable correction for a layer.
+New layers and robot partitions receive the same policies when they first arrive.
 
 Update functors read the corrected graph and update the output graph without accessing odometry or optimization state.
 They run in configuration order, applying each functor's merges and cleanup before the next functor runs.

@@ -46,6 +46,7 @@ struct UpdateAgentsCorrector : public CorrectionFunctor {
 
   NodeUpdates call(const spark_dsg::SceneGraph& odometric,
                    spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
                    const UpdateInfo::ConstPtr& info) const override;
 
   const Config config;

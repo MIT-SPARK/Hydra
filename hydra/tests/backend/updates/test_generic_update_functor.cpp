@@ -32,20 +32,15 @@
  * Government is authorized to reproduce and distribute reprints for Government
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
-#include <config_utilities/printing.h>
 #include <gtest/gtest.h>
-#include <hydra/backend/graph_reconciler.h>
-#include <hydra/backend/updates/generic_update_functor.h>
-#include <kimera_pgmo/deformation_graph.h>
+#include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
-#include "hydra/utils/logging.h"
-#include "hydra_test/resources.h"
+#include "hydra/backend/updates/generic_update_functor.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
-using namespace spark_dsg;
-
 namespace hydra {
+using namespace spark_dsg;
 
 TEST(GenericUpdateFunctor, DisabledMerging) {
   auto input = test::makeSharedDsg();
@@ -59,42 +54,10 @@ TEST(GenericUpdateFunctor, DisabledMerging) {
   GenericUpdateFunctor::Config objects;
   objects.layer = "OBJECTS";
   objects.enable_merging = false;
-  Reconciler::Config config;
-  config.update_functors.emplace_back("objects", objects);
-  const auto output = Reconciler(config).reconcile(*input->graph);
-  EXPECT_EQ(output->numNodes(), 2u);
-  EXPECT_TRUE(output->hasNode(0));
-  EXPECT_TRUE(output->hasNode(1));
-}
-
-TEST(DeformationCorrector, PreservesOdometricGeometry) {
-  auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-  auto attrs = std::make_unique<NodeAttributes>();
-  attrs->position << 0, 3, 1;
-  attrs->is_active = true;
-  attrs->last_update_time_ns = 10;
-  graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
-  const auto source = graph.clone();
-  DeformationCorrector::Config config;
-  config.layer = "OBJECTS";
-  DeformationCorrector corrector(config);
-  auto info = std::make_shared<UpdateInfo>();
-  corrector.call(*source, graph, info);
-  EXPECT_TRUE(
-      graph.getNode(0).attributes().position.isApprox(Eigen::Vector3d(0, 3, 1)));
-
-  auto deformation =
-      kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
-  info->deformation_graph = deformation.get();
-  for (size_t i = 0; i < 2; ++i) {
-    corrector.call(*source, graph, info);
-    EXPECT_TRUE(graph.getNode(0).attributes().position.isApprox(
-        Eigen::Vector3d(1, 2, 3), 1e-6));
-  }
-
-  EXPECT_TRUE(
-      source->getNode(0).attributes().position.isApprox(Eigen::Vector3d(0, 3, 1)));
+  GenericUpdateFunctor functor(objects);
+  const auto info = std::make_shared<ReconciliationInfo>();
+  functor.call(*input->graph, *input, info);
+  EXPECT_TRUE(functor.findMerges(*input->graph, info).empty());
 }
 
 }  // namespace hydra

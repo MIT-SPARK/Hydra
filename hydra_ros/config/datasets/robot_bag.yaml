@@ -30,8 +30,7 @@ frontend:
       - {type: TraversabilityVisualizer}
 backend:
   correctors:
-    agents: {type: UpdateAgentsCorrector}
-    places: {type: DeformationCorrector, layer: PLACES}
+    AGENTS: {type: UpdateAgentsCorrector}
   update_functors:
     places: {type: UpdateRegionGrowingTraversabilityFunctor, layer: PLACES}
   pgmo:

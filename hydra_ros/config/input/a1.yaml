@@ -53,9 +53,9 @@ backend:
   min_mesh_separation_s: 10
   optimize_on_lc: true
   correctors:
-    agents: {type: UpdateAgentsCorrector}
-    objects: {type: UpdateObjectsCorrector}
-    surface_places: {type: Update2dPlacesCorrector}
+    AGENTS: {type: UpdateAgentsCorrector}
+    OBJECTS: {type: UpdateObjectsCorrector}
+    MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
     objects: {type: UpdateObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}

@@ -94,11 +94,11 @@ void ZmqRoomLabelUpdater::checkForUpdates() {
 }
 
 void ZmqRoomLabelUpdater::call(const SceneGraph&,
-                               SharedDsgInfo& dsg,
+                               SharedDsgInfo& merged,
                                const ReconciliationInfo::ConstPtr&) const {
   // start critical section for reading from room label map
   std::lock_guard<std::mutex> lock(mutex_);
-  const auto& rooms = dsg.graph->getLayer(DsgLayers::ROOMS);
+  const auto& rooms = merged.graph->getLayer(DsgLayers::ROOMS);
   for (const auto& node : rooms.nodes()) {
     const auto iter = room_name_map_.find(node.id);
     if (iter == room_name_map_.end()) {

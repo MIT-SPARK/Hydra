@@ -13,9 +13,8 @@ frontend:
   pose_graph_tracker: {min_pose_separation: 0.1, rotation_separation_weight: 1.0, min_time_separation_s: 1.0}
 backend:
   correctors:
-    agents: {type: UpdateAgentsCorrector}
-    objects: {type: UpdateObjectsCorrector}
-    places: {type: UpdatePlacesCorrector}
+    AGENTS: {type: UpdateAgentsCorrector}
+    OBJECTS: {type: UpdateObjectsCorrector}
   update_functors:
     objects: {type: UpdateObjectsFunctor}
     places: {type: UpdatePlacesFunctor}

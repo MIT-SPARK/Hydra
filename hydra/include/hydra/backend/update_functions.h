@@ -95,6 +95,7 @@ struct ReconciliationInfo {
   std::vector<spark_dsg::NodeId> new_nodes = {};
 };
 
+//! Use one correction policy instance per layer partition.
 struct CorrectionFunctor {
   using Ptr = std::unique_ptr<CorrectionFunctor>;
   using Graph = spark_dsg::SceneGraph;
@@ -103,6 +104,7 @@ struct CorrectionFunctor {
   //! Correct individual geometry from odometry using the current estimates.
   virtual NodeUpdates call(const Graph& odometric,
                            Graph& optimized,
+                           spark_dsg::LayerKey layer,
                            const UpdateInfo::ConstPtr& info) const = 0;
 };
 

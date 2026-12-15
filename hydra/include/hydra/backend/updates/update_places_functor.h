@@ -44,21 +44,16 @@ namespace hydra {
 
 struct UpdatePlacesCorrector : public CorrectionFunctor {
   struct Config : VerbosityConfig {
-    std::string layer = spark_dsg::DsgLayers::PLACES;
   } const config;
 
   explicit UpdatePlacesCorrector(const Config& config);
 
   NodeUpdates call(const spark_dsg::SceneGraph& odometric,
                    spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<CorrectionFunctor, UpdatePlacesCorrector, Config>(
-          "UpdatePlacesCorrector");
 };
 
 void declare_config(UpdatePlacesCorrector::Config& config);

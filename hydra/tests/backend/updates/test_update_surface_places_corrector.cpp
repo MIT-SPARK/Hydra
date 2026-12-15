@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
-#include <hydra/backend/dsg_updater.h>
 #include <hydra/backend/updates/update_surface_places_functor.h>
 #include <spark_dsg/node_attributes.h>
+#include <spark_dsg/scene_graph.h>
 
 namespace hydra {
 
-TEST(Update2dPlacesFunctor, UsesOptimizedMesh) {
+TEST(Update2dPlacesCorrector, UsesOptimizedMesh) {
   using namespace spark_dsg;
   auto output = std::make_shared<SharedDsgInfo>(SharedDsgInfo::Config{});
   SceneGraph::Ptr source = output->graph->empty_like();
@@ -23,19 +23,13 @@ TEST(Update2dPlacesFunctor, UsesOptimizedMesh) {
   attrs->boundary = std::vector<Eigen::Vector3d>(4, Eigen::Vector3d(10, 10, 0));
   attrs->is_active = true;
   source->emplaceNode(DsgLayers::MESH_PLACES, 0, std::move(attrs));
-  DsgUpdater::Config config;
-  config.enable_node_merging = false;
-  config.correctors.emplace_back("surface_places", Update2dPlacesCorrector::Config{});
-  config.update_functors.emplace_back("surface_places",
-                                      Update2dPlacesFunctor::Config{});
-  DsgUpdater updater(config, source, output);
+  output->graph->mergeGraph(*source);
   auto info = std::make_shared<UpdateInfo>();
-  const auto update = updater.correctGraph(10, info);
-  const auto& corrected =
-      updater.correctedGraph().getNode(0).attributes<Place2dNodeAttributes>();
-  EXPECT_TRUE(corrected.ellipse_centroid.isApprox(Eigen::Vector3d(1, 1, 2)));
-  updater.reconcileGraph(update);
+  Update2dPlacesCorrector corrector(Update2dPlacesCorrector::Config{});
+  corrector.call(
+      *source, *output->graph, *source->getLayerKey(DsgLayers::MESH_PLACES), info);
   const auto& result = output->graph->getNode(0).attributes<Place2dNodeAttributes>();
+  EXPECT_TRUE(result.ellipse_centroid.isApprox(Eigen::Vector3d(1, 1, 2)));
   EXPECT_TRUE(result.position.isApprox(Eigen::Vector3d(1, 1, 2)));
   ASSERT_EQ(result.boundary.size(), 4u);
   EXPECT_TRUE(result.boundary.front().isApprox(Eigen::Vector3d(0, 0, 2)));

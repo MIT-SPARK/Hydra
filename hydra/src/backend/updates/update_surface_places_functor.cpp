@@ -53,6 +53,12 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
+const auto corrector_registration =
+    config::RegistrationWithConfig<CorrectionFunctor,
+                                   Update2dPlacesCorrector,
+                                   Update2dPlacesCorrector::Config>(
+        "Update2dPlacesCorrector");
+
 static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                        Update2dPlacesFunctor,
                                                        Update2dPlacesFunctor::Config>(
@@ -144,7 +150,6 @@ using timing::ScopedTimer;
 
 void declare_config(Update2dPlacesCorrector::Config& config) {
   config::base<VerbosityConfig>(config);
-  config::field(config.layer, "layer");
   config::field(config.connection_ellipse_scale_factor,
                 "connection_ellipse_scale_factor");
   config::check(config.connection_ellipse_scale_factor,
@@ -172,20 +177,21 @@ Update2dPlacesFunctor::Update2dPlacesFunctor(const Config& config)
     : config(config), merge_proposer(config.merge_proposer) {}
 
 NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
-                                          SceneGraph& unmerged,
+                                          SceneGraph& optimized,
+                                          spark_dsg::LayerKey layer,
                                           const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_2d_places", info->timestamp_ns);
-  const auto layer = unmerged.findLayer(config.layer);
-  if (!layer) {
+  const auto nodes = optimized.findLayer(layer.layer, layer.partition);
+  if (!nodes) {
     return {};
   }
 
   active_tracker.clear();  // reset from previous pass
-  const auto view = active_tracker.view(*layer, false, info->full_update);
+  const auto view = active_tracker.view(*nodes, false, info->full_update);
 
   NodeUpdates updated;
   size_t num_changed = 0;
-  const auto mesh = unmerged.mesh();
+  const auto mesh = optimized.mesh();
   for (const auto& node : view) {
     auto attrs = node.tryAttributes<Place2dNodeAttributes>();
     if (!attrs || attrs->mesh_connections.empty()) {
@@ -207,10 +213,10 @@ NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
   return updated;
 }
 
-UpdateFunctor::AttrPtr Update2dPlacesFunctor::mergeAttributes(
-    const Graph& graph, const std::vector<NodeId>& nodes) const {
+auto Update2dPlacesFunctor::mergeAttributes(const Graph& unmerged,
+                                            const MergeIds& nodes) const -> AttrPtr {
   cleanup_nodes.insert(nodes.begin(), nodes.end());
-  return merge2dPlaceAttributes(graph, nodes);
+  return merge2dPlaceAttributes(unmerged, nodes);
 }
 
 void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
@@ -283,11 +289,11 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from_attrs,
 }
 
 void Update2dPlacesFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
-                                    SharedDsgInfo& dsg) const {
-  auto& graph = *dsg.graph;
+                                    SharedDsgInfo& merged) const {
+  auto& graph = *merged.graph;
   auto mesh = graph.mesh();
 
-  std::lock_guard<std::mutex> lock(dsg.mutex);
+  std::lock_guard<std::mutex> lock(merged.mutex);
   const auto places_layer = graph.findLayer(DsgLayers::MESH_PLACES);
   if (!places_layer || !mesh) {
     return;

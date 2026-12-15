@@ -45,6 +45,15 @@
 #include "hydra/utils/timing_utilities.h"
 
 namespace hydra {
+namespace {
+
+const auto corrector_registration =
+    config::RegistrationWithConfig<CorrectionFunctor,
+                                   UpdatePlacesCorrector,
+                                   UpdatePlacesCorrector::Config>(
+        "UpdatePlacesCorrector");
+
+}  // namespace
 
 using namespace spark_dsg;
 using timing::ScopedTimer;
@@ -52,21 +61,21 @@ using MergeId = std::optional<NodeId>;
 
 void declare_config(UpdatePlacesCorrector::Config& config) {
   config::base<VerbosityConfig>(config);
-  config::field(config.layer, "layer");
 }
 
 UpdatePlacesCorrector::UpdatePlacesCorrector(const Config& config)
     : config(config::checkValid(config)) {}
 
 NodeUpdates UpdatePlacesCorrector::call(const SceneGraph&,
-                                        SceneGraph& unmerged,
+                                        SceneGraph& optimized,
+                                        spark_dsg::LayerKey layer,
                                         const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_places", info->timestamp_ns);
-  if (!unmerged.hasLayer(config.layer)) {
+  if (!optimized.hasLayer(layer.layer, layer.partition)) {
     return {};
   }
 
-  const auto& places = unmerged.getLayer(config.layer);
+  const auto& places = optimized.getLayer(layer.layer, layer.partition);
   active_tracker.clear();  // reset from previous pass
   const auto view = active_tracker.view(places, false, info->full_update);
   if (!info->places_values) {

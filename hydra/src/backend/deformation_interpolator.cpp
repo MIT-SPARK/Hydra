@@ -72,6 +72,11 @@ std::optional<uint64_t> nodeTimestamp(NodeId id, const NodeAttributes& attrs) {
     return attrs.last_update_time_ns;
   }
 
+  const auto agent = dynamic_cast<const AgentNodeAttributes*>(&attrs);
+  if (agent) {
+    return agent->timestamp.count();
+  }
+
   const auto object = dynamic_cast<const KhronosObjectAttributes*>(&attrs);
   if (object && !object->last_observed_ns.empty()) {
     return object->last_observed_ns.back();

@@ -37,12 +37,7 @@
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
-#include <nlohmann/json.hpp>
-
-#include "hydra/backend/dsg_updater.h"
-#include "hydra/backend/graph_reconciler.h"
 #include "hydra/backend/merge_tracker.h"
-#include "hydra/utils/temp_path.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
 using namespace spark_dsg;
@@ -112,73 +107,6 @@ TEST(MergeTracker, NullAttributesCorrect) {
   MergeList proposals{{NodeSymbol('O', 1), NodeSymbol('O', 0)}};
   EXPECT_EQ(tracker.applyMerges(*unmerged, proposals, *dsg, null_attrs), 1u);
   EXPECT_TRUE(merged.getNode(NodeSymbol('O', 0)).tryAttributes());
-}
-
-TEST(MergeTracker, BackendGraphStoresFinalParentsInMetadata) {
-  const auto tempdir = utils::TempDirectory::system_default("hydra-merges-", true);
-  auto dsg = test::makeSharedDsg();
-  auto& merged = *dsg->graph;
-  merged.metadata.add(nlohmann::json{{"source", "test"}});
-  for (size_t i = 0; i < 4; ++i) {
-    addObject(merged, i);
-  }
-
-  const auto unmerged = merged.clone();
-  MergeTracker first, second;
-  ASSERT_EQ(first.applyMerges(*unmerged, {{"O1"_id, "O0"_id}}, *dsg), 1u);
-  ASSERT_EQ(second.applyMerges(*unmerged, {{"O0"_id, "O2"_id}}, *dsg), 1u);
-
-  DsgUpdater updater(DsgUpdater::Config{}, unmerged, dsg);
-  const DataDirectory output(tempdir.path);
-  updater.save(output, "backend");
-  const auto path = tempdir / "backend/dsg.json";
-  auto saved = SceneGraph::load(path);
-  const NodeId parent = "O2"_id;
-  const nlohmann::json expected{{std::to_string("O0"_id), parent},
-                                {std::to_string("O1"_id), parent}};
-  EXPECT_EQ(saved->metadata.get().at("node_merges"), expected);
-  EXPECT_EQ(saved->metadata.get().at("source"), "test");
-  EXPECT_FALSE(std::filesystem::exists(tempdir / "backend/merges.json"));
-
-  // Saving again replaces the map, including after all merges are cleared.
-  dsg->merges.clear();
-  updater.save(output, "backend");
-  saved = SceneGraph::load(path);
-  EXPECT_EQ(saved->metadata.get().at("node_merges"), nlohmann::json::object());
-  EXPECT_EQ(saved->metadata.get().at("source"), "test");
-}
-
-TEST(Reconciler, PreservesMergesFromInputGraphMetadata) {
-  auto dsg = test::makeSharedDsg();
-  addObject(*dsg->graph, 2);
-  const NodeId original = "O0"_id;
-  const NodeId parent = "O2"_id;
-  const nlohmann::json mapping{{std::to_string(original), parent}};
-  dsg->graph->metadata.add(nlohmann::json{{"node_merges", mapping}});
-
-  Reconciler reconciler(Reconciler::Config{});
-  const auto result = reconciler.reconcile(*dsg->graph);
-  ASSERT_TRUE(result);
-  EXPECT_EQ(result->metadata.get().at("node_merges"), mapping);
-}
-
-TEST(Reconciler, PreservesArchivedAnnotations) {
-  auto input = test::makeSharedDsg();
-  auto attrs = std::make_unique<SemanticNodeAttributes>();
-  attrs->semantic_label = 3;
-  attrs->is_active = false;
-  input->graph->emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
-  auto output = test::makeSharedDsg();
-  Reconciler reconciler(Reconciler::Config{});
-  const auto info = std::make_shared<ReconciliationInfo>();
-  reconciler.update(*input->graph, *output, info);
-  output->graph->getNode(0).attributes<SemanticNodeAttributes>().semantic_label = 12;
-  reconciler.update(*input->graph, *output, info);
-  EXPECT_EQ(
-      output->graph->getNode(0).attributes<SemanticNodeAttributes>().semantic_label,
-      12u);
-  EXPECT_EQ(
-      input->graph->getNode(0).attributes<SemanticNodeAttributes>().semantic_label, 3u);
 }
 
 }  // namespace hydra

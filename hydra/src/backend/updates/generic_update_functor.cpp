@@ -65,9 +65,7 @@ using timing::ScopedTimer;
 
 void declare_config(DeformationCorrector::Config& config) {
   config::base<VerbosityConfig>(config);
-  config::field(config.layer, "layer");
   config::field(config.deformation_interpolator, "deformation_interpolator");
-  config::checkCondition(!config.layer.empty(), "layer must be non-empty!");
 }
 
 DeformationCorrector::DeformationCorrector(const Config& config)
@@ -98,18 +96,19 @@ GenericUpdateFunctor::GenericUpdateFunctor(const Config& config)
 
 NodeUpdates DeformationCorrector::call(const SceneGraph& odometric,
                                        SceneGraph& optimized,
+                                       spark_dsg::LayerKey layer,
                                        const UpdateInfo::ConstPtr& info) const {
-  ScopedTimer spin_timer("backend/update_" + config.layer, info->timestamp_ns);
-  if (!optimized.hasLayer(config.layer)) {
+  ScopedTimer spin_timer("backend/update_" + layer.str(), info->timestamp_ns);
+  if (!optimized.hasLayer(layer.layer, layer.partition)) {
     return {};
   }
 
-  const auto& layer = optimized.getLayer(config.layer);
+  const auto& nodes = optimized.getLayer(layer.layer, layer.partition);
   active_tracker.clear();  // reset from previous pass
-  const auto view = active_tracker.view(layer, false, info->full_update);
+  const auto view = active_tracker.view(nodes, false, info->full_update);
   auto updated = deformation_interpolator.interpolate(odometric, optimized, info, view);
 
-  MLOG(1, "{} update: {} nodes", config.layer, layer.numNodes());
+  MLOG(1, "{} update: {} nodes", layer.layer, nodes.numNodes());
   return updated;
 }
 

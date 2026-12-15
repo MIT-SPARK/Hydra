@@ -40,6 +40,9 @@
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <stdexcept>
+
+#include "hydra/backend/updates/generic_update_functor.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/pgmo_mesh_traits.h"  // IWYU pragma: keep
 #include "hydra/utils/timing_utilities.h"
@@ -65,24 +68,30 @@ void declare_config(DsgUpdater::Config& config) {
 }
 
 DsgUpdater::DsgUpdater(const Config& config,
-                       SceneGraph::Ptr source,
-                       SharedDsgInfo::Ptr target)
+                       SceneGraph::Ptr odometric,
+                       SharedDsgInfo::Ptr merged)
     : config(config::checkValid(config)),
       reconciler_(config),
-      source_graph_(source),
-      working_graph_(source->empty_like()),
-      target_dsg_(target) {
+      odometric_graph_(odometric),
+      optimized_graph_(odometric->empty_like()),
+      merged_dsg_(merged) {
+  std::set<LayerKey> layers;
   for (const auto& [name, corrector] : config.correctors) {
-    if (corrector) {
-      correctors_.push_back(corrector.create());
+    const auto key = odometric_graph_->getLayerKey(name);
+    if (!key) {
+      throw std::invalid_argument("Unknown corrector layer: " + name);
+    }
+
+    if (name != DsgLayers::AGENTS && !layers.insert(*key).second) {
+      throw std::invalid_argument("Duplicate corrector layer: " + name);
     }
   }
 }
 
 void DsgUpdater::save(const DataDirectory& output, const std::string& label) const {
-  std::lock_guard<std::mutex> graph_lock(target_dsg_->mutex);
-  target_dsg_->updateMergesMetadata();
-  saveSceneGraph(*target_dsg_->graph,
+  std::lock_guard<std::mutex> graph_lock(merged_dsg_->mutex);
+  merged_dsg_->updateMergesMetadata();
+  saveSceneGraph(*merged_dsg_->graph,
                  output.path(label),
                  config.save_graph_mode,
                  config.save_mesh_mode);
@@ -91,13 +100,13 @@ void DsgUpdater::save(const DataDirectory& output, const std::string& label) con
 void DsgUpdater::reset(uint64_t timestamp_ns) {
   ScopedTimer timer("dsg_updater/reset_dsg", timestamp_ns, true, 1, false);
   constexpr bool reset_mesh = false;
-  std::lock_guard<std::mutex> graph_lock(target_dsg_->mutex);
-  target_dsg_->graph->clear(reset_mesh);
-  working_graph_->clear();
-  working_graph_->mergeGraph(*source_graph_);
-  working_graph_->setMesh(target_dsg_->graph->mesh());
-  target_dsg_->graph->mergeGraph(*working_graph_);
-  target_dsg_->merges.clear();
+  std::lock_guard<std::mutex> graph_lock(merged_dsg_->mutex);
+  merged_dsg_->graph->clear(reset_mesh);
+  optimized_graph_->clear();
+  optimized_graph_->mergeGraph(*odometric_graph_);
+  optimized_graph_->setMesh(merged_dsg_->graph->mesh());
+  merged_dsg_->graph->mergeGraph(*optimized_graph_);
+  merged_dsg_->merges.clear();
   reconciler_.reset();
   needs_full_update_ = true;
 }
@@ -105,15 +114,48 @@ void DsgUpdater::reset(uint64_t timestamp_ns) {
 void DsgUpdater::handleMeshUpdate(uint64_t timestamp_ns,
                                   const kimera_pgmo::MeshOffsetInfo& offsets) {
   ScopedTimer spin_timer("dsg_updater/update_layers", timestamp_ns);
-  reconciler_.handleMeshUpdate(*target_dsg_->graph, offsets);
+  reconciler_.handleMeshUpdate(*merged_dsg_->graph, offsets);
+}
+
+const CorrectionFunctor* DsgUpdater::getCorrector(LayerKey layer) {
+  const auto iter = correctors_.find(layer);
+  if (iter != correctors_.end()) {
+    return iter->second.get();
+  }
+
+  const Config::CorrectorConfig* selected = nullptr;
+  for (const auto& [name, corrector] : config.correctors) {
+    if (name != DsgLayers::AGENTS && *odometric_graph_->getLayerKey(name) == layer) {
+      selected = &corrector;
+      break;
+    }
+  }
+
+  const auto agents = config.correctors.find(DsgLayers::AGENTS);
+  const auto agent_layer = odometric_graph_->getLayerKey(DsgLayers::AGENTS);
+  if (!selected && agents != config.correctors.end() && agent_layer &&
+      layer.partition != 0 && layer.layer == agent_layer->layer) {
+    selected = &agents->second;
+  }
+
+  CorrectionFunctor::Ptr corrector;
+  if (selected) {
+    corrector = *selected ? selected->create() : nullptr;
+  } else {
+    corrector = std::make_unique<DeformationCorrector>(DeformationCorrector::Config{});
+  }
+
+  const auto result = corrector.get();
+  correctors_.emplace(layer, std::move(corrector));
+  return result;
 }
 
 void DsgUpdater::markNewNodes() {
   // Include nodes received after leaving the active window in one update.
-  for (const auto& layer : source_graph_->layers()) {
+  for (const auto& layer : odometric_graph_->all_layers()) {
     for (const auto& node : layer.nodes()) {
       auto& attrs = node.attributes();
-      if (source_graph_->checkNode(node.id) == NodeStatus::NEW && !attrs.is_active) {
+      if (odometric_graph_->checkNode(node.id) == NodeStatus::NEW && !attrs.is_active) {
         attrs.is_active = true;
         active_nodes_to_restore_.push_back(node.id);
       }
@@ -131,11 +173,16 @@ ReconciliationInfo::ConstPtr DsgUpdater::correctGraph(uint64_t timestamp_ns,
   }
 
   markNewNodes();
-  working_graph_->mergeGraph(*source_graph_);
-  working_graph_->setMesh(target_dsg_->graph->mesh());
+  optimized_graph_->mergeGraph(*odometric_graph_);
+  optimized_graph_->setMesh(merged_dsg_->graph->mesh());
   NodeUpdates updated;
-  for (const auto& corrector : correctors_) {
-    auto nodes = corrector->call(*source_graph_, *working_graph_, info);
+  for (const auto& layer : optimized_graph_->all_layers()) {
+    const auto corrector = getCorrector(layer.id);
+    if (!corrector) {
+      continue;
+    }
+
+    auto nodes = corrector->call(*odometric_graph_, *optimized_graph_, layer.id, info);
     updated.insert(updated.end(), nodes.begin(), nodes.end());
   }
 
@@ -146,7 +193,7 @@ ReconciliationInfo::ConstPtr DsgUpdater::correctGraph(uint64_t timestamp_ns,
 }
 
 void DsgUpdater::reconcileGraph(ReconciliationInfo::ConstPtr info) {
-  reconciler_.update(*working_graph_, *target_dsg_, info);
+  reconciler_.update(*optimized_graph_, *merged_dsg_, info);
 }
 
 void DsgUpdater::callUpdateFunctions(uint64_t timestamp_ns, UpdateInfo::ConstPtr info) {
@@ -156,12 +203,12 @@ void DsgUpdater::callUpdateFunctions(uint64_t timestamp_ns, UpdateInfo::ConstPtr
 void DsgUpdater::clearNewNodes() {
   // We reset active flags for all new nodes that were inactive after one update
   for (auto node_id : active_nodes_to_restore_) {
-    auto node = source_graph_->findNode(node_id);
+    auto node = odometric_graph_->findNode(node_id);
     if (node) {
       node->attributes().is_active = false;
     }
 
-    node = working_graph_->findNode(node_id);
+    node = optimized_graph_->findNode(node_id);
     if (node) {
       node->attributes().is_active = false;
     }
@@ -170,26 +217,26 @@ void DsgUpdater::clearNewNodes() {
   active_nodes_to_restore_.clear();
 
   // clear new node status
-  source_graph_->getNewNodes(true);
+  odometric_graph_->getNewNodes(true);
 }
 
 void DsgUpdater::finalize(UpdateInfo::ConstPtr info) {
   auto final_info = std::make_shared<UpdateInfo>(*info);
   final_info->full_update = true;
   const auto reconciliation = correctGraph(info->timestamp_ns, final_info);
-  for (const auto& layer : source_graph_->all_layers()) {
+  for (const auto& layer : odometric_graph_->all_layers()) {
     for (const auto& node : layer.nodes()) {
       node.attributes().is_active = false;
     }
   }
 
-  for (const auto& layer : working_graph_->all_layers()) {
+  for (const auto& layer : optimized_graph_->all_layers()) {
     for (const auto& node : layer.nodes()) {
       node.attributes().is_active = false;
     }
   }
 
-  for (const auto& layer : target_dsg_->graph->all_layers()) {
+  for (const auto& layer : merged_dsg_->graph->all_layers()) {
     for (const auto& node : layer.nodes()) {
       node.attributes().is_active = false;
     }

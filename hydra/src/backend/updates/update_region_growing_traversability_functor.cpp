@@ -118,7 +118,7 @@ UpdateRegionGrowingTraversabilityFunctor::UpdateRegionGrowingTraversabilityFunct
 
 void UpdateRegionGrowingTraversabilityFunctor::call(
     const SceneGraph& unmerged,
-    SharedDsgInfo& dsg,
+    SharedDsgInfo& merged,
     const ReconciliationInfo::ConstPtr& info) const {
   Timer timer("backend/update_traversability", info->timestamp_ns);
   if (!unmerged.hasLayer(config.layer)) {
@@ -128,19 +128,20 @@ void UpdateRegionGrowingTraversabilityFunctor::call(
   // In the case of loop closures, reset all added edges.
   merge_candidates_.clear();
   if (info->full_update) {
-    resetAddedEdges(*dsg.graph);
-    findInactiveEdges(*dsg.graph);
+    resetAddedEdges(*merged.graph);
+    findInactiveEdges(*merged.graph);
   }
 
   // Find and update all edges from active to inactive nodes.
-  findActiveWindowEdges(*dsg.graph);
+  findActiveWindowEdges(*merged.graph);
 
   // Remove active window edges that no longer overlap and archive ones that are now
   // inactive.
   if (info->full_update) {
     return;
   }
-  pruneActiveWindowEdges(*dsg.graph);
+
+  pruneActiveWindowEdges(*merged.graph);
 }
 
 void UpdateRegionGrowingTraversabilityFunctor::resetAddedEdges(SceneGraph& dsg) const {
@@ -322,9 +323,9 @@ MergeList UpdateRegionGrowingTraversabilityFunctor::findMerges(
   return result;
 }
 
-NodeAttributes::Ptr UpdateRegionGrowingTraversabilityFunctor::mergeAttributes(
-    const SceneGraph& dsg, const std::vector<NodeId>& merge_ids) const {
-  auto result = dsg.getNode(merge_ids.front()).attributes().clone();
+auto UpdateRegionGrowingTraversabilityFunctor::mergeAttributes(
+    const Graph& unmerged, const MergeIds& merge_ids) const -> AttrPtr {
+  auto result = unmerged.getNode(merge_ids.front()).attributes().clone();
   return result;
 }
 

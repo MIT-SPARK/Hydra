@@ -94,13 +94,13 @@ void UpdateRoomsFunctor::rewriteRooms(const SceneGraphLayer* new_rooms,
 }
 
 void UpdateRoomsFunctor::call(const SceneGraph&,
-                              SharedDsgInfo& dsg,
+                              SharedDsgInfo& merged,
                               const ReconciliationInfo::ConstPtr& info) const {
   if (!room_finder) {
     return;
   }
 
-  const auto places_layer = dsg.graph->findLayer(config.places_layer);
+  const auto places_layer = merged.graph->findLayer(config.places_layer);
   if (!places_layer) {
     return;
   }
@@ -109,8 +109,8 @@ void UpdateRoomsFunctor::call(const SceneGraph&,
 
   // TODO(nathan) pass in timestamp?
   auto rooms = room_finder->findRooms(*places_layer);
-  rewriteRooms(rooms.get(), *dsg.graph);
-  room_finder->addRoomPlaceEdges(*dsg.graph, config.places_layer);
+  rewriteRooms(rooms.get(), *merged.graph);
+  room_finder->addRoomPlaceEdges(*merged.graph, config.places_layer);
   Sink::callAll(sinks_, info->timestamp_ns, *room_finder);
   return;
 }

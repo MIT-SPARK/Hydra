@@ -52,9 +52,7 @@ frontend:
           - {layer: OBJECTS}
 backend:
   correctors:
-    agents: {type: UpdateAgentsCorrector}
-    objects: {type: DeformationCorrector, layer: OBJECTS}
-    places: {type: DeformationCorrector, layer: PLACES}
+    AGENTS: {type: UpdateAgentsCorrector}
   update_functors:
     objects:
       type: GenericUpdateFunctor

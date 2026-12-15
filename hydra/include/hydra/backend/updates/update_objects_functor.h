@@ -44,21 +44,16 @@ namespace hydra {
 
 struct UpdateObjectsCorrector : public CorrectionFunctor {
   struct Config : VerbosityConfig {
-    std::string layer = spark_dsg::DsgLayers::OBJECTS;
   } const config;
 
   explicit UpdateObjectsCorrector(const Config& config);
 
   NodeUpdates call(const spark_dsg::SceneGraph& odometric,
                    spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<CorrectionFunctor, UpdateObjectsCorrector, Config>(
-          "UpdateObjectsCorrector");
 };
 
 void declare_config(UpdateObjectsCorrector::Config& config);
@@ -84,8 +79,7 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
             SharedDsgInfo& merged,
             const ReconciliationInfo::ConstPtr& info) const override;
 
-  AttrPtr mergeAttributes(const Graph& graph,
-                          const std::vector<spark_dsg::NodeId>& nodes) const override;
+  AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
                        const ReconciliationInfo::ConstPtr& info) const override;

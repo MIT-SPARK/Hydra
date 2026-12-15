@@ -45,7 +45,6 @@ namespace hydra {
 
 struct Update2dPlacesCorrector : public CorrectionFunctor {
   struct Config : VerbosityConfig {
-    std::string layer = spark_dsg::DsgLayers::MESH_PLACES;
     double connection_ellipse_scale_factor = 1.0;
   } const config;
 
@@ -53,15 +52,10 @@ struct Update2dPlacesCorrector : public CorrectionFunctor {
 
   NodeUpdates call(const spark_dsg::SceneGraph& odometric,
                    spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
                    const UpdateInfo::ConstPtr& info) const override;
 
   mutable ActiveWindowTracker active_tracker;
-
- private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<CorrectionFunctor,
-                                     Update2dPlacesCorrector,
-                                     Config>("Update2dPlacesCorrector");
 };
 
 void declare_config(Update2dPlacesCorrector::Config& config);
