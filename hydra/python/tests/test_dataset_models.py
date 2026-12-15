@@ -4,7 +4,45 @@ import sys
 from types import ModuleType, SimpleNamespace
 
 import numpy as np
+import pytest
 from hydra_python.datasets.models import YoloePredictor
+
+
+def test_yoloe_rotated_overlap(monkeypatch):
+    torch = pytest.importorskip("torch")
+    module = pytest.importorskip("semantic_inference.models.instance_segmenter")
+
+    class OverlappingDetections(torch.nn.Module):
+        def forward(self, image):
+            masks = torch.zeros((2, *image.shape[:2]), dtype=torch.bool)
+            masks[:, 0, 0] = True
+            return (
+                torch.tensor([0, 1]),
+                masks,
+                torch.zeros((2, 4)),
+                torch.tensor([0.9, 0.4]),
+            )
+
+    def construct(**options):
+        options.pop("instance_model")
+        config = module.InstanceSegmenterConfig(**options)
+        config.instance_model = SimpleNamespace(create=OverlappingDetections)
+        return module.InstanceSegmenter(config)
+
+    monkeypatch.setattr(module.InstanceSegmenter, "construct", construct)
+    predictor = YoloePredictor(
+        {
+            "model": {"text_prompt": ["chair", "pillow"]},
+            "label_ids": [3, 8],
+            "device": "cpu",
+            "rotation_type": "ROTATE_90_CLOCKWISE",
+            "mask_overlap_policy": "confidence",
+        }
+    )
+    labels, instances = predictor.predict(np.zeros((2, 3, 3), dtype=np.uint8))
+
+    np.testing.assert_array_equal(labels, [[0, 0, 0], [3, 0, 0]])
+    np.testing.assert_array_equal(instances, [[0, 0, 0], [1, 0, 0]])
 
 
 def test_yoloe_predictions_preserve_rgb_colors_and_instance_ids(monkeypatch):

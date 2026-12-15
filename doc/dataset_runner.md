@@ -118,6 +118,11 @@ Each prompt maps to the corresponding `label_ids` entry in the run's labelspace;
 Set `labelspace.invalid_labels: []` to reconstruct geometry where predictions are unknown.
 Keeping 0 invalid also masks those depth measurements.
 
+For sideways camera images, set `rotation_type` on the semantics entry, for example `ROTATE_90_CLOCKWISE` for a 90-degree clockwise inference rotation.
+Predictions are returned on the original camera pixel grid before depth fusion.
+Set `mask_overlap_policy: confidence` on that entry to give the highest-confidence detection each overlapping pixel while retaining its instance ID.
+The defaults are no rotation and detection-order overlap handling.
+
 ## ScanNet instance annotations
 
 Read native annotation ZIPs alongside the sensor stream without unpacking them:

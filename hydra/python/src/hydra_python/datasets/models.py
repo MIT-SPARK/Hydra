@@ -15,9 +15,15 @@ class YoloePredictor:
             raise ValueError("Provide one positive label_id per YOLOE text prompt")
 
         self.labels = np.array([0, *ids], dtype=np.int32)
+        instance_options = {
+            name: config[name]
+            for name in ("rotation_type", "mask_overlap_policy")
+            if name in config
+        }
         self.model = InstanceSegmenter.construct(
             instance_model={**config["model"], "type": "yoloe"},
             use_instance_tracker=False,
+            **instance_options,
         ).to(config.get("device", "cuda"))
         self.model.eval()
 
