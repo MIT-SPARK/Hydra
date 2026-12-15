@@ -3,6 +3,7 @@
 #include <config_utilities/config.h>
 #include <config_utilities/validation.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace hydra::places {
@@ -29,10 +30,12 @@ void declare_config(MultiSurfaceTraversabilityEstimator::Config& config) {
   base<TraversabilityEstimator::Config>(config);
   field(config.min_weight, "min_weight");
   field(config.clearance_m, "clearance_m", "m");
+  field(config.clearance_start_m, "clearance_start_m", "m");
   field(config.clearance_radius_m, "clearance_radius_m", "m");
   field(config.min_clearance_fraction, "min_clearance_fraction");
   check(config.min_weight, GT, 0.0f, "min_weight");
-  check(config.clearance_m, GT, 0.0f, "clearance_m");
+  check(config.clearance_start_m, GE, 0.0f, "clearance_start_m");
+  check(config.clearance_m, GT, config.clearance_start_m, "clearance_m");
   check(config.clearance_radius_m, GE, 0.0f, "clearance_radius_m");
   check(config.min_clearance_fraction, GT, 0.0f, "min_clearance_fraction");
   check(config.min_clearance_fraction, LE, 1.0f, "min_clearance_fraction");
@@ -76,8 +79,8 @@ std::optional<bool> MultiSurfaceTraversabilityEstimator::checkClearance(
     const Point& surface) const {
   size_t observed = 0;
   size_t samples = 0;
-  for (float dz = 2.0f * tsdf_->voxel_size; dz <= config.clearance_m;
-       dz += tsdf_->voxel_size) {
+  const auto start = std::max(2.0f * tsdf_->voxel_size, config.clearance_start_m);
+  for (float dz = start; dz <= config.clearance_m; dz += tsdf_->voxel_size) {
     for (const auto& offset : clearance_offsets_) {
       ++samples;
       const Point point = surface + offset + Point(0, 0, dz);

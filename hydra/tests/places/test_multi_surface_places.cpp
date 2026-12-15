@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include "hydra/frontend/traversability_place_extractor.h"
 #include "hydra/places/multi_surface_traversability_estimator.h"
 #include "hydra/places/region_growing_traversability_clustering.h"
@@ -7,9 +9,9 @@
 namespace hydra::places {
 namespace {
 
-std::shared_ptr<VolumetricMap> stackedFloors() {
+std::shared_ptr<VolumetricMap> stackedFloors(float voxel_size = 0.1f) {
   VolumetricMap::Config config;
-  config.voxel_size = 0.1f;
+  config.voxel_size = voxel_size;
   config.voxels_per_side = 16;
   auto map = std::make_shared<VolumetricMap>(config);
   auto& layer = map->getTsdfLayer();
@@ -29,6 +31,38 @@ std::shared_ptr<VolumetricMap> stackedFloors() {
 }
 
 }  // namespace
+
+TEST(MultiSurfacePlaces, StepClearanceUsesPhysicalHeight) {
+  for (const auto voxel_size : {0.1f, 0.05f}) {
+    auto map = stackedFloors(voxel_size);
+    for (auto& block : map->getTsdfLayer()) {
+      for (size_t i = 0; i < block.numVoxels(); ++i) {
+        const auto point = block.getVoxelPosition(i);
+        const auto height = point.x() < 0.2f ? 0.15f : 0.33f;
+        block.getVoxel(i).distance = point.z() - height;
+      }
+    }
+
+    ActiveWindowOutput msg(std::make_shared<InputData>(nullptr));
+    msg.setMap(map);
+    MultiSurfaceTraversabilityEstimator::Config config;
+    config.clearance_radius_m = 0.1f;
+    MultiSurfaceTraversabilityEstimator estimator(config, RobotConfig());
+    TraversabilityLayer layer(voxel_size, 16);
+    estimator.updateTraversability(msg, layer);
+    const auto x = static_cast<int>(std::round(0.2f / voxel_size)) - 1;
+    const auto y = static_cast<int>(std::round(0.5f / voxel_size));
+    std::optional<float> traversability;
+    for (int z = 0; z < 5; ++z) {
+      const auto voxel = layer.voxel(VoxelIndex(x, y, z));
+      if (voxel && voxel->height) {
+        traversability = voxel->traversability;
+      }
+    }
+
+    EXPECT_EQ(traversability, 1.0f) << "voxel size: " << voxel_size;
+  }
+}
 
 TEST(MultiSurfacePlaces, ClearanceRadiusRejectsSupportBesideAnObstacle) {
   auto map = stackedFloors();

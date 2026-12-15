@@ -192,6 +192,9 @@ Clustering also grows from previously reachable support when new neighboring sur
 Each multi-surface place uses a support cell as its center and traces each footprint direction to its first exit from the assigned cells.
 For reproducible offline comparisons, set `frontend.no_packet_collation: true` to process every map update and its robot pose.
 
+Use `estimator.clearance_start_m` to keep body clearance checks above adjacent stair risers when changing map resolution.
+Clearance checks begin at the larger of this height and two map voxels above support.
+
 For open-vocabulary regions, limit the world-Z span of an agglomerative cluster to prevent connected stairs from joining rooms on different floors:
 
 ```yaml

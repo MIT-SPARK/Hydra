@@ -10,6 +10,8 @@ class MultiSurfaceTraversabilityEstimator : public TraversabilityEstimator {
   struct Config : TraversabilityEstimator::Config {
     float min_weight = 0.1f;
     float clearance_m = 1.2f;
+    //! Minimum height above support checked for clearance [m].
+    float clearance_start_m = 0.2f;
     float clearance_radius_m = 0.0f;
     float min_clearance_fraction = 0.5f;
   };
