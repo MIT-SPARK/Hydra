@@ -92,6 +92,9 @@ def navmesh_support(points, vertices, faces, height_tolerance=0.2):
     hits, rays, _ = mesh.ray.intersects_location(
         origins, np.tile([0, 0, -1], (len(points), 1))
     )
+    if not len(hits):
+        return supported
+
     supported[rays[np.abs(hits[:, 2] - points[rays, 2]) <= height_tolerance + 1e-8]] = (
         True
     )

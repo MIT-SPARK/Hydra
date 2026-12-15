@@ -50,6 +50,13 @@ def test_navmesh_support_distinguishes_overlapping_levels():
     assert navmesh_support(points, vertices, faces).tolist() == [True, True, False]
 
 
+def test_navmesh_support_outside_mesh():
+    vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    points = np.array([[2, 2, 0], [-1, -1, 0]])
+
+    assert navmesh_support(points, vertices, [[0, 1, 2]]).tolist() == [False, False]
+
+
 def test_duplicate_and_miscategorized_objects():
     chair = Object.from_box(0, 3, [[0, 0, 0], [1, 1, 1]])
     wrong = Object.from_box(1, 5, chair.box)
