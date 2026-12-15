@@ -5,7 +5,25 @@ from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pytest
-from hydra_python.datasets.models import YoloePredictor
+from hydra_python.datasets.models import YoloePredictor, predict_instances
+from hydra_python.datasets.types import Frame
+
+
+def test_pose_upright_restores_pixel_grid():
+    class Predictor:
+        def predict(self, rgb):
+            np.testing.assert_array_equal(rgb[..., 0], [[2, 4, 6], [1, 3, 5]])
+            return rgb[..., 0].astype(np.int32), rgb[..., 0].astype(np.int32) + 10
+
+    pose = np.eye(4)
+    pose[:3, :3] = [[0, 0, -1], [0, 1, 0], [1, 0, 0]]
+    rgb = np.zeros((3, 2, 3), np.uint8)
+    rgb[..., 0] = [[1, 2], [3, 4], [5, 6]]
+    frame = Frame("0", 0, pose, rgb, np.ones((3, 2)))
+    labels, instances = predict_instances(frame, Predictor(), upright=True)
+    np.testing.assert_array_equal(labels, rgb[..., 0])
+    np.testing.assert_array_equal(instances, rgb[..., 0] + 10)
+    np.testing.assert_array_equal(frame.rgb, rgb)
 
 
 def test_yoloe_rotated_overlap(monkeypatch):

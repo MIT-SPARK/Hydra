@@ -1,0 +1,33 @@
+{
+  "stages": {
+    "default_attributes": {
+      "shader_type": "flat",
+      "up": [
+        0,
+        0,
+        1
+      ],
+      "front": [
+        0,
+        1,
+        0
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "semantic_descriptor_filename": "%%CONFIG_NAME_AS_ASSET_FILENAME%%.semantic.txt",
+      "semantic_asset": "%%CONFIG_NAME_AS_ASSET_FILENAME%%.semantic.glb",
+      "has_semantic_textures": true
+    },
+    "paths": {
+      ".glb": [
+        "/mnt/mirrors/hm3d/*/*.glb"
+      ]
+    }
+  },
+  "objects": {},
+  "light_setups": {},
+  "scene_instances": {}
+}

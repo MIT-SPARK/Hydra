@@ -12,7 +12,12 @@ from dataclasses import replace
 from pathlib import Path
 
 from hydra_python.datasets.artifacts import publish, validate_result, write_json
-from hydra_python.datasets.models import ImageEncoder, YoloePredictor, semantic_labels
+from hydra_python.datasets.models import (
+    ImageEncoder,
+    YoloePredictor,
+    predict_instances,
+    semantic_labels,
+)
 from hydra_python.datasets.readers import open_scene
 from hydra_python.datasets.types import SceneSpec
 from hydra_python.evaluation.config import EvaluationConfig
@@ -52,7 +57,9 @@ def _feed_frames(
 
         annotation_frame = replace(frame) if observations is not None else None
         if predictor is not None:
-            frame.labels, frame.instances = predictor.predict(frame.rgb)
+            frame.labels, frame.instances = predict_instances(
+                frame, predictor, upright=task["semantics"].get("upright", False)
+            )
 
         frame.labels = semantic_labels(frame, task["semantics"], None)
         if encoder is not None:

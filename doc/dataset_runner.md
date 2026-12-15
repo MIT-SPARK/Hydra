@@ -46,6 +46,32 @@ and model paths must be accessible on the worker; for containers, see the
 [mounting instructions](../docker/runner/README.md#run-with-podman).
 Generate a new task file after changing settings.
 
+### Four-dataset profiles
+
+Use the complete profiles in [config/dataset_runs](../hydra/config/dataset_runs) for MP3D, HM3D, ScanNet and 3RScan:
+
+```bash
+hydra dataset plan src/hydra/hydra/config/dataset_runs/scannet-learned.yaml --output tasks.jsonl
+hydra dataset run tasks.jsonl --index 0 --output /results --scratch /local/scratch
+```
+
+Each dataset has `DATASET-annotations.yaml` and `DATASET-learned.yaml` profiles.
+They specify this workspace's `/mnt/mirrors` data, local model weights and two example scene IDs; edit these paths and selections for another installation.
+The Habitat profiles reference saved stair-view trajectories at `profiling/stair-connectivity-20261215/{scene_id}.stair-sweep.txt`; supply a trajectory for every selected scene.
+The HM3D stage definition describes the mirror's uncompressed Z-up meshes rather than the distribution's Basis assets.
+
+All profiles use the same 10 cm background map, 30 cm multi-surface place regions, 9 cm region height variation, and 0.75 m region-cluster height-span limit.
+Both input queues hold at most five packets, frontend packet collation is disabled, and active-window pushes wait for frontend queue capacity.
+Khronos emits updates at one-second intervals in dataset time; disabling collation retains these updates, rather than emitting an update for every RGB-D frame.
+The place clearance radius is zero: this represents support topology and does not certify clearance for a robot body.
+The slope limit 3 permits diagonal support rises of about 42 cm at this map resolution; validate graph paths for the intended robot.
+
+Annotation profiles use persistent annotation instance IDs, three-frame track confirmation and one-observation geometry voxels.
+Learned profiles use YOLOE-26m with concrete object prompts, upright inference, confidence-priority mask overlap, bounding-box association, five-frame track confirmation and two-observation geometry support.
+Learned object F1 of 0.5 has not been established across these datasets.
+ScanNet retains its NYU40 labelspace and raw-category remapping; the other profiles share the MP3D vocabulary.
+These semantic differences do not change the traversability place settings.
+
 ## Processing rate
 
 The runner submits frames as fast as Hydra can accept them and runs Hydra's
@@ -57,6 +83,8 @@ modules in parallel. Configure these settings to control sampling and updates:
 | `datasets[].options.max_frames` | Stop after this many usable input frames. |
 | `hydra.default_num_threads` | Default component workers and OpenCV pool size; defaults to the Slurm CPU allocation or 4. |
 | `hydra.active_window.max_input_queue_size` | Input queue capacity; default 5. Submission waits when full; 0 removes the limit. |
+| `hydra.frontend.max_input_queue_size` | Pending active-window output capacity; 0 is unbounded. The active window waits when full. |
+| `hydra.frontend.no_packet_collation` | Set true to process every active-window output separately. |
 | `hydra.active_window.full_update_separation_s` | Reconstruction output interval in dataset seconds. |
 | `hydra.frontend.keyframe_selector` | Select which frontend outputs to retain as keyframes. |
 
@@ -122,6 +150,19 @@ For sideways camera images, set `rotation_type` on the semantics entry, for exam
 Predictions are returned on the original camera pixel grid before depth fusion.
 Set `mask_overlap_policy: confidence` on that entry to give the highest-confidence detection each overlapping pixel while retaining its instance ID.
 The defaults are no rotation and detection-order overlap handling.
+Set `upright: true` on the semantics entry to choose a quarter-turn inference rotation from each optical camera pose in a Z-up world.
+Keep `rotation_type` unset when using pose-based upright inference.
+The runner restores category and instance images to the depth camera's pixel grid before fusion.
+The supplied learned profiles retain native color resolution rather than subsampling with `image_stride`.
+
+### 3RScan mesh annotations
+
+Set `datasets[].options.annotation_source: mesh` to project the native 3RScan mesh categories and instance IDs onto registered depth.
+Provide `category_mapping` from native category names to the run's labelspace; `annotation_tolerance_m` defaults to 0.075 m.
+This requires `trimesh`, `scipy`, `labels.instances.annotated.v2.ply`, `mesh.refined.0.010000.segs.v2.json` and `semseg.v2.json` beside the sequence.
+Depth points without a nearby annotated vertex remain unknown.
+These approximate projected annotations measure reconstruction with supplied instance identities; learned profiles do not read the mesh annotations.
+Alternatively, supply color-aligned `options.labels` and `options.instances` directories containing `<frame-id>.png` files.
 
 ## ScanNet instance annotations
 

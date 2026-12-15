@@ -14,8 +14,9 @@ def camera_from_matrix(K, width, height):
     return hydra.make_camera(K[0, 0], K[1, 1], K[0, 2], K[1, 2], width, height)
 
 
-def labels_for(scene, frame_id):
-    directory = scene.options.get("labels")
+def labels_for(scene, frame_id, *, key="labels"):
+    """Read an optional color-aligned label or instance image."""
+    directory = scene.options.get(key)
     if directory is None:
         return None
 

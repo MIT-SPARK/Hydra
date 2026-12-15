@@ -75,6 +75,7 @@ void declare_config(GraphBuilder::Config& config) {
   base<VerbosityConfig>(config);
 
   field(config.no_packet_collation, "no_packet_collation");
+  field(config.max_input_queue_size, "max_input_queue_size");
   field(config.clear_object_meshes, "clear_object_meshes");
   field(config.enable_mesh_objects, "enable_mesh_objects");
   config.mesh_compression.setOptional();
@@ -125,7 +126,7 @@ GraphBuilder::GraphBuilder(const Config& config,
                            std::unique_ptr<VolumetricWindow>&& window)
     : Module(context),
       config(config::checkValid(config)),
-      queue_(std::make_shared<InputQueue>()),
+      queue_(std::make_shared<InputQueue>(config.max_input_queue_size)),
       sequence_number_(1),  // starts at 1 to differentiate from SharedDsgInfo default
       dsg_(dsg),
       state_(state),

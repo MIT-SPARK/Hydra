@@ -30,6 +30,7 @@ add_executable(
   common/test_run_settings.cpp
   common/test_shared_dsg_info.cpp
   frontend/test_graph_connector.cpp
+  frontend/test_graph_builder_queue.cpp
   frontend/test_mesh_compression.cpp
   frontend/test_mesh_segmenter.cpp
   frontend/test_feature_selector.cpp

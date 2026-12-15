@@ -77,6 +77,8 @@ class GraphBuilder : public Module {
 
     //! Disable merging update packets from the active window if true
     bool no_packet_collation = false;
+    //! Maximum queued active-window outputs; zero leaves the queue unbounded.
+    size_t max_input_queue_size = 0;
     //! Drop object meshes for memory savings
     bool clear_object_meshes = false;
     //! Whether or not to use mesh clustering for object extraction

@@ -5,6 +5,22 @@ import numpy as np
 from hydra_python.datasets.readers.common import remap_labels
 
 
+def predict_instances(frame, predictor, *, upright=False):
+    """Infer upright from a Z-up pose and restore masks to the fusion camera grid."""
+    quarter = 0
+    if upright:
+        up = frame.world_T_body[:3, :3].T @ np.array([0, 0, 1])
+        quarter = (
+            (1 if up[0] > 0 else 3)
+            if abs(up[0]) > abs(up[1])
+            else (0 if up[1] < 0 else 2)
+        )
+
+    rgb = np.ascontiguousarray(np.rot90(frame.rgb, quarter))
+    labels, instances = predictor.predict(rgb)
+    return np.rot90(labels, -quarter).copy(), np.rot90(instances, -quarter).copy()
+
+
 class YoloePredictor:
     def __init__(self, config):
         from semantic_inference.models import InstanceSegmenter
