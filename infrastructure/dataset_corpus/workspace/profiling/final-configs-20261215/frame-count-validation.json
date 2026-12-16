@@ -1,0 +1,6 @@
+{
+  "independently_counted_usable_frames": {
+    "00d42bed-778d-2ac6-86a7-0e0e5f5f5660": 441
+  },
+  "note": "Full-region task provenance inherited a stale 302-frame hint; this independent reader/depth check supersedes that validation hint without changing generation inputs."
+}

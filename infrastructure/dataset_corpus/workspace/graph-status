@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+STATUS_WORKSPACE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec "${HYDRA_STATUS_PYTHON:-/home/ubuntu/.semantic_inference/env/bin/python}" "$STATUS_WORKSPACE/profiling/full-datasets-20261216/status_cli.py" "$@"

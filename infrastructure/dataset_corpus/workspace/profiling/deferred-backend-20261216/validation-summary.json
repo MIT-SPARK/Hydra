@@ -1,0 +1,95 @@
+{
+  "scope": "Bounded 100-frame validation, not a full corpus restart or throughput benchmark",
+  "runs": [
+    {
+      "profile": "mp3d-annotations",
+      "directory": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/backend/903aa43b14b024e00b5b717d91aefc54c3e9f21f7f265cde706fa404defd1615",
+      "counts": {
+        "OBJECTS": 23,
+        "PLACES": 537,
+        "ROOMS": 4
+      },
+      "status": "complete",
+      "task_id": "903aa43b14b024e00b5b717d91aefc54c3e9f21f7f265cde706fa404defd1615",
+      "graph_stage": "backend",
+      "frames_processed": 100,
+      "frontend_duration_s": 18.015316170000006,
+      "duration_s": 2.1383432500006165,
+      "frontend_result": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/frontend/b42144f6a77477bf7d2a0ac97410b2e5730183bf1abe488b9a27931c07568913"
+    },
+    {
+      "profile": "mp3d-annotations",
+      "directory": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/frontend/b42144f6a77477bf7d2a0ac97410b2e5730183bf1abe488b9a27931c07568913",
+      "counts": {
+        "OBJECTS": 23,
+        "PLACES": 537,
+        "ROOMS": 0
+      },
+      "frames_processed": 100,
+      "graph_stage": "frontend",
+      "status": "complete",
+      "task_id": "b42144f6a77477bf7d2a0ac97410b2e5730183bf1abe488b9a27931c07568913",
+      "duration_s": 18.015316170000006
+    },
+    {
+      "profile": "3rscan-annotations",
+      "directory": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/backend/16a78aef7970fd7e230593ee147ddb98830f6474d23abac8027a0e460e93cd4c",
+      "counts": {
+        "OBJECTS": 16,
+        "PLACES": 6,
+        "ROOMS": 0
+      },
+      "status": "complete",
+      "task_id": "16a78aef7970fd7e230593ee147ddb98830f6474d23abac8027a0e460e93cd4c",
+      "graph_stage": "backend",
+      "frames_processed": 100,
+      "frontend_duration_s": 26.337288811999315,
+      "duration_s": 2.0779594179984997,
+      "frontend_result": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/frontend/a9d8ca0bfeb037b1237ba8c4a028e7ece7928e9f6af54a7a81d7aa14105a15d5"
+    },
+    {
+      "profile": "3rscan-annotations",
+      "directory": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/frontend/a9d8ca0bfeb037b1237ba8c4a028e7ece7928e9f6af54a7a81d7aa14105a15d5",
+      "counts": {
+        "OBJECTS": 16,
+        "PLACES": 6,
+        "ROOMS": 0
+      },
+      "frames_processed": 100,
+      "graph_stage": "frontend",
+      "status": "complete",
+      "task_id": "a9d8ca0bfeb037b1237ba8c4a028e7ece7928e9f6af54a7a81d7aa14105a15d5",
+      "duration_s": 26.337288811999315
+    },
+    {
+      "profile": "3rscan-learned",
+      "directory": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/backend/1b73898e0ff4fcf93aab53b1f79c6cfeb05621e67a4a47c83bee07b2a8b887c8",
+      "counts": {
+        "OBJECTS": 6,
+        "PLACES": 6,
+        "ROOMS": 0
+      },
+      "status": "complete",
+      "task_id": "1b73898e0ff4fcf93aab53b1f79c6cfeb05621e67a4a47c83bee07b2a8b887c8",
+      "graph_stage": "backend",
+      "frames_processed": 100,
+      "frontend_duration_s": 14.017553716999828,
+      "duration_s": 1.9827919189992826,
+      "frontend_result": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/frontend/36ac33f4c2beb147483c544f15ac32a8307ce47fcac7aa94f94b77c94416ac54"
+    },
+    {
+      "profile": "3rscan-learned",
+      "directory": "/home/ubuntu/colcon_ws/profiling/deferred-backend-20261216/frontend/36ac33f4c2beb147483c544f15ac32a8307ce47fcac7aa94f94b77c94416ac54",
+      "counts": {
+        "OBJECTS": 6,
+        "PLACES": 6,
+        "ROOMS": 0
+      },
+      "frames_processed": 100,
+      "graph_stage": "frontend",
+      "status": "complete",
+      "task_id": "36ac33f4c2beb147483c544f15ac32a8307ce47fcac7aa94f94b77c94416ac54",
+      "duration_s": 14.017553716999828
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "state": "planned_for_restart_not_active",
+  "host_logical_cpus": 32,
+  "host_ram_gib": 52,
+  "gpus": 2,
+  "vram_mib_per_gpu": 10240,
+  "gt_worker_cap": 6,
+  "workers_per_gpu_cap": 3,
+  "learned_worker_cap": 2,
+  "minimum_available_ram_gib": 12,
+  "minimum_free_gpu_mib_before_extra_gt": 3000,
+  "maximum_load_average": 28,
+  "maximum_simultaneous_habitat_per_gpu": 1,
+  "note": "Admit additional recorded GT workers only after warm-up and measured VRAM/RAM headroom; keep learned model workers at one per GPU until measured."
+}

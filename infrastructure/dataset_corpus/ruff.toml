@@ -1,0 +1,3 @@
+# Preserve historical imports and sibling-directory bootstrapping in archived scripts.
+[lint.per-file-ignores]
+"workspace/profiling/**/*.py" = ["E402", "F401"]

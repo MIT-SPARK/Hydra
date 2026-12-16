@@ -1,0 +1,193 @@
+---
+# Complete dataset-run profile for this workspace and /mnt/mirrors.
+# Places share the same support-topology settings across all eight profiles.
+datasets:
+  - type: scannet
+    root: /mnt/mirrors/ScanNet/scans
+    scenes: [scene0069_00, scene0000_00]
+    options: {fps: 30.0, max_range_m: 5.0, stride: 5, image_stride: 1}
+hydra:
+  paths: [khronos]
+  map_window: {type: spatial, max_radius_m: 10.0}
+  active_window:
+    type: ActiveWindow
+    min_output_separation: 1.0
+    max_input_queue_size: 5
+    volumetric_map: {voxel_size: 0.1, truncation_distance: 0.3, with_semantics: false}
+    projective_integrator:
+      semantic_integrator: {type: SingleLabelIntegrator}
+    object_detector:
+      type: InstanceForwarding
+      min_cluster_size: 30
+      min_range: 0.1
+      max_range: 5.0
+      instance_filter:
+        type: CategoryFilter
+        invalid: [0, 1, 2, 13, 15, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 29, 30, 31, 32, 35, 37, 38, 40]
+    tracker: {type: MaxIouTracker, track_by: bounding_box, min_semantic_iou: 0.05, min_cross_iou: 0.1, min_num_observations: 5, preassociate_by_id: false, voxel_size: 0.05, accumulate_voxels: true, min_voxel_hits: 1,
+      merge_tracks: false, merge_containment_threshold: 0.35, merge_distance_factor: 2.0}
+    object_extractor:
+      type: AccumulatedObjectExtractor
+      min_object_allocation_confidence: 0.5
+      max_object_volume: 50.0
+      min_object_volume: 1.0e-05
+      only_largest_component: false
+      geometry: {voxel_size: 0.05, min_observations: 2, representation: samples, max_points_per_voxel: 4, projective_consistency: true, min_consistency_confidence: 0.5}
+      fit_point_bounds: true
+      extent_trim_fraction: 0.025
+      weight_extents_by_observations: true
+      depth_tolerance_m: 0.1
+      extent_padding: 1.0
+    live_accumulated_bounding_box: true
+  frontend:
+    enable_mesh_objects: false
+    graph_updater: {mark_active: false}
+    mesh_compression: {resolution: 0.005}
+    keyframe_selector:
+      type: KeyframeSelector
+      feature_selector: {type: vmf, kappa_max: 1.0e7}
+      keyframe_policy: {type: DistancePolicy, min_time_separation_s: 0.2, min_pose_separation: 0.2}
+      log_keyframes: true
+      save_fields: [color, depth]
+      block_on_full_queue: true
+    traversability_places:
+      type: traversability
+      layer: PLACES
+      estimator: {type: MultiSurfaceTraversabilityEstimator, clearance_m: 1.2, min_weight: 0.1, clearance_start_m: 0.2, clearance_radius_m: 0.0, min_clearance_fraction: 0.5}
+      clustering: {type: RegionGrowingTraversabilityClustering, max_radius: 0.3, num_orientation_bins: 32, support_height_below_body_m: 1.5, max_seed_height_difference_m: 0.75, max_step_m: 0.25, max_slope: 3.0,
+        max_height_variation_m: 0.09}
+    graph_connector:
+      layers:
+        - parent_layer: PLACES
+          child_layers:
+            - {layer: OBJECTS}
+    no_packet_collation: true
+    max_input_queue_size: 5
+  backend: {type: ''}
+  default_num_threads: 4
+  save_raw_timing: true
+labelspace:
+  type: from_config
+  total_semantic_labels: 41
+  invalid_labels: []
+  object_labels: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 24, 28, 33, 34, 36, 39]
+  label_names:
+    - {label: 0, name: void}
+    - {label: 1, name: wall}
+    - {label: 2, name: floor}
+    - {label: 3, name: cabinet}
+    - {label: 4, name: bed}
+    - {label: 5, name: chair}
+    - {label: 6, name: sofa}
+    - {label: 7, name: table}
+    - {label: 8, name: door}
+    - {label: 9, name: window}
+    - {label: 10, name: bookshelf}
+    - {label: 11, name: picture}
+    - {label: 12, name: counter}
+    - {label: 13, name: blinds}
+    - {label: 14, name: desk}
+    - {label: 15, name: shelves}
+    - {label: 16, name: curtain}
+    - {label: 17, name: dresser}
+    - {label: 18, name: pillow}
+    - {label: 19, name: mirror}
+    - {label: 20, name: floor mat}
+    - {label: 21, name: clothes}
+    - {label: 22, name: ceiling}
+    - {label: 23, name: books}
+    - {label: 24, name: refridgerator}
+    - {label: 25, name: television}
+    - {label: 26, name: paper}
+    - {label: 27, name: towel}
+    - {label: 28, name: shower curtain}
+    - {label: 29, name: box}
+    - {label: 30, name: whiteboard}
+    - {label: 31, name: person}
+    - {label: 32, name: night stand}
+    - {label: 33, name: toilet}
+    - {label: 34, name: sink}
+    - {label: 35, name: lamp}
+    - {label: 36, name: bathtub}
+    - {label: 37, name: bag}
+    - {label: 38, name: otherstructure}
+    - {label: 39, name: otherfurniture}
+    - {label: 40, name: otherprop}
+  surface_places_labels: [2]
+semantics:
+  - type: yoloe
+    model:
+      model_name: /home/ubuntu/.semantic_inference/yoloe-26m-seg.pt
+      text_prompt:
+        - cabinet
+        - bed
+        - chair
+        - sofa
+        - table
+        - door
+        - window
+        - bookshelf
+        - picture
+        - counter
+        - desk
+        - curtain
+        - refrigerator
+        - shower curtain
+        - toilet
+        - sink
+        - bathtub
+        - furniture
+      confidence_threshold: 0.25
+    label_ids: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 24, 28, 33, 34, 36, 39]
+    device: cuda
+    upright: true
+    mask_overlap_policy: confidence
+embeddings:
+  model_name: /home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2
+  device: cuda
+  region_prompts:
+    - bathroom
+    - bedroom
+    - closet
+    - dining room
+    - lobby
+    - family room
+    - garage
+    - hallway
+    - library
+    - laundry room
+    - kitchen
+    - living room
+    - conference room
+    - lounge
+    - office
+    - porch
+    - game room
+    - stairwell
+    - toilet
+    - utility room
+    - theater
+    - gym
+    - outdoor
+    - balcony
+    - other room
+    - bar
+    - classroom
+    - dining booth
+    - spa
+    - junk
+    - unknown
+  prompt_template: a photo of a {name}.
+backend:
+  update_functors:
+    agents: {type: UpdateAgentsFunctor}
+    objects:
+      type: GenericUpdateFunctor
+      layer: OBJECTS
+      node_matcher: {type: IoUNodeMatcher, min_same_iou: 0.3, min_cross_iou: 1.0}
+      merge_proposer:
+        strategy: {type: Pairwise}
+    places: {type: GenericUpdateFunctor, layer: PLACES, enable_merging: false}
+    regions:
+      type: OpenVocabRegionsUpdateFunctor
+      clustering: {type: AgglomerativeIBClustering, max_delta: 0.02, score_threshold: 0.09, top_k: 2, cumulative: true, null_task_preprune: true, max_height_span_m: 0.75}

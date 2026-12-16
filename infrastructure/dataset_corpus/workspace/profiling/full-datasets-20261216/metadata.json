@@ -1,0 +1,90 @@
+{
+  "created": "2026-12-16T13:29:55.878402+00:00",
+  "sources": {
+    "hydra": "264e1435a2984dc8a445080ebf0fa774bfce289c",
+    "khronos": "3906395da186dbf3ce241221083c001e5affbc45",
+    "semantic_inference": "7d1bc179cdf83db688698084389ad3cd6fcee611",
+    "spark_dsg": "36dc13d65b31fedabaa71899cd260f0e5873575d"
+  },
+  "native_libraries": {
+    "hydra": "7742b48f31f53dcabefd487e90cdbd70fae970d5eb96dcafb9222bcd6b77a691",
+    "khronos": "8a252adbc02630f920777c584ec4e49b6ed4f0ca0631de52c775f4f561c1d37a"
+  },
+  "profiles": {
+    "mp3d-annotations.yaml": "a45bd27c35e1080a74acd62466447a107f6987de02618ee56b0554d673c45109",
+    "mp3d-learned.yaml": "ffb8d5cd147939680fc1489f477ca6ed58c199ba876fac2f3da20b7c630c20c6",
+    "hm3d-annotations.yaml": "80497efe4f7977bc317a61e6d9c07e98d391175cdd2493be537eb2d6bb429101",
+    "hm3d-learned.yaml": "1c33ee014fbb9e76c9bf4825d62a849b2f67be00c07acba27ab927c5d53a93fe",
+    "scannet-annotations.yaml": "52387632c8cf09c439796596eb98267fe1a9017b15787e17d24ab9a58a4e1b7c",
+    "scannet-learned.yaml": "14497249e20a9794ef6e5cfcdeb156670108fc4223037e17824fb7f9a3e14ca6",
+    "3rscan-annotations.yaml": "971863c3472e14fa3cf76248a3eda4b07140b6b037584c4984172c5f80bdd5a3",
+    "3rscan-learned.yaml": "21176b8308ec0149e4180e575f38ecdeb631fd5a4012f810e72f981d6d593e0e"
+  },
+  "inventory_sha256": "a62555cc009b505ff0f2de56ab62bfa3673e7a5c55e7022ec2f663f88242b66a",
+  "policy": "All GT-eligible scene jobs precede learned jobs. Missing annotations remain explicit exclusions. Disconnected Habitat islands >=5 m2 are separate graphs; each uses a frozen whole-island route rather than a pilot stair corridor. Frontend-only generation is followed by one backend graph update pass per saved frontend graph.",
+  "minimum_free_bytes": 80530636800,
+  "model_files": {
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/tokenizer_config.json": {
+      "sha256": "14afe629fe4959b9e0d51e1852b8d9f7ad074f90a1a7125a4fcdd17f06e78fc8",
+      "size": 47164,
+      "mtime_ns": 1796523933324297114
+    },
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/preprocessor_config.json": {
+      "sha256": "9b36b57ebaf20f09bf4c22100ccc21877ea6bfe5aead0c00c59f8af8ccefacfc",
+      "size": 394,
+      "mtime_ns": 1796523933325766615
+    },
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/special_tokens_map.json": {
+      "sha256": "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351",
+      "size": 636,
+      "mtime_ns": 1796523933349297885
+    },
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/config.json": {
+      "sha256": "fe8b5fe6d5734360678fd71c11c21e1ea3364bd8598d34295d9206335973ffd7",
+      "size": 253,
+      "mtime_ns": 1796523933397299367
+    },
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/tokenizer.json": {
+      "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+      "size": 34363039,
+      "mtime_ns": 1796523933679308074
+    },
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/tokenizer.model": {
+      "sha256": "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2",
+      "size": 4241003,
+      "mtime_ns": 1796523933698308662
+    },
+    "/home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2/model.safetensors": {
+      "sha256": "612923381c76ec5a9bed335d1c48827e3f2e506ac31b044b63b2031fadee6a0b",
+      "size": 1500800904,
+      "mtime_ns": 1796523941566551600
+    },
+    "/home/ubuntu/.semantic_inference/yoloe-26m-seg.pt": {
+      "sha256": "585f5ec9028fd358035da8d860c27c56be285a795cba2076fba536a4391c2c83",
+      "size": 70443185,
+      "mtime_ns": 1790350005797433307
+    },
+    "/home/ubuntu/.semantic_inference/mobileclip2_b.ts": {
+      "sha256": "35d7f213e4d75f38514e4656ad3cb91158bd33e3805d8ac349f23b186f66982f",
+      "size": 253794476,
+      "mtime_ns": 1790350006937467297
+    }
+  },
+  "previous_run": "/home/ubuntu/colcon_ws/profiling/full-datasets-20261215",
+  "result_reuse": "Previous results remain archived; all scenes are regenerated under the new frontend-only task identities.",
+  "resource_policy": {
+    "state": "active_on_launch",
+    "host_logical_cpus": 32,
+    "host_ram_gib": 52,
+    "gpus": 2,
+    "vram_mib_per_gpu": 10240,
+    "gt_worker_cap": 6,
+    "workers_per_gpu_cap": 3,
+    "learned_worker_cap": 2,
+    "minimum_available_ram_gib": 12,
+    "minimum_free_gpu_mib_before_extra_gt": 3000,
+    "maximum_load_average": 28,
+    "maximum_simultaneous_habitat_per_gpu": 1,
+    "note": "Admit additional recorded GT workers only after warm-up and measured VRAM/RAM headroom; keep learned model workers at one per GPU until measured."
+  }
+}

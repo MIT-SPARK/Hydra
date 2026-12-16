@@ -1,0 +1,180 @@
+---
+# Complete dataset-run profile for this workspace and /mnt/mirrors.
+# Places share the same support-topology settings across all eight profiles.
+datasets:
+  - type: mp3d
+    root: /mnt/mirrors/mp3d
+    scenes: [1LXtFkjw3qL, S9hNv5qa7GM]
+    options:
+      fps: 30.0
+      max_range_m: 5.0
+      dataset_config: /mnt/mirrors/mp3d/mp3d.scene_dataset_config.json
+      category_mapping: {void: 0, wall: 1, floor: 2, chair: 3, door: 4, table: 5, picture: 6, cabinet: 7, cushion: 8, window: 9, sofa: 10, bed: 11, curtain: 12, chest_of_drawers: 13, plant: 14, sink: 15,
+        stairs: 16, ceiling: 17, toilet: 18, stool: 19, towel: 20, mirror: 21, tv_monitor: 22, shower: 23, column: 24, bathtub: 25, counter: 26, fireplace: 27, lighting: 28, railing: 29, shelving: 30, blinds: 31,
+        seating: 32, board_panel: 33, furniture: 34, appliances: 35, clothes: 36, objects: 37, misc: 38, chest of drawers: 13, tv monitor: 22, board panel: 33, couch: 10, sofa chair: 3, armchair: 3, office chair: 3,
+        dining chair: 3, desk chair: 3, pillow: 8, bedside table: 5, nightstand: 5, night stand: 5, coffee table: 5, dining table: 5, desk: 5, tv: 22, television: 22, lamp: 28, table lamp: 28, ceiling lamp: 28,
+        light: 28, bookshelf: 30, shelf: 30, shelves: 30, dresser: 13, wardrobe: 7, kitchen cabinet: 7, kitchen counter: 26, stair: 16, staircase: 16, object: 37, plant pot: 14, potted plant: 14, shower curtain: 12,
+        refrigerator: 35, oven: 35, microwave: 35, washing machine: 35, dishwasher: 35}
+      width: 320
+      height: 240
+      gpu_device_id: 0
+      annotation_depth_tolerance_m: 0.05
+      trajectory: {type: supplied, fps: 5.0, convention: habitat-camera, poses: '/home/ubuntu/colcon_ws/profiling/stair-connectivity-20261215/{scene_id}.stair-sweep.txt'}
+hydra:
+  paths: [khronos]
+  map_window: {type: spatial, max_radius_m: 10.0}
+  active_window:
+    type: ActiveWindow
+    min_output_separation: 1.0
+    max_input_queue_size: 5
+    volumetric_map: {voxel_size: 0.1, truncation_distance: 0.3, with_semantics: false}
+    projective_integrator:
+      semantic_integrator: {type: SingleLabelIntegrator}
+    object_detector:
+      type: InstanceForwarding
+      min_cluster_size: 30
+      min_range: 0.1
+      max_range: 5.0
+      instance_filter:
+        type: CategoryFilter
+        invalid: [0, 1, 2, 4, 9, 16, 17, 24, 26, 29, 38]
+    tracker: {type: MaxIouTracker, track_by: voxels, min_semantic_iou: 0.1, min_cross_iou: 0.1, min_num_observations: 3, preassociate_by_id: true, voxel_size: 0.05, accumulate_voxels: true, min_voxel_hits: 3,
+      merge_tracks: true, merge_containment_threshold: 0.35, merge_distance_factor: 2.0}
+    object_extractor:
+      type: AccumulatedObjectExtractor
+      min_object_allocation_confidence: 0.5
+      max_object_volume: 50.0
+      min_object_volume: 1.0e-05
+      only_largest_component: false
+      geometry: {voxel_size: 0.05, min_observations: 1, representation: samples, max_points_per_voxel: 4, projective_consistency: true, min_consistency_confidence: 0.5}
+      fit_point_bounds: true
+      extent_trim_fraction: 0.025
+      weight_extents_by_observations: true
+      depth_tolerance_m: 0.1
+      extent_padding: 1.0
+    live_accumulated_bounding_box: true
+  frontend:
+    enable_mesh_objects: false
+    graph_updater: {mark_active: false}
+    mesh_compression: {resolution: 0.005}
+    keyframe_selector:
+      type: KeyframeSelector
+      feature_selector: {type: vmf, kappa_max: 1.0e7}
+      keyframe_policy: {type: DistancePolicy, min_time_separation_s: 0.2, min_pose_separation: 0.2}
+      log_keyframes: true
+      save_fields: [color, depth]
+      block_on_full_queue: true
+    traversability_places:
+      type: traversability
+      layer: PLACES
+      estimator: {type: MultiSurfaceTraversabilityEstimator, clearance_m: 1.2, min_weight: 0.1, clearance_start_m: 0.2, clearance_radius_m: 0.0, min_clearance_fraction: 0.5}
+      clustering: {type: RegionGrowingTraversabilityClustering, max_radius: 0.3, num_orientation_bins: 32, support_height_below_body_m: 1.5, max_seed_height_difference_m: 0.75, max_step_m: 0.25, max_slope: 3.0,
+        max_height_variation_m: 0.09}
+    graph_connector:
+      layers:
+        - parent_layer: PLACES
+          child_layers:
+            - {layer: OBJECTS}
+    no_packet_collation: true
+    max_input_queue_size: 5
+  backend: {type: ''}
+  default_num_threads: 4
+  save_raw_timing: true
+labelspace:
+  total_semantic_labels: 39
+  dynamic_labels: []
+  invalid_labels: []
+  object_labels: [3, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 23, 25, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37]
+  surface_places_labels: [2, 16]
+  label_names:
+    - {label: 0, name: void}
+    - {label: 1, name: wall, name_descriptive: a wall}
+    - {label: 2, name: floor, name_descriptive: a floor}
+    - {label: 3, name: chair, name_descriptive: a chair}
+    - {label: 4, name: door, name_descriptive: a door}
+    - {label: 5, name: table, name_descriptive: a table}
+    - {label: 6, name: picture, name_descriptive: a picture}
+    - {label: 7, name: cabinet, name_descriptive: a cabinet}
+    - {label: 8, name: cushion, name_descriptive: a cushion}
+    - {label: 9, name: window, name_descriptive: a window}
+    - {label: 10, name: sofa, name_descriptive: a sofa}
+    - {label: 11, name: bed, name_descriptive: a bed}
+    - {label: 12, name: curtain, name_descriptive: a curtain}
+    - {label: 13, name: chest_of_drawers, name_descriptive: a chest of drawers}
+    - {label: 14, name: plant, name_descriptive: a plant}
+    - {label: 15, name: sink, name_descriptive: a sink}
+    - {label: 16, name: stairs, name_descriptive: a set of stairs}
+    - {label: 17, name: ceiling, name_descriptive: a ceiling}
+    - {label: 18, name: toilet, name_descriptive: a toilet}
+    - {label: 19, name: stool, name_descriptive: a stool for sitting}
+    - {label: 20, name: towel, name_descriptive: a towel}
+    - {label: 21, name: mirror, name_descriptive: a mirror}
+    - {label: 22, name: tv_monitor, name_descriptive: a television}
+    - {label: 23, name: shower, name_descriptive: a shower}
+    - {label: 24, name: column, name_descriptive: a column}
+    - {label: 25, name: bathtub, name_descriptive: a bathtub}
+    - {label: 26, name: counter, name_descriptive: a countertop}
+    - {label: 27, name: fireplace, name_descriptive: a fireplace}
+    - {label: 28, name: lighting, name_descriptive: lighting}
+    - {label: 29, name: railing, name_descriptive: a railing}
+    - {label: 30, name: shelving, name_descriptive: a set of shelves}
+    - {label: 31, name: blinds, name_descriptive: window blinds}
+    - {label: 32, name: seating, name_descriptive: seating for a group of people}
+    - {label: 33, name: board_panel, name_descriptive: a whiteboard}
+    - {label: 34, name: furniture, name_descriptive: an odd piece of furniture}
+    - {label: 35, name: appliances, name_descriptive: an appliance}
+    - {label: 36, name: clothes, name_descriptive: an article of clothing}
+    - {label: 37, name: objects}
+    - {label: 38, name: misc}
+  type: from_config
+semantics:
+  - {type: annotations}
+embeddings:
+  model_name: /home/ubuntu/colcon_ws/profiling/mp3d/models/siglip2
+  device: cuda
+  region_prompts:
+    - bathroom
+    - bedroom
+    - closet
+    - dining room
+    - lobby
+    - family room
+    - garage
+    - hallway
+    - library
+    - laundry room
+    - kitchen
+    - living room
+    - conference room
+    - lounge
+    - office
+    - porch
+    - game room
+    - stairwell
+    - toilet
+    - utility room
+    - theater
+    - gym
+    - outdoor
+    - balcony
+    - other room
+    - bar
+    - classroom
+    - dining booth
+    - spa
+    - junk
+    - unknown
+  prompt_template: a photo of a {name}.
+backend:
+  update_functors:
+    agents: {type: UpdateAgentsFunctor}
+    objects:
+      type: GenericUpdateFunctor
+      layer: OBJECTS
+      node_matcher: {type: IoUNodeMatcher, min_same_iou: 0.1, min_cross_iou: 0.3}
+      merge_proposer:
+        strategy: {type: Pairwise}
+    places: {type: GenericUpdateFunctor, layer: PLACES, enable_merging: false}
+    regions:
+      type: OpenVocabRegionsUpdateFunctor
+      clustering: {type: AgglomerativeIBClustering, max_delta: 0.02, score_threshold: 0.09, top_k: 2, cumulative: true, null_task_preprune: true, max_height_span_m: 0.75}

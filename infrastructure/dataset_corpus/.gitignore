@@ -1,0 +1,12 @@
+**/__pycache__/
+**/jobs/
+**/results/
+**/scratch/
+**/trajectories/
+**/*.sqlite3*
+**/*.log
+**/*.lock
+**/progress.json
+**/admission.json
+**/index.csv
+**/extra-worker-progress*.json

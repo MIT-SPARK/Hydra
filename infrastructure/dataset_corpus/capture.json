@@ -1,0 +1,1166 @@
+{
+  "captured_utc": "2026-12-16T14:54:59.585596+00:00",
+  "active_hydra_commit": "264e1435a2984dc8a445080ebf0fa774bfce289c",
+  "files": [
+    {
+      "workspace_path": "graph-status",
+      "archive_path": "workspace/graph-status",
+      "runtime_sha256": "f45b6d4cdd8e6e0cc5c23208261499c084341aeb73b561ab1af7be5c03f294ff",
+      "archived_sha256": "f45b6d4cdd8e6e0cc5c23208261499c084341aeb73b561ab1af7be5c03f294ff"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/README.md",
+      "archive_path": "workspace/profiling/full-datasets-20261215/README.md",
+      "runtime_sha256": "419e8f68844f8d5250c99d037bc21dc35c41d9b71906abd867f5b62b4e5e324a",
+      "archived_sha256": "419e8f68844f8d5250c99d037bc21dc35c41d9b71906abd867f5b62b4e5e324a"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/corpus.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/corpus.py",
+      "runtime_sha256": "f0fc22e4314cc08734e6bd7754ca4f833b369c701a857ef7fb6e4f350fb2d519",
+      "archived_sha256": "4339368c45dd647d3b1606640acbf0b9ceb1a0d042ab57e57acd644bc1eb0bc5"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/env.sh",
+      "archive_path": "workspace/profiling/full-datasets-20261215/env.sh",
+      "runtime_sha256": "c64b19fde55c0b230688c39afddbb4547e19ade0d4dab3c4dd3339759f5a7e66",
+      "archived_sha256": "c64b19fde55c0b230688c39afddbb4547e19ade0d4dab3c4dd3339759f5a7e66"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/extra_worker.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/extra_worker.py",
+      "runtime_sha256": "9168296a1cb09d1037c6433de91baa7f09cae8b32eacf2192832938d4f4be6f6",
+      "archived_sha256": "aebd0f63aafe0d81f09a7bcf06b0356372c0d59045219fccf59200a2e84cc4bd"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/inventory.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/inventory.py",
+      "runtime_sha256": "1cd376c5e5fdad70a9ffbd42406e6d3fa1c9dc885a9a865270c4eae1c889bfae",
+      "archived_sha256": "63a98e4b3a336e862045669a613482a3ba02f1975758b65e959e9c6bd9c96c26"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/pin_models.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/pin_models.py",
+      "runtime_sha256": "6a9c567529467dee9625bfeddca20d58d61b8bbf50989e1b71778f9a8e143652",
+      "archived_sha256": "ff32a50760ace1c0e2613e2a9e8c3f082f919804c494f11b00c70519193eb2b8"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/prepare.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/prepare.py",
+      "runtime_sha256": "4428d088d14e51f3ba6eb5b151353b96d6c1a1174b1b19de33a354928b542886",
+      "archived_sha256": "c678002673fb178eec5e1b348718aecfbbedee9286fd6cd2bf560a628f2ad9bb"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/probe_unannotated.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/probe_unannotated.py",
+      "runtime_sha256": "3f3761457b163b06d313e3759f9798b21b4ac33a447531d4f9a87570deb83e6e",
+      "archived_sha256": "a4a9502ad041495a68a9780eb7f66a61ba81cf820c3b78356d57d1c9089dda11"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/resource_limits.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/resource_limits.py",
+      "runtime_sha256": "e1767bae5a27de39cc922d8c572e7cfac8304f08407160d0cbff5d6346945bb7",
+      "archived_sha256": "e1767bae5a27de39cc922d8c572e7cfac8304f08407160d0cbff5d6346945bb7"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/routes.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/routes.py",
+      "runtime_sha256": "1a5b67130e965682f57a0beb2a27262c7a513ca67945f2794347253634b334b0",
+      "archived_sha256": "ee70e89005a7143ba9cc1aacae5a703aaddb88a6069d7abe1d8ba506f2d6767b"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/run.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/run.py",
+      "runtime_sha256": "3a6dc9f2aeca2e7416d01a0d30b6412054a0375d5e230e48ef214ffb3af5ab8f",
+      "archived_sha256": "0570162c2f3df90456d136aaa861e4643107ccfb71b43af0fc5249636335a1c5"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/status.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/status.py",
+      "runtime_sha256": "636d935b28ec871f6e236cae245a0990588b0741148a1f47c038b0ac67859ac7",
+      "archived_sha256": "d064c4eac85398f43196c55f9000405969666bb5e786ec18cc54df4b7f776593"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/status_cli.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/status_cli.py",
+      "runtime_sha256": "1878bce234631806e1305826bbee66ae7b9977a8dd25d3db31f30a2bb827ba3e",
+      "archived_sha256": "bc5204e1699eb61f12cd37bb2afbffdc40337529df2eedd2b1a415e4b71df893"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/test_run_policy.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/test_run_policy.py",
+      "runtime_sha256": "68ac77499b183fbd72e4fc8ee81c26d466ecaf679e3336b65ec9de928b6b80e2",
+      "archived_sha256": "c6c09fcd470cdd6a9f3833663aed239985fd2ca7ec5d85ebfcf2bf564d3e392e"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/worker.py",
+      "archive_path": "workspace/profiling/full-datasets-20261215/worker.py",
+      "runtime_sha256": "4eaab41af4a3d879cbfec97f45f4822e9c6ebddeb038b823a679d56dff5ac062",
+      "archived_sha256": "f022fbedb1afe2cf9b4dc3ead1ac55d4ee87d501efb73223bba9e579264a5498"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/metadata.json",
+      "archive_path": "workspace/profiling/full-datasets-20261215/metadata.json",
+      "runtime_sha256": "c291a23a3207c9c8d8b077e1cc4b963a612506a3bfd7869856bf1328e6f29df9",
+      "archived_sha256": "c291a23a3207c9c8d8b077e1cc4b963a612506a3bfd7869856bf1328e6f29df9"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/inventory.json",
+      "archive_path": "workspace/profiling/full-datasets-20261215/inventory.json.gz",
+      "runtime_sha256": "a62555cc009b505ff0f2de56ab62bfa3673e7a5c55e7022ec2f663f88242b66a",
+      "archived_sha256": "8dcf14f21f2a2052fd2076b912fe6ad658af5ec10cb63bc9b406f3fe77d27413"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/jobs.jsonl",
+      "archive_path": "workspace/profiling/full-datasets-20261215/jobs.jsonl.gz",
+      "runtime_sha256": "6a3fb8efc58e1432c095faff7de3ee8694c4dbcb91637fd4ed5c19423c7278de",
+      "archived_sha256": "95bf935f6fe1765f059f635761f17af74b34a5a949d45f7e33cce9b022a62f2f"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/3rscan-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/3rscan-annotations.yaml",
+      "runtime_sha256": "42d3f9ebb3f9c5489bfa3ce9149b71a0a9ada2763147edc31557c43b863a4f7c",
+      "archived_sha256": "42d3f9ebb3f9c5489bfa3ce9149b71a0a9ada2763147edc31557c43b863a4f7c"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/3rscan-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/3rscan-learned.yaml",
+      "runtime_sha256": "5b4cabb4a54f7c923e51e4f10679461a62057142ffedba40f12a5411ba5fc6c8",
+      "archived_sha256": "5b4cabb4a54f7c923e51e4f10679461a62057142ffedba40f12a5411ba5fc6c8"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/hm3d-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/hm3d-annotations.yaml",
+      "runtime_sha256": "48be8d6b8593b35d63e7d7d305171dcc3cd4b296f6fb713e42caa3029eb5d4d2",
+      "archived_sha256": "48be8d6b8593b35d63e7d7d305171dcc3cd4b296f6fb713e42caa3029eb5d4d2"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/hm3d-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/hm3d-learned.yaml",
+      "runtime_sha256": "8b571ea394d83059ebe38fa15b1e27b9d9d72a84d39679fda32d4bd286c865cc",
+      "archived_sha256": "8b571ea394d83059ebe38fa15b1e27b9d9d72a84d39679fda32d4bd286c865cc"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/mp3d-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/mp3d-annotations.yaml",
+      "runtime_sha256": "75448921cb9ba65c2d5ab96e40ac50a7d03911c210d111727cc9e88491a61ceb",
+      "archived_sha256": "75448921cb9ba65c2d5ab96e40ac50a7d03911c210d111727cc9e88491a61ceb"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/mp3d-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/mp3d-learned.yaml",
+      "runtime_sha256": "cff8a08710ccf6c028a8365315690949c3f4044e3e1a9d860ced8299340482ff",
+      "archived_sha256": "cff8a08710ccf6c028a8365315690949c3f4044e3e1a9d860ced8299340482ff"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/scannet-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/scannet-annotations.yaml",
+      "runtime_sha256": "8ef2ec900828009f733a175ef4bd6f768d25ba70145bfd22d32eee24614044a0",
+      "archived_sha256": "8ef2ec900828009f733a175ef4bd6f768d25ba70145bfd22d32eee24614044a0"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/profiles/scannet-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261215/profiles/scannet-learned.yaml",
+      "runtime_sha256": "a8c05cb01ee1345433be6e4a03f1e6216a84b87319f545329a99866ae749114b",
+      "archived_sha256": "a8c05cb01ee1345433be6e4a03f1e6216a84b87319f545329a99866ae749114b"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/README.md",
+      "archive_path": "workspace/profiling/full-datasets-20261216/README.md",
+      "runtime_sha256": "4bde1f1201b36fb44b69b4abea09ea0e82cc16749ffe9d09517620a32eeb76e3",
+      "archived_sha256": "4bde1f1201b36fb44b69b4abea09ea0e82cc16749ffe9d09517620a32eeb76e3"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/corpus.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/corpus.py",
+      "runtime_sha256": "f0fc22e4314cc08734e6bd7754ca4f833b369c701a857ef7fb6e4f350fb2d519",
+      "archived_sha256": "4339368c45dd647d3b1606640acbf0b9ceb1a0d042ab57e57acd644bc1eb0bc5"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/env.sh",
+      "archive_path": "workspace/profiling/full-datasets-20261216/env.sh",
+      "runtime_sha256": "c64b19fde55c0b230688c39afddbb4547e19ade0d4dab3c4dd3339759f5a7e66",
+      "archived_sha256": "c64b19fde55c0b230688c39afddbb4547e19ade0d4dab3c4dd3339759f5a7e66"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/prepare.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/prepare.py",
+      "runtime_sha256": "c30f297294f153b149d529032aee2a5ac86bb4abea570662e6875775f9367c49",
+      "archived_sha256": "625d469efdf487f8dff1976a50e6b512c7ac2838f73c8b5ed678b8f0b296c977"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/resource_limits.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/resource_limits.py",
+      "runtime_sha256": "2bc84a75db69396822fbe1cc570583342b8735720ef23071b3130e2107fc2c80",
+      "archived_sha256": "2bc84a75db69396822fbe1cc570583342b8735720ef23071b3130e2107fc2c80"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/routes.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/routes.py",
+      "runtime_sha256": "1a5b67130e965682f57a0beb2a27262c7a513ca67945f2794347253634b334b0",
+      "archived_sha256": "ee70e89005a7143ba9cc1aacae5a703aaddb88a6069d7abe1d8ba506f2d6767b"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/run.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/run.py",
+      "runtime_sha256": "057331677c176eb10ebc80a4b2ed90524350c275af3bbb3ceec8f4d3d2ab5658",
+      "archived_sha256": "844be2bfe869679bc6c8c7a7aacf0602c51eae7b8f3ae17fd152680c4287cbec"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/status.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/status.py",
+      "runtime_sha256": "636d935b28ec871f6e236cae245a0990588b0741148a1f47c038b0ac67859ac7",
+      "archived_sha256": "d064c4eac85398f43196c55f9000405969666bb5e786ec18cc54df4b7f776593"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/status_cli.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/status_cli.py",
+      "runtime_sha256": "11a68543a4f4e24fa28cc4869b91a1f21583c211e681d3018494abf473a46ade",
+      "archived_sha256": "5b961398d8b24734ad23067c9c090e4dee81d6631575371b5826a83a23e656fb"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/test_scheduler.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/test_scheduler.py",
+      "runtime_sha256": "df1abb39a3ff887c702e43a33b89d7d7cdf7270da38823deb560dea04d788cff",
+      "archived_sha256": "2b7b33c55273fe5ed338a11cd829d855ddb6088896b0ef2d395df1e3a0bbf633"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/worker.py",
+      "archive_path": "workspace/profiling/full-datasets-20261216/worker.py",
+      "runtime_sha256": "97b1d06355cecf0d92d6ad556e625e9eacd4f3122e1b76f36af9c374a254e960",
+      "archived_sha256": "e326f67f70965aea7ade68b4004cc890dc5b319667bb81bb21d58548548ff84a"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/metadata.json",
+      "archive_path": "workspace/profiling/full-datasets-20261216/metadata.json",
+      "runtime_sha256": "82574498bd556038792164baa4f150adc5883bb5f1c110e32f2dee0f70b773db",
+      "archived_sha256": "82574498bd556038792164baa4f150adc5883bb5f1c110e32f2dee0f70b773db"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/inventory.json",
+      "archive_path": "workspace/profiling/full-datasets-20261216/inventory.json.gz",
+      "runtime_sha256": "a62555cc009b505ff0f2de56ab62bfa3673e7a5c55e7022ec2f663f88242b66a",
+      "archived_sha256": "8dcf14f21f2a2052fd2076b912fe6ad658af5ec10cb63bc9b406f3fe77d27413"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/jobs.jsonl",
+      "archive_path": "workspace/profiling/full-datasets-20261216/jobs.jsonl.gz",
+      "runtime_sha256": "9549ef5c77c8ef0a5763b52b185ab62d43980416c79509cdd881890f025e38c3",
+      "archived_sha256": "bdb29abd176bdfc41c52511cde04a23e81171f6929a62cb67af18082e687b07a"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/3rscan-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/3rscan-annotations.yaml",
+      "runtime_sha256": "971863c3472e14fa3cf76248a3eda4b07140b6b037584c4984172c5f80bdd5a3",
+      "archived_sha256": "971863c3472e14fa3cf76248a3eda4b07140b6b037584c4984172c5f80bdd5a3"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/3rscan-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/3rscan-learned.yaml",
+      "runtime_sha256": "21176b8308ec0149e4180e575f38ecdeb631fd5a4012f810e72f981d6d593e0e",
+      "archived_sha256": "21176b8308ec0149e4180e575f38ecdeb631fd5a4012f810e72f981d6d593e0e"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/hm3d-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/hm3d-annotations.yaml",
+      "runtime_sha256": "80497efe4f7977bc317a61e6d9c07e98d391175cdd2493be537eb2d6bb429101",
+      "archived_sha256": "80497efe4f7977bc317a61e6d9c07e98d391175cdd2493be537eb2d6bb429101"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/hm3d-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/hm3d-learned.yaml",
+      "runtime_sha256": "1c33ee014fbb9e76c9bf4825d62a849b2f67be00c07acba27ab927c5d53a93fe",
+      "archived_sha256": "1c33ee014fbb9e76c9bf4825d62a849b2f67be00c07acba27ab927c5d53a93fe"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/mp3d-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/mp3d-annotations.yaml",
+      "runtime_sha256": "a45bd27c35e1080a74acd62466447a107f6987de02618ee56b0554d673c45109",
+      "archived_sha256": "a45bd27c35e1080a74acd62466447a107f6987de02618ee56b0554d673c45109"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/mp3d-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/mp3d-learned.yaml",
+      "runtime_sha256": "ffb8d5cd147939680fc1489f477ca6ed58c199ba876fac2f3da20b7c630c20c6",
+      "archived_sha256": "ffb8d5cd147939680fc1489f477ca6ed58c199ba876fac2f3da20b7c630c20c6"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/scannet-annotations.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/scannet-annotations.yaml",
+      "runtime_sha256": "52387632c8cf09c439796596eb98267fe1a9017b15787e17d24ab9a58a4e1b7c",
+      "archived_sha256": "52387632c8cf09c439796596eb98267fe1a9017b15787e17d24ab9a58a4e1b7c"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261216/profiles/scannet-learned.yaml",
+      "archive_path": "workspace/profiling/full-datasets-20261216/profiles/scannet-learned.yaml",
+      "runtime_sha256": "14497249e20a9794ef6e5cfcdeb156670108fc4223037e17824fb7f9a3e14ca6",
+      "archived_sha256": "14497249e20a9794ef6e5cfcdeb156670108fc4223037e17824fb7f9a3e14ca6"
+    },
+    {
+      "workspace_path": "profiling/deferred-backend-20261216/smoke.py",
+      "archive_path": "workspace/profiling/deferred-backend-20261216/smoke.py",
+      "runtime_sha256": "e9cf2034478951f55ad6d5ceaa2e67d7cb75bea5018eb2bb43ab36c9cfb40247",
+      "archived_sha256": "221e6d30d3a5c6680e9fed8a44e0e868ac70bf76117401f67e55bc037cafda2c"
+    },
+    {
+      "workspace_path": "profiling/deferred-backend-20261216/resource-policy.json",
+      "archive_path": "workspace/profiling/deferred-backend-20261216/resource-policy.json",
+      "runtime_sha256": "4d175c6d91fe76a65be91498edff403e6e934b080994be1872d3c40a5cf5f6fb",
+      "archived_sha256": "4d175c6d91fe76a65be91498edff403e6e934b080994be1872d3c40a5cf5f6fb"
+    },
+    {
+      "workspace_path": "profiling/deferred-backend-20261216/tasks.json",
+      "archive_path": "workspace/profiling/deferred-backend-20261216/tasks.json.gz",
+      "runtime_sha256": "52ae3de1cdc1876773d3b7211faa888120c6bf0f3e2f70af1d96e2209c4d2b51",
+      "archived_sha256": "01c0e10ffe0ba7044881ce0daf20b52eed52c22b62da62f53698290e0a35077a"
+    },
+    {
+      "workspace_path": "profiling/deferred-backend-20261216/validation-summary.json",
+      "archive_path": "workspace/profiling/deferred-backend-20261216/validation-summary.json",
+      "runtime_sha256": "47d3d06088d201dd052579328a077e81fe74bc2b3df6b10c9f3a98a8143c1f90",
+      "archived_sha256": "47d3d06088d201dd052579328a077e81fe74bc2b3df6b10c9f3a98a8143c1f90"
+    },
+    {
+      "workspace_path": "profiling/final-configs-20261215/finish.py",
+      "archive_path": "workspace/profiling/final-configs-20261215/finish.py",
+      "runtime_sha256": "15361c4a577c94c65d541eb7e5ff5b7df38cf8e0b672ffb274855cf91ddb7ab5",
+      "archived_sha256": "88cc98924b51acff474ad3fa9870e6ce1e32615b673b4c1066ac9aafb596a091"
+    },
+    {
+      "workspace_path": "profiling/final-configs-20261215/generate.py",
+      "archive_path": "workspace/profiling/final-configs-20261215/generate.py",
+      "runtime_sha256": "5fcd0e7d8fc2e863eeda63a618735c8f98ebb2eb6dfc9de98df8fadb9c7f2f8e",
+      "archived_sha256": "eee409a2b8591adb7b6120ccf5868fbf5539a3777139e2290866c6b69c3517a9"
+    },
+    {
+      "workspace_path": "profiling/final-configs-20261215/run_smoke.py",
+      "archive_path": "workspace/profiling/final-configs-20261215/run_smoke.py",
+      "runtime_sha256": "e06d2481c1fb4b8f0817b56176f9d4a494125e28d4e90fe0cbc444488107c98e",
+      "archived_sha256": "00437a8d30c68eaec6cdcfb1bba35e9ab0b9c4a98079200130f5276398b8459e"
+    },
+    {
+      "workspace_path": "profiling/final-configs-20261215/validate.py",
+      "archive_path": "workspace/profiling/final-configs-20261215/validate.py",
+      "runtime_sha256": "bed0ac31d8ea63c36c3af12abe99d89c1cf3b3a110d8703714ef58dd0dfafbf0",
+      "archived_sha256": "5078c5adb7f31b50ddbd90b0f53d8409fee60469c77f525422910a3e2ddea366"
+    },
+    {
+      "workspace_path": "profiling/final-configs-20261215/smoke-tasks.jsonl",
+      "archive_path": "workspace/profiling/final-configs-20261215/smoke-tasks.jsonl.gz",
+      "runtime_sha256": "771cfd19a244d056151815b0cfe12444bc9e675decbf9dc976e0632a7ab2fd43",
+      "archived_sha256": "f95ba468a61b34fc2c77ea9b516b9ac4bf9e843e7c033139c27691c435290c64"
+    },
+    {
+      "workspace_path": "profiling/final-configs-20261215/frame-count-validation.json",
+      "archive_path": "workspace/profiling/final-configs-20261215/frame-count-validation.json",
+      "runtime_sha256": "a0bcb622002e26a7dc6efbe69030cd900ea9509cd003ae104faea2a5fd558c40",
+      "archived_sha256": "a0bcb622002e26a7dc6efbe69030cd900ea9509cd003ae104faea2a5fd558c40"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/REPORT.md",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/REPORT.md",
+      "runtime_sha256": "e5b2ff1b31f3f116403e1e6224389ed3ed216d9405055d7de7343a1869cbed26",
+      "archived_sha256": "e5b2ff1b31f3f116403e1e6224389ed3ed216d9405055d7de7343a1869cbed26"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/adapters.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/adapters.py",
+      "runtime_sha256": "dad6fbd957bd58d87e8f69756f9cfeb45b8bd012592ab6c164d8a58e5320f600",
+      "archived_sha256": "3cec6badbaf2f520bf9aa1e71125a7a3395ebe8bff0c0de42d66e1b111751de8"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/add_connectivity.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/add_connectivity.py",
+      "runtime_sha256": "031038158b242558b01bc160a39da6b583d38f33c4468b372206b943040171f6",
+      "archived_sha256": "e348c67619b0388ccea6778b7425c4096d2186255cb40adb9400ddf024b8af7e"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/add_geometry.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/add_geometry.py",
+      "runtime_sha256": "4726da88a0586c16ceb79e0aed73101513c5047e737f52ac545dc4c0e1198c41",
+      "archived_sha256": "e4bc97052762e1057d763efd0221f561596866a3a7a87d765486293a4adb3efa"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/audit_3rscan_floors.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/audit_3rscan_floors.py",
+      "runtime_sha256": "9d849fc31d2e0d33ec45282ecf1162a39009be19f1aba60413ebb9bbfaa60d25",
+      "archived_sha256": "40303c519589c4f845b945b41a6729dce9d776cce6391704ffdc6cd6a39d49e6"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/audit_geometry.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/audit_geometry.py",
+      "runtime_sha256": "b8842ad917f3e75ab6f51bab9e562978dc85698a18ee091f59247c493a1c9476",
+      "archived_sha256": "b8842ad917f3e75ab6f51bab9e562978dc85698a18ee091f59247c493a1c9476"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/check_hm3d.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/check_hm3d.py",
+      "runtime_sha256": "d6eef2d304a8ec266c97d78addb2842365adf6bdb3e5dcad31f7868d46f080bd",
+      "archived_sha256": "d470fcedaf9678e3f502d353f48dba0ffd1806ba6b016e7bba8306dfaca025f3"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/check_scannet.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/check_scannet.py",
+      "runtime_sha256": "241052545b10082b772021975a135b02d99482a10edc914500fac45733398f4c",
+      "archived_sha256": "6ba2ee2a59784552ce0f4af692adcec152873be5329b0b678d4f89284f44666a"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/diagnose_mp3d_floors.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/diagnose_mp3d_floors.py",
+      "runtime_sha256": "9ba03803781f6e57c0bc954ca0b9fc555805bf1bbb4e1f7bcc3a3987af6c4cc7",
+      "archived_sha256": "9d0786cedc4d2e1237361dfbb088e52b2e34795fea08f4efec79369d590cfe09"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/env.sh",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/env.sh",
+      "runtime_sha256": "f9be751d03e2ef1a08b53eb620b4d022a59af166e3d82a8fe5f9335fb97ea582",
+      "archived_sha256": "f9be751d03e2ef1a08b53eb620b4d022a59af166e3d82a8fe5f9335fb97ea582"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/evaluate.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/evaluate.py",
+      "runtime_sha256": "9e1cd6ebecafaeb3872b48147272572ff882171dcdaa4bfc9240ac91faf11376",
+      "archived_sha256": "81a3564bd01d74ee21d2657b93d50e27b59b25ba2f82a4079e010c3ad14e28a6"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/finalize_selection.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/finalize_selection.py",
+      "runtime_sha256": "cacfdf2b652a32336e0f7d26f6edebe1ef028e962e87b4ee5a31e61a290d6759",
+      "archived_sha256": "e1e4a4a52c7632f5b6d2cfadb962acbe51b7efd9c47e59e5415f52234c3c864e"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/inspect_hm3d.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/inspect_hm3d.py",
+      "runtime_sha256": "d37bdf69b474a1d484f9c41dd86672fcd348c22348101741cb365dd0466ac3c0",
+      "archived_sha256": "e5fdb97523f4d26b0609e970b867830a788a961c68526c0524c1018781618c56"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/inventory.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/inventory.py",
+      "runtime_sha256": "80f589839be2b99227415d82d68aee79f09af68ad9c76ad2047d4a90889cf284",
+      "archived_sha256": "80f589839be2b99227415d82d68aee79f09af68ad9c76ad2047d4a90889cf284"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/pilot_manifest.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/pilot_manifest.py",
+      "runtime_sha256": "493f0d7128fd9f49cd7fea276f0d9716b0a80a923975c57c9ac8891cd814ad4c",
+      "archived_sha256": "e5a8e67892717de1eb87698ef2476ccc17c623d10edfce8b612b1a618546aacd"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/prepare.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/prepare.py",
+      "runtime_sha256": "af6a63607bb4ad2dd68583ed32bf0d7c85ad8d3c6e118581d52560e6236c65e1",
+      "archived_sha256": "bb20ac38078c4a4ceb54ad99d2cb50c03ad83a5bead566442ceffc9ee60d52c9"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/prepare_final.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/prepare_final.py",
+      "runtime_sha256": "663aef2b60016cb86e4d064352a8ee2bf3b641c413bbdb40b72e8fcb1273b96d",
+      "archived_sha256": "a36e0e8e59f609e1803583beb1cae0f61bd6c6766100567c3f6e076c3bc6b8fc"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/preview.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/preview.py",
+      "runtime_sha256": "271de00201e2601575d141e45d57a06db66055f7a38c9d7a82d737f229d32543",
+      "archived_sha256": "89d9d9e07d193f6e87ff2e2ff94a53b687d001a80ec7916cb3607c557dc1de22"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/preview_3rscan.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/preview_3rscan.py",
+      "runtime_sha256": "5e3d6a1684e06c799d5075c97987a921d666196c7cbfe9a849c436bd590ac4ba",
+      "archived_sha256": "e31fa592f50dec6c5653f453097713e877c5594d1c9a2cce3b6145a5421e16c8"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/probe.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/probe.py",
+      "runtime_sha256": "e23332b9e49bc290a3f1258f6f0ff8dd08d413e6612c437240e8814ec1ebd8c6",
+      "archived_sha256": "e23332b9e49bc290a3f1258f6f0ff8dd08d413e6612c437240e8814ec1ebd8c6"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/probe_floor_policy.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/probe_floor_policy.py",
+      "runtime_sha256": "1756329dbc737d761461d708f88525cbf13fa9280e503a5010c543e52f0d9b23",
+      "archived_sha256": "291ee9fc5afd21391a01cb5d5306c643c389ca6d64977070e122934e181b3668"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/rebuild_hm3d_reference.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/rebuild_hm3d_reference.py",
+      "runtime_sha256": "7519bb5ee5e11f63809e428c3ae6a99b2247276931e32d0f0c230291a5e2b615",
+      "archived_sha256": "9107710bf2a379f6547ad12b3113e3878ec1c4ce71a207e580f30e41eeeddf67"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/recommended-3rscan.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/recommended-3rscan.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/recommended-hm3d.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/recommended-hm3d.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/recommended-mp3d.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/recommended-mp3d.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/recommended-scannet.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/recommended-scannet.yaml",
+      "runtime_sha256": "e4cd05c3e9e3754eaeafa8a886ec7ef5314fdbc2184b2137f93a50dc83911515",
+      "archived_sha256": "f5b059489cfd8ad25188c6d799a8e5a82d95fa6d12f45a760858e1caac378123"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/record_build.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/record_build.py",
+      "runtime_sha256": "4fb29576c705ea3620c162f754900e6239f126eec92d5887aa0e23d70b9e2887",
+      "archived_sha256": "f76ad3d233722e8af7a5b90257546ea43f456c6846d11f41a4c6e12a988763c8"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/references.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/references.py",
+      "runtime_sha256": "babb57b00914d56f7dbfad702ff494a80d31b374d2f42d933cd60dcd4badde89",
+      "archived_sha256": "af394fcd4c811b8f7df7172484c537836174c1dd6aec8a6b3ad1215e4e646d99"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/report.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/report.py",
+      "runtime_sha256": "75f16865fa1d713d83a2b678b4209c22bcaad86632b21e15f856cc28a81ddf4c",
+      "archived_sha256": "8aa862d46fded37b48e8d9de7249ee8deaab037a805d8db4650de0e4bec4ac37"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/rescore.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/rescore.py",
+      "runtime_sha256": "bd347b001e799c4458f04a10de96c5bbfb52c0be4edab1bb002fc525643efccb",
+      "archived_sha256": "8506b197c853e8c53099760f51b9507d56a9db36efd7be00540f5786a2cc74fb"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/rescore_regions.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/rescore_regions.py",
+      "runtime_sha256": "7b6f3329fe821d54a385ff5928d372ee92e111a4d9007d5bf498b96300aacaee",
+      "archived_sha256": "ffdbb0c9ab5aba54f6e6982f42a28082f9411ebaa2f3fd810406c583ac474727"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/run.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/run.py",
+      "runtime_sha256": "323c85e032a10ba8a832f2ceb6b594b69b306a46382bd1ab01947bbdb7ff51ba",
+      "archived_sha256": "a7e33c02c9c8759ce04d8516140f7699306873dd795ce83cb79614b75db5cbbd"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/scout.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/scout.py",
+      "runtime_sha256": "5285f7839fa391c2e4b4f111d0d16091f8fd266e74fdcee09706b512fd7451ba",
+      "archived_sha256": "b3eb74162ea98e1371252becfde2d1f4ed939a9a3c3ff80f5df4e44b6932acd6"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-3rscan-annotations.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-3rscan-annotations.yaml",
+      "runtime_sha256": "3441f714e51b4217df06a6832ad41860ab8954f4593b6a00cae051912de440ec",
+      "archived_sha256": "1ebf17511ab43cdb3bcb23e5e33a1c1d50f2a79ff1838fbd96db28bc43813052"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-3rscan-yoloe.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-3rscan-yoloe.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-3rscan.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-3rscan.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-hm3d-annotations.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-hm3d-annotations.yaml",
+      "runtime_sha256": "3441f714e51b4217df06a6832ad41860ab8954f4593b6a00cae051912de440ec",
+      "archived_sha256": "1ebf17511ab43cdb3bcb23e5e33a1c1d50f2a79ff1838fbd96db28bc43813052"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-hm3d-yoloe.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-hm3d-yoloe.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-hm3d.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-hm3d.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-mp3d-annotations.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-mp3d-annotations.yaml",
+      "runtime_sha256": "3441f714e51b4217df06a6832ad41860ab8954f4593b6a00cae051912de440ec",
+      "archived_sha256": "1ebf17511ab43cdb3bcb23e5e33a1c1d50f2a79ff1838fbd96db28bc43813052"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-mp3d-yoloe.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-mp3d-yoloe.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-mp3d.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-mp3d.yaml",
+      "runtime_sha256": "7d5ebe2e982fe6470ff51921bd09395c0a6480c1f9369fb8ad4d6b1b1f98ea45",
+      "archived_sha256": "d5f82cda52aae7827fe09d99c7a6f4756d5bbc94f8413843ef4fdeb0e7007afe"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-scannet-annotations.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-scannet-annotations.yaml",
+      "runtime_sha256": "648aaa3612650740b15ec6c458775987acd08320c041107512e800eea77856a1",
+      "archived_sha256": "e9c8d7d6017dfa88452f1c4ed5a0885c8ef4c9653e38b60a3223ad2114d2b734"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-scannet-yoloe.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-scannet-yoloe.yaml",
+      "runtime_sha256": "e4cd05c3e9e3754eaeafa8a886ec7ef5314fdbc2184b2137f93a50dc83911515",
+      "archived_sha256": "f5b059489cfd8ad25188c6d799a8e5a82d95fa6d12f45a760858e1caac378123"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/tuned-scannet.yaml",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/tuned-scannet.yaml",
+      "runtime_sha256": "e4cd05c3e9e3754eaeafa8a886ec7ef5314fdbc2184b2137f93a50dc83911515",
+      "archived_sha256": "f5b059489cfd8ad25188c6d799a8e5a82d95fa6d12f45a760858e1caac378123"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/validate_frame_cache.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/validate_frame_cache.py",
+      "runtime_sha256": "c9e11e7b651383e9a63f5d3a6f21b8f0a62c5a1674a5e08206e3c05a07747a59",
+      "archived_sha256": "8d8bfc01e8f5f402df58cdfa3c9c66dbbeab30abf956a1f0f2c24cfdb70e71db"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/verify_outputs.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/verify_outputs.py",
+      "runtime_sha256": "210ae5a2bebfa810fefefd2b94740ca8a0af0050f892ed5b100016f58e8d3758",
+      "archived_sha256": "1ba1d896d728a80565338c364e6569618d474dfe7a224f4f6ebccfdb8360c4e6"
+    },
+    {
+      "workspace_path": "profiling/graph-tuning-20261214/worker.py",
+      "archive_path": "workspace/profiling/graph-tuning-20261214/worker.py",
+      "runtime_sha256": "87b4cd5b5ec37b03ca9434bfcc55a50aded4eb5df0a0560a2ebac4a266ccd416",
+      "archived_sha256": "70cf966e24a4e090bd30d1254b3ba6cc8732f652d258bd1b271d45f5202d6745"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/REPORT.md",
+      "archive_path": "workspace/profiling/graph-followup-20261215/REPORT.md",
+      "runtime_sha256": "b1ea870a8e0bffc3f81a46dea70401a87306d9e062c12289d22f134dbb4cde31",
+      "archived_sha256": "b1ea870a8e0bffc3f81a46dea70401a87306d9e062c12289d22f134dbb4cde31"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/associations.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/associations.py",
+      "runtime_sha256": "9be5bb90e21edbf8d46d350e7a1302aef78a8a75f9aca3efe4b18060ca878921",
+      "archived_sha256": "9be5bb90e21edbf8d46d350e7a1302aef78a8a75f9aca3efe4b18060ca878921"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/diagnostics.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/diagnostics.py",
+      "runtime_sha256": "6a8481ecf44879c426ec02b648763618df225ef77b972c0fde31be500ff41fcc",
+      "archived_sha256": "dfb244c124d16ca39ba63a45e136eb762dc3fb0c23ff6b382fbea13fc609a382"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/prepare.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/prepare.py",
+      "runtime_sha256": "9d30b5900e146ff6399e1245977792b3b30026c4a08b1ddd45b65df21e64de80",
+      "archived_sha256": "9d30b5900e146ff6399e1245977792b3b30026c4a08b1ddd45b65df21e64de80"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/prepare_validation.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/prepare_validation.py",
+      "runtime_sha256": "414aeeeea460b2cc7d22d443e6ce85bb09094f4d0085d467c5236367b0a874cb",
+      "archived_sha256": "414aeeeea460b2cc7d22d443e6ce85bb09094f4d0085d467c5236367b0a874cb"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/recommended-object-3rscan.yaml",
+      "archive_path": "workspace/profiling/graph-followup-20261215/recommended-object-3rscan.yaml",
+      "runtime_sha256": "570f02ec886b471e8dfa86a0973514575ecf612732a624bc70ad69a76d0a4923",
+      "archived_sha256": "66e13ee5130a0ecdf09e67abe540a652a4ee6cde61453f497b90be4b57a59184"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/recommended-object-hm3d.yaml",
+      "archive_path": "workspace/profiling/graph-followup-20261215/recommended-object-hm3d.yaml",
+      "runtime_sha256": "fe9c03f73c7db4bda51a1ee9dfbe9df2b60d46ccf4f421084d2cdff37162b12b",
+      "archived_sha256": "15ff0f227023814abb4f46376131243d03094ffe2562b0f90088be4cb3687a0c"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/recommended-object-mp3d.yaml",
+      "archive_path": "workspace/profiling/graph-followup-20261215/recommended-object-mp3d.yaml",
+      "runtime_sha256": "ce056105e68fd1bddc3ccdfb4a97d630a3e92b4913e288dc18ea72da84bea7d5",
+      "archived_sha256": "880ceb9af0fe7fb8c1672b8e2aefcc3f9d9ad847ff57f1e8357903559aa022a9"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/recommended-object-scannet.yaml",
+      "archive_path": "workspace/profiling/graph-followup-20261215/recommended-object-scannet.yaml",
+      "runtime_sha256": "bab6055676e33eb3be54a6df8edeabc76280cedb9180a8dc01cb6ab9479bd5e7",
+      "archived_sha256": "45325125fddd2edf41d37fc7d7b428ee33cef07acf72a383f11f883d849f8408"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/refresh_scan_diagnostics.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/refresh_scan_diagnostics.py",
+      "runtime_sha256": "2c3d2073ce8fde79cd048fb90760a5763942ecb420e566d8f6792e82744542e3",
+      "archived_sha256": "f807535eb1493ac96732afdf84c874613c2e05ee31db751fff3ad4a30bc134f9"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/report.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/report.py",
+      "runtime_sha256": "2bf91e10c0507fdb77746798a8a01b93ac1729a83e2a842a9b0c1d4c245ea74e",
+      "archived_sha256": "2bf91e10c0507fdb77746798a8a01b93ac1729a83e2a842a9b0c1d4c245ea74e"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/run.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/run.py",
+      "runtime_sha256": "58f2c842387cb6219ac0e680b2fde3d80248a3458873689c7100f2fcb343fbf2",
+      "archived_sha256": "58f2c842387cb6219ac0e680b2fde3d80248a3458873689c7100f2fcb343fbf2"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/secondary.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/secondary.py",
+      "runtime_sha256": "de8d7753105e24bcf4460a64382dfad3d60b3f0506d254f36961913b30a1d749",
+      "archived_sha256": "de8d7753105e24bcf4460a64382dfad3d60b3f0506d254f36961913b30a1d749"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/stairs.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/stairs.py",
+      "runtime_sha256": "245aa1f4badd035c90cbdc24d14c675c826c54ecad667daf4943f65608c18fcb",
+      "archived_sha256": "46323ab284ff5eed3603b57baae2bac3eb04e6229c739f18bd140a369b5271ee"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/verify.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/verify.py",
+      "runtime_sha256": "651156ee9b23d652ef0e9216ddb53855e602cbf28e46b4d79b5c8af41fc8e166",
+      "archived_sha256": "651156ee9b23d652ef0e9216ddb53855e602cbf28e46b4d79b5c8af41fc8e166"
+    },
+    {
+      "workspace_path": "profiling/graph-followup-20261215/worker.py",
+      "archive_path": "workspace/profiling/graph-followup-20261215/worker.py",
+      "runtime_sha256": "b63b32fbe53cf6db4bba48546c5183f490cb9f37b2a9d248857fd194c99c4d10",
+      "archived_sha256": "bfa0f998c78092bec26e6aa2b0f0d3f465764b76cca48ad04ceebb4878e67931"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/REPORT.md",
+      "archive_path": "workspace/profiling/learned-objects-20261215/REPORT.md",
+      "runtime_sha256": "b4a120e9bf4c666b4bc921b00d3953c31c4e4e90bfb9c471243742f73b8a6069",
+      "archived_sha256": "b4a120e9bf4c666b4bc921b00d3953c31c4e4e90bfb9c471243742f73b8a6069"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_association.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_association.py",
+      "runtime_sha256": "f90282031b26bb8ee3d2f118e71fab47b60a795d23c4356d61d8e7b6087c0450",
+      "archived_sha256": "9cc614ddb2103529e672c20ce4980874e13ae73445cd863600ea7e12cd82d4f2"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_capacity.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_capacity.py",
+      "runtime_sha256": "61bd83e0074cfa2da4c71e3f2f39f8824075a2df29cf22c7e899f27f6a73f9c2",
+      "archived_sha256": "61bd83e0074cfa2da4c71e3f2f39f8824075a2df29cf22c7e899f27f6a73f9c2"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_geometry.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_geometry.py",
+      "runtime_sha256": "a10a830270f5fb80d42fc2d7d10c349a590cdb3c94f1bcfc8fde9816e7865683",
+      "archived_sha256": "a10a830270f5fb80d42fc2d7d10c349a590cdb3c94f1bcfc8fde9816e7865683"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_perception.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_perception.py",
+      "runtime_sha256": "65f6d88db8cc46c2d3226c23091aaad1aede55d5604b3ca3f74f695464e1488c",
+      "archived_sha256": "65f6d88db8cc46c2d3226c23091aaad1aede55d5604b3ca3f74f695464e1488c"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_precision.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_precision.py",
+      "runtime_sha256": "d8c0bafc17f0b23d12e19d5bc08e0493ff0d921683ebc2a519984e743315055d",
+      "archived_sha256": "d8c0bafc17f0b23d12e19d5bc08e0493ff0d921683ebc2a519984e743315055d"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_refinements.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_refinements.py",
+      "runtime_sha256": "021ac295d32b0fa2742a2fce2f476b632359b09e2360b67cd2340b18542397e5",
+      "archived_sha256": "021ac295d32b0fa2742a2fce2f476b632359b09e2360b67cd2340b18542397e5"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/add_tracking.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/add_tracking.py",
+      "runtime_sha256": "a915a3472c6e29c296017367f6ca9e0fce947ff7760f6bd9d843bb9081cad41c",
+      "archived_sha256": "a915a3472c6e29c296017367f6ca9e0fce947ff7760f6bd9d843bb9081cad41c"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/inspect_alignment.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/inspect_alignment.py",
+      "runtime_sha256": "3e6074a42e0f54eaf6f020c7d64395c24f5ca05caa2a0877a9fb1420f9cbf51e",
+      "archived_sha256": "59f56084a4f84a542a10fc2b55c57e5a3db20a47db6f25ce35a02ad654f0fe1a"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/learned-3rscan.yaml",
+      "archive_path": "workspace/profiling/learned-objects-20261215/learned-3rscan.yaml",
+      "runtime_sha256": "ea383ffb91f72c753c0b68abed1da7d3d832374e0ade6e56f6733b604b8a6761",
+      "archived_sha256": "feb992a5cdea1495133a3774d3105f35c71dfb5c472d7053e7771dcc04dd6d21"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/model_vocabulary.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/model_vocabulary.py",
+      "runtime_sha256": "01f005867bcf645f3cd5d0f454a31352efea511b4e9da0a02cf3b65821024104",
+      "archived_sha256": "01f005867bcf645f3cd5d0f454a31352efea511b4e9da0a02cf3b65821024104"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/perception.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/perception.py",
+      "runtime_sha256": "b069a152e2c48279cdb31ffe1e6a875f40c75286a266ed2fe183344b256fb34b",
+      "archived_sha256": "39d3833d519893dbd4a8de5ef47190507e51b42f840c917923a0c45a7d316ebe"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/prepare.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/prepare.py",
+      "runtime_sha256": "23dfe6d1f88352736649e8d51fbde063ac17a1aebb6f70eff58eca1a91268355",
+      "archived_sha256": "23dfe6d1f88352736649e8d51fbde063ac17a1aebb6f70eff58eca1a91268355"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/prepare_validation.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/prepare_validation.py",
+      "runtime_sha256": "e8052a2d06680ad551b6f8364d496843daeb7359fcb989d0e70abb64a92ea165",
+      "archived_sha256": "e8052a2d06680ad551b6f8364d496843daeb7359fcb989d0e70abb64a92ea165"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/probe.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/probe.py",
+      "runtime_sha256": "b14edf9af93cf7ff27c495f356af27b49254d6e79d9b0b9c77275c8155703d7c",
+      "archived_sha256": "b14edf9af93cf7ff27c495f356af27b49254d6e79d9b0b9c77275c8155703d7c"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/report.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/report.py",
+      "runtime_sha256": "f82397767ffd4a84556023f760319d8ef407b71569193af232d65abf521c4230",
+      "archived_sha256": "d308319326d0e49afb33da4a241de303516c842fe1668881f57b1112f3a3b242"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/run.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/run.py",
+      "runtime_sha256": "dd42cfbf571bfcc0be4e89a137765dd6269d9116c1651723a96cb8a1eff475d9",
+      "archived_sha256": "dd42cfbf571bfcc0be4e89a137765dd6269d9116c1651723a96cb8a1eff475d9"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/select_validation.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/select_validation.py",
+      "runtime_sha256": "07d4e9d1abdffb0012b8c207abed4207d2b48a5ef29667cfb5f1340d3046ff76",
+      "archived_sha256": "07d4e9d1abdffb0012b8c207abed4207d2b48a5ef29667cfb5f1340d3046ff76"
+    },
+    {
+      "workspace_path": "profiling/learned-objects-20261215/worker.py",
+      "archive_path": "workspace/profiling/learned-objects-20261215/worker.py",
+      "runtime_sha256": "f5f6693488be1fabb582fc71ff9eb0b5c69770f73881e830df74a3c616897e48",
+      "archived_sha256": "ddcbb823ef9450482163f0c448d9f30d685059a97dbda0f90f5df82d1e7a189c"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/REPORT.md",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/REPORT.md",
+      "runtime_sha256": "b71ea675fb0550d25b953cc7151584465d431b3162d1d52eeba1953082601081",
+      "archived_sha256": "b71ea675fb0550d25b953cc7151584465d431b3162d1d52eeba1953082601081"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_audit.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_audit.py",
+      "runtime_sha256": "eef39f341c34a623fa7c5a10730ca06db32965c2a679f1a3cb15e9f53d46cff4",
+      "archived_sha256": "e911e0219645447a2bacaea7897e51eba60e8f5f54e96d83581db8b674550b51"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_clearance.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_clearance.py",
+      "runtime_sha256": "924a1a111146219918bd3c3bace8b990c3893fedef2f551b077428027591b90f",
+      "archived_sha256": "4816376c50e6e637d9432daf5a88c3fdb2c495a298f55bb854a6c787b7961205"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_coarse_validation.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_coarse_validation.py",
+      "runtime_sha256": "9d512a5fae00ec5d7afa9b92a66e68db8ac181795ab99f30c6a1412d44ca8e0d",
+      "archived_sha256": "c5aa3a2e8ca7d06e6fb71142cef4805d1cd8cfd89c6338bd139b4b17292f0854"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_compact.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_compact.py",
+      "runtime_sha256": "fef7eddec690b82f07ade32d36416bb3713f1d389d84cb20124d3015abf46123",
+      "archived_sha256": "470d29a41f2a1d1bf39afa7852d0d08425e8ef9b1e8972fc5b2d3478bf47c514"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_connection_refinement.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_connection_refinement.py",
+      "runtime_sha256": "f7ed39f488aacdd0439c65bac4af525655fe53ce3ff3ab77d0c163963ef8c407",
+      "archived_sha256": "82eb2bf52838acd9a4f7ee8738056686383c9360c7cda4f70976f50f005857aa"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_final_validation.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_final_validation.py",
+      "runtime_sha256": "48d34c60892a309fdc71129146ca651950cc3adc5fec12feeec8a7f52beae487",
+      "archived_sha256": "88ad2311c0456954e830b7f9c2462e79b10dc1e8ffa9c2bf04e7057eb57ca831"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_fixed.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_fixed.py",
+      "runtime_sha256": "36d04918102c0a53bd2bce99673a54509a91d0b07b16e998b6a56d4e8017d80b",
+      "archived_sha256": "f5cd7902f4acf10cc33fa8cbf7642be3fb598489f6c2ab3f9bcd34242c0186b7"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_initial_transfer.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_initial_transfer.py",
+      "runtime_sha256": "3962001e351aac3c2e80303c8e72538ac304a036d658ae2784d66e5a5f24777c",
+      "archived_sha256": "d02f983a10774e545b201a3c815209c3758b9389a3fa586346c82c47060f2611"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_physical_clearance.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_physical_clearance.py",
+      "runtime_sha256": "f36e25eca9cc31f45f1cf312e03ca17cc348c1667e14d3944bf62a8370cf326a",
+      "archived_sha256": "94bc48c37e3afb8c46d11cb15bf7c40c3afc42a225b6f510b812ad3c6ed1cdc7"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_reference_agent.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_reference_agent.py",
+      "runtime_sha256": "449966fb52fd03fa1a45e3866ac93e48bf511936a3846c48181fa666df4327d1",
+      "archived_sha256": "79f72da4b99a5e0a0dca5696fef6b9ce028ab6e6db26050d5d8b00432f14c41e"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_tight_connections.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_tight_connections.py",
+      "runtime_sha256": "a61e2e6ecd8818f39da17d2fd6c382c4d8cb13f6cd637eef2df8547b27af1be3",
+      "archived_sha256": "4013e05828a05604ce5cadfc9b153cf0a803bba9a20c04f1932e3074c3a3b742"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/add_validation.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/add_validation.py",
+      "runtime_sha256": "5cc027213e8ca25567153ada5a814f271ef3fbd9b19eda0413a32799e6a43d35",
+      "archived_sha256": "d1d40d33a186baf11551aba7454107955270686a306f52731eb2c926aebe9f08"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/analyze.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/analyze.py",
+      "runtime_sha256": "9afe77951e1c7b67425ebf17a163aafe42fb715efc9c6ab3fa9f057bb628683a",
+      "archived_sha256": "f656f7a758b9f3c05f9f63a97b73d49e63f556f6d67fd2600b94de48e1fdddbf"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/coarse-connected-places.yaml",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/coarse-connected-places.yaml",
+      "runtime_sha256": "82aa2947579c4c4019c3367bd3f0c6105781bff8c65f58b37a7e6f016b0a8dbc",
+      "archived_sha256": "75dcf0dc8c2ed988f8d4f1b5129bfd0f441d3a462691d2f243b34287ad29a559"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/contact_support.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/contact_support.py",
+      "runtime_sha256": "7db952b2bbe36bc66bbefe9fea8a4f2fe8ff4a6a66f5739e3609f5a236d6ec80",
+      "archived_sha256": "d59cf3c19f5ce0e0059e9fb9bc89638649d759c9551d104fc443f7b8f8094b7e"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/export_profiles.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/export_profiles.py",
+      "runtime_sha256": "8fc104a8e1aa817ec69bbbcffeb66de02fc400d9238f5e1286b2233a336cccdb",
+      "archived_sha256": "cd787d298e198fcd60acc40fc009aaa7df7296499ede102b9e81735f2e80cb6f"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/fine-agent-places.yaml",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/fine-agent-places.yaml",
+      "runtime_sha256": "aa7df266915ade7ed3ba902f99d8adb58d4406ad9c89b06fe40e5b6b37065818",
+      "archived_sha256": "076da59e1e6347ac16b5d5b0a92bc8ecdb63ed364e5bbbde730cbd29bc4f1e1f"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/footprint_probe.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/footprint_probe.py",
+      "runtime_sha256": "49f586a3adc072752b2de18f0dd3107b2430755a306a7a6af313b204e481e815",
+      "archived_sha256": "535d996f0c8aca4a6e08139902d5f89ecfe44c05a6c23b02859cb91257b1e2cb"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/initial-places.yaml",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/initial-places.yaml",
+      "runtime_sha256": "d511477763ae99a001f3021b9c8edd604bda07af34c012ce31dbfb3884a7d087",
+      "archived_sha256": "0ebf4b17036fe945ed32bd52c715647c896d9da37e15329ae4fc67db9ebdf102"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/mesh_probe.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/mesh_probe.py",
+      "runtime_sha256": "be8c7fdc614a1fc24e22eee6ca1682fc9f916cc6fda1d9af201bfa86af623500",
+      "archived_sha256": "70b74a49642a40946663ef2d5712451173e374ea62f837759878c74132e46b97"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/mesh_support.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/mesh_support.py",
+      "runtime_sha256": "83ba3663b8e8082d1fe98e95f5ed459e05954ad0253bb5bbf17e2894b77856ee",
+      "archived_sha256": "3731f459ff37a9a27b6b4887956abf0701e82f4425c5337d21d1d3405ede4216"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/path_probe.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/path_probe.py",
+      "runtime_sha256": "8ae720ad76c6ce0dc8ff81c808ff1893995ccc22523a420480944d3fbfb2bc61",
+      "archived_sha256": "32ca3bb970a010c37ccaa5fdda618e18b10e3df6c95005aed371c097d068f75c"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/physical_coverage.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/physical_coverage.py",
+      "runtime_sha256": "c942dbe73a8f2d63311f2a03514e191bb9384e7cce2ca567111430129b4a874c",
+      "archived_sha256": "d12406283f893e1a0b2d355beb06d0829e7ad870bed8d2259b8cb122073c9d77"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/plot_paths.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/plot_paths.py",
+      "runtime_sha256": "c8e5704f16feabd2d520b07b0a8df010ead0a831d90678660cb94049f19fdca1",
+      "archived_sha256": "ad7a810be7961a5a55abebdc39813a8ab3f3e4f5140744bd87f23496c49dd03e"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/prepare.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/prepare.py",
+      "runtime_sha256": "0587a5099429beb0823bc95f44a2a921780e21d2c7ad202700c0bb7761140c5b",
+      "archived_sha256": "335b226837fdef1ad0f0bbc9084d047288f928ab2c6acc14a9df441c39bf624f"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/prepare_transfer_route.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/prepare_transfer_route.py",
+      "runtime_sha256": "53ee30b91db4f7d2af529350cada40ba852f54ee0099ee1327f00fc2bd1b5c7c",
+      "archived_sha256": "13700b7cb051604ca24ebf890cce15a88190adbab950da4cdbea73b419cfd029"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/raw_connections.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/raw_connections.py",
+      "runtime_sha256": "2f0e38538311693a60db18b025687d50f165e705333cb95608462c0cf9506505",
+      "archived_sha256": "d39ef379f16842c30b549c4ae559ead43ee9c8b93903640936361463e893051e"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/recommended-places.yaml",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/recommended-places.yaml",
+      "runtime_sha256": "c81638ccfa3149052a26707fd9b6ed0b272bfd89e7116cd0112b783ab3b69838",
+      "archived_sha256": "e92953d101b132200deea0ef447d0671db8a94c4b60f4b5866c81671ce4cb62b"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/report.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/report.py",
+      "runtime_sha256": "efd2d1c087ad2d728a9c86f664820b24e696ab90fc7789218b135e3f37a9fb73",
+      "archived_sha256": "83a2ae4d9e243bf05f423d068992fc6c5bb96636a28cf43aba7c223c72c2637f"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/rescore_validation.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/rescore_validation.py",
+      "runtime_sha256": "ca1fbff7fa0eaa7052ee6fcb72a1da35d012b6ac170848a3a883262d5f20a2f4",
+      "archived_sha256": "74f2405c5fa257edd6aa5ad6f52508b59f9c56358ee355199c11092ed82506d8"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/run.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/run.py",
+      "runtime_sha256": "4978fd6f0200b6fa0bb2da2831df560d665e74fe77e038ea1addc6612c28ce35",
+      "archived_sha256": "31abaa04f2c4292e2202aaf7656967266aa2c77058d993a52edc02d846fd3634"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/slope_analysis.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/slope_analysis.py",
+      "runtime_sha256": "42a3a552e052dcef33fcb3f2c4977bc9bb9c078a1ff16ebfb87cc13b3a62c4df",
+      "archived_sha256": "3b5e30a78ffb5dde55111c3f5cb6c6ea2f4878c572d9a86b8e5f6be45fa4a8ad"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/test_contact_support.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/test_contact_support.py",
+      "runtime_sha256": "1f0f315135693ab8a634be50a283f26b165c17e89b7b91d85ab50e291711937c",
+      "archived_sha256": "13a62e0b413e76062d6f5dc0d1ce3911aa0708a893c55f05193f8d7108d88551"
+    },
+    {
+      "workspace_path": "profiling/stair-connectivity-20261215/worker.py",
+      "archive_path": "workspace/profiling/stair-connectivity-20261215/worker.py",
+      "runtime_sha256": "6ffda1d9ae9c85309d67da41b7c925db71335237e8537d739f98118fee7ce6e6",
+      "archived_sha256": "5e68ed24d755759371cd791e0e20081760952d80c29df6a47e022b68cff9f7c8"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/analysis/mp3d-B6ByNegPMKs-timing.json",
+      "archive_path": "workspace/profiling/full-datasets-20261215/analysis/mp3d-B6ByNegPMKs-timing.json",
+      "runtime_sha256": "67279ecc712aed28b594a568e005c8542196bf8de085bed28239c77a8e483f8c",
+      "archived_sha256": "67279ecc712aed28b594a568e005c8542196bf8de085bed28239c77a8e483f8c"
+    },
+    {
+      "workspace_path": "profiling/full-datasets-20261215/analysis/mp3d-B6ByNegPMKs-timing.md",
+      "archive_path": "workspace/profiling/full-datasets-20261215/analysis/mp3d-B6ByNegPMKs-timing.md",
+      "runtime_sha256": "1de33628d1dc5a5b8b3a8434daa6e8c8fd5ad23e7097a93bd3e57de8785faba0",
+      "archived_sha256": "1de33628d1dc5a5b8b3a8434daa6e8c8fd5ad23e7097a93bd3e57de8785faba0"
+    }
+  ],
+  "source_repositories": [
+    {
+      "name": "config_utilities",
+      "branch": "main",
+      "commit": "f64d6de8ed72c8045afcc942dda570e53b3b3863",
+      "origin": "https://github.com/MIT-SPARK/config_utilities.git",
+      "status": ""
+    },
+    {
+      "name": "hydra",
+      "branch": "feature/deferred-dataset-backend",
+      "commit": "264e1435a2984dc8a445080ebf0fa774bfce289c",
+      "origin": "git@github.com:MIT-SPARK/Hydra.git",
+      "status": ""
+    },
+    {
+      "name": "ianvs",
+      "branch": "main",
+      "commit": "242d3db3067ca3f2b261b502abf0690b748b8af2",
+      "origin": "https://github.com/MIT-SPARK/Ianvs.git",
+      "status": ""
+    },
+    {
+      "name": "khronos",
+      "branch": "dcist",
+      "commit": "3906395da186dbf3ce241221083c001e5affbc45",
+      "origin": "git@github.com:MIT-SPARK/Khronos.git",
+      "status": ""
+    },
+    {
+      "name": "kimera_pgmo",
+      "branch": "develop",
+      "commit": "65a6da1195fc0c13dc8b89f409c2e11ff2a27dd8",
+      "origin": "git@github.com:MIT-SPARK/Kimera-PGMO.git",
+      "status": ""
+    },
+    {
+      "name": "kimera_rpgo",
+      "branch": "develop",
+      "commit": "e1ca37e18cbbf069732c1f020e6cd278e55e5a35",
+      "origin": "git@github.com:MIT-SPARK/Kimera-RPGO.git",
+      "status": ""
+    },
+    {
+      "name": "pose_graph_tools",
+      "branch": "main",
+      "commit": "965dfe864487be9040195c598fd89718563c348c",
+      "origin": "https://github.com/MIT-SPARK/pose_graph_tools.git",
+      "status": ""
+    },
+    {
+      "name": "semantic_inference",
+      "branch": "feature/confident-mask-overlap",
+      "commit": "7d1bc179cdf83db688698084389ad3cd6fcee611",
+      "origin": "git@github.com:MIT-SPARK/semantic_inference.git",
+      "status": ""
+    },
+    {
+      "name": "small_gicp",
+      "branch": "master",
+      "commit": "a8f2a42d4e022d5afd0b815ee2e2acb7dd479519",
+      "origin": "https://github.com/koide3/small_gicp.git",
+      "status": ""
+    },
+    {
+      "name": "spark_dsg",
+      "branch": "develop",
+      "commit": "36dc13d65b31fedabaa71899cd260f0e5873575d",
+      "origin": "git@github.com:MIT-SPARK/Spark-DSG.git",
+      "status": ""
+    },
+    {
+      "name": "spatial_hash",
+      "branch": "develop",
+      "commit": "79c80e3e84b626fe1fae5f590c2bff221ca55272",
+      "origin": "git@github.com:MIT-SPARK/Spatial-Hash.git",
+      "status": ""
+    },
+    {
+      "name": "teaser_plusplus",
+      "branch": "master",
+      "commit": "52a9c52ee7d4c838c5e8a75458c33178be5bfb70",
+      "origin": "https://github.com/MIT-SPARK/TEASER-plusplus.git",
+      "status": ""
+    }
+  ]
+}

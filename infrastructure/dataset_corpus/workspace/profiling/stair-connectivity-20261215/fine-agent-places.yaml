@@ -1,0 +1,41 @@
+---
+# Merge these geometry overrides into an existing full task configuration.
+# Rejected fine candidate; included for reproducibility, not recommended.
+# Stair observation sweeps are separate frozen trajectories.
+hydra:
+  paths: [khronos]
+  active_window:
+    min_output_separation: 1.0
+    volumetric_map:
+      voxel_size: 0.05
+      truncation_distance: 0.15
+      with_semantics: false
+  frontend:
+    no_packet_collation: true
+    traversability_places:
+      type: traversability
+      layer: PLACES
+      estimator:
+        type: MultiSurfaceTraversabilityEstimator
+        clearance_m: 1.5
+        min_weight: 0.1
+        clearance_radius_m: 0.10000000149011612
+        clearance_start_m: 0.20000000298023224
+      clustering:
+        type: RegionGrowingTraversabilityClustering
+        max_radius: 0.3
+        num_orientation_bins: 32
+        support_height_below_body_m: 1.5
+        max_seed_height_difference_m: 0.75
+        max_step_m: 0.20000000298023224
+        max_slope: 1.0
+        max_height_variation_m: 0.04
+  backend:
+    update_functors:
+      places:
+        type: GenericUpdateFunctor
+        layer: PLACES
+        enable_merging: false
+      regions:
+        clustering:
+          max_height_span_m: 0.75
