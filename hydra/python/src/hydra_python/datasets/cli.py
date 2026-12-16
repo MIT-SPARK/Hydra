@@ -82,6 +82,18 @@ def run_command(manifest, index, output, scratch):
             signal.signal(number, handler)
 
 
+@cli.command("backend")
+@click.argument("result", type=click.Path(exists=True, path_type=Path))
+@click.option("--output", "-o", required=True, type=click.Path(path_type=Path))
+@click.option("--config", type=click.Path(exists=True, path_type=Path))
+def backend_command(result, output, config):
+    """Apply backend graph updates once to a saved frontend RESULT."""
+    from hydra_python.datasets.backend import run_backend
+
+    settings = yaml.safe_load(config.read_text()) if config is not None else None
+    click.echo(str(run_backend(result, output, settings)))
+
+
 @cli.command("validate")
 @click.argument("result", type=click.Path(exists=True, path_type=Path))
 def validate_command(result):
@@ -165,7 +177,10 @@ def evaluate_trajectory_command(
     config = TrajectoryConfig(
         agent=agent, alignment=alignment, max_time_diff_s=max_time_diff_s
     )
-    graph = spark_dsg.SceneGraph.load(result / "backend/dsg.sparkdsg")
+    from hydra_python.datasets.artifacts import graph_paths
+
+    graph_path, _ = graph_paths(result)
+    graph = spark_dsg.SceneGraph.load(str(graph_path))
     report = trajectory_scores(
         graph_trajectory(graph, config.agent), read_trajectory(reference), config
     )

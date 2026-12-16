@@ -119,7 +119,7 @@ def plan(config):
                             "labelspace", settings.get("labelspace")
                         ),
                     }
-                    for key in ("embeddings", "provenance"):
+                    for key in ("embeddings", "provenance", "backend"):
                         if key in settings:
                             task[key] = settings[key]
 

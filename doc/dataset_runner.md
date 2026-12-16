@@ -53,10 +53,17 @@ Use the complete profiles in [config/dataset_runs](../hydra/config/dataset_runs)
 ```bash
 hydra dataset plan src/hydra/hydra/config/dataset_runs/scannet-learned.yaml --output tasks.jsonl
 hydra dataset run tasks.jsonl --index 0 --output /results --scratch /local/scratch
+hydra dataset backend /results/FRONTEND_TASK_ID --output /backend-results
 ```
 
 Each dataset has `DATASET-annotations.yaml` and `DATASET-learned.yaml` profiles.
 They specify this workspace's `/mnt/mirrors` data, local model weights and two example scene IDs; edit these paths and selections for another installation.
+These profiles disable the online backend with `hydra.backend: {type: ''}` and save frontend graphs and meshes.
+The top-level `backend` section configures one later pass of graph updates, including object merging and region clustering.
+The frontend run saves this section with resolved region-query embeddings in `backend_config.json`, so the later pass does not load the image encoder or rerender the scene.
+`hydra dataset backend` writes a separate result and preserves its frontend input.
+This pass applies graph update functors once; it does not replay pose-graph factors, optimize trajectories, or deform the mesh.
+Use an online backend when those operations are required.
 The Habitat profiles reference saved stair-view trajectories at `profiling/stair-connectivity-20261215/{scene_id}.stair-sweep.txt`; supply a trajectory for every selected scene.
 The HM3D stage definition describes the mirror's uncompressed Z-up meshes rather than the distribution's Basis assets.
 
@@ -410,10 +417,12 @@ To align a graph explicitly, clone it and call `transform` with the returned `re
 
 ## Results
 
-Results are saved under `/results/TASK_ID`, containing `backend/dsg.sparkdsg`,
-`backend/mesh.ply`, `image_store/`, logs, timing summaries, `task.json`, and
-`result.json`. A repeated run validates and skips an existing completed result.
-Failed runs retain their scratch directory and print its path.
+Results are saved under `/results/TASK_ID`, containing the graph, mesh, `image_store/`, logs, timing summaries, `task.json`, and `result.json`.
+Frontend-only results contain `frontend/dsg.sparkdsg` and `frontend/mesh.ply`; online and deferred backend results contain `backend/dsg.sparkdsg` and `backend/mesh.ply`.
+`result.json` identifies the saved `graph_stage`, and `load_result` loads that stage.
+Deferred backend results preserve the original generation timings as `frontend_timing/` and `frontend_timing_stats.csv`, with backend pass timings in `timing/` and `timing_stats.csv`.
+A repeated run validates and skips an existing completed result.
+Failed generation runs retain their scratch directory and print its path.
 
 ```python
 from hydra_python.datasets.artifacts import load_result

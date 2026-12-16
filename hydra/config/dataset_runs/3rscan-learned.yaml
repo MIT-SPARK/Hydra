@@ -72,29 +72,7 @@ hydra:
             - {layer: OBJECTS}
     no_packet_collation: true
     max_input_queue_size: 5
-  backend:
-    update_functors:
-      agents: {type: UpdateAgentsFunctor}
-      objects:
-        type: GenericUpdateFunctor
-        layer: OBJECTS
-        node_matcher: {type: IoUNodeMatcher, min_same_iou: 0.3, min_cross_iou: 1.0}
-        merge_proposer:
-          strategy: {type: Pairwise}
-      places: {type: GenericUpdateFunctor, layer: PLACES, enable_merging: false}
-      regions:
-        type: OpenVocabRegionsUpdateFunctor
-        clustering: {type: AgglomerativeIBClustering, max_delta: 0.02, score_threshold: 0.09, top_k: 2, cumulative: true, null_task_preprune: true, max_height_span_m: 0.75}
-    pgmo:
-      run_mode: FULL
-      num_interp_pts: 3
-      interp_horizon: 10.0
-      add_initial_prior: true
-      optimizer:
-        type: KimeraRpgoOptimizer
-        solver: LM
-        gnc: {inlier_probability: 0.9, mu_step: 1.6, max_iterations: 100}
-      covariance: {odom: 0.01, loop_close: 0.05, prior: 0.01, mesh_mesh: 0.01, pose_mesh: 0.01}
+  backend: {type: ''}
   default_num_threads: 4
   save_raw_timing: true
 labelspace:
@@ -218,3 +196,16 @@ embeddings:
     - junk
     - unknown
   prompt_template: a photo of a {name}.
+backend:
+  update_functors:
+    agents: {type: UpdateAgentsFunctor}
+    objects:
+      type: GenericUpdateFunctor
+      layer: OBJECTS
+      node_matcher: {type: IoUNodeMatcher, min_same_iou: 0.3, min_cross_iou: 1.0}
+      merge_proposer:
+        strategy: {type: Pairwise}
+    places: {type: GenericUpdateFunctor, layer: PLACES, enable_merging: false}
+    regions:
+      type: OpenVocabRegionsUpdateFunctor
+      clustering: {type: AgglomerativeIBClustering, max_delta: 0.02, score_threshold: 0.09, top_k: 2, cumulative: true, null_task_preprune: true, max_height_span_m: 0.75}

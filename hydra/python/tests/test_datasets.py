@@ -180,6 +180,54 @@ def test_worker_publishes_compact_result(tmp_path):
 
 
 @pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
+def test_deferred_backend_preserves_frontend(tmp_path):
+    import spark_dsg
+    from hydra_python.datasets.artifacts import load_result
+    from hydra_python.datasets.backend import run_backend
+
+    scene = scene_fixture(tmp_path / "inputs")
+    config = settings(scene.parent)
+    config["hydra"]["backend"] = {"type": ""}
+    config["backend"] = {
+        "update_functors": {"buildings": {"type": "UpdateBuildingsFunctor"}}
+    }
+    task = next(plan(config))
+    frontend = run_task(task, tmp_path / "frontend", tmp_path / "scratch")
+    assert validate_result(frontend)["graph_stage"] == "frontend"
+    assert not (frontend / "backend").exists()
+    graph_path = frontend / "frontend/dsg.sparkdsg"
+    graph = load_result(frontend)
+    room = spark_dsg.NodeSymbol("R", 0).value
+    graph.add_node("ROOMS", room, spark_dsg.SemanticNodeAttributes())
+    graph.save(str(graph_path), False)
+    original = graph_path.read_bytes()
+
+    output = run_backend(frontend, tmp_path / "backend")
+    graph = load_result(output)
+    assert graph.get_layer("BUILDINGS").num_nodes() == 1
+    building = next(iter(graph.get_layer("BUILDINGS").nodes))
+    assert room in building.children()
+    assert validate_result(output)["graph_stage"] == "backend"
+    assert graph_path.read_bytes() == original
+    assert (output / "frontend_timing_stats.csv").is_file()
+    assert run_backend(frontend, tmp_path / "backend") == output
+
+
+@pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
+def test_backend_settings_change_sequentially(tmp_path):
+    scene = scene_fixture(tmp_path / "inputs")
+    config = settings(scene.parent)
+    config["hydra"]["backend"] = {"type": ""}
+    frontend = run_task(next(plan(config)), tmp_path / "results", tmp_path / "scratch")
+    assert validate_result(frontend)["graph_stage"] == "frontend"
+
+    config["hydra"]["backend"] = settings(scene.parent)["hydra"]["backend"]
+    backend = run_task(next(plan(config)), tmp_path / "results", tmp_path / "scratch")
+    assert validate_result(backend)["graph_stage"] == "backend"
+    assert not (frontend / "backend").exists()
+
+
+@pytest.mark.skipif(hydra.BINDINGS_ERROR is not None, reason="Hydra bindings required")
 def test_retry_validates_existing_result(tmp_path):
     scene = scene_fixture(tmp_path / "inputs")
     task = next(plan(settings(scene.parent)))

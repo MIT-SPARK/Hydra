@@ -30,6 +30,7 @@ def make_pipeline(
     log_max_files=3,
     adapters=(),
     save_fields=("color", "depth"),
+    backend_enabled=True,
 ):
     hydra.init_config_context(
         [
@@ -81,7 +82,9 @@ def make_pipeline(
                                 "pose_mesh": 0.01,
                             }
                         }
-                    },
+                    }
+                    if backend_enabled
+                    else {"type": ""},
                 }
             ),
         ]
@@ -108,6 +111,40 @@ def saved_mesh(path):
     assert mesh is not None
     assert mesh.num_vertices() > 0
     return mesh
+
+
+def test_optional_backend_reuses_context(tmp_path):
+    first = tmp_path / "frontend"
+    pipeline, context = make_pipeline(
+        first, 0, 1, "wall", backend_enabled=False, log_to_file=True
+    )
+    pipeline.start()
+    pipeline.stop()
+    pipeline.save()
+    del pipeline
+    assert (first / "frontend/dsg.json").is_file()
+    assert not (first / "backend").exists()
+
+    second = tmp_path / "backend"
+    pipeline, _ = make_pipeline(second, 0, 1, "wall")
+    assert step(pipeline, 1)
+    pipeline.stop()
+    pipeline.save()
+    del pipeline
+    assert (second / "backend/dsg.json").is_file()
+
+    hydra.init_config_context(
+        ["hydra", "--config-utilities-yaml", json.dumps({"backend": {"type": ""}})]
+    )
+    sensor = hydra.make_camera(40.0, 40.0, 23.5, 23.5, 48, 48)
+    pipeline = hydra.HydraPipeline(sensor, context, show_config=False)
+    assert step(pipeline, 1)
+    pipeline.stop()
+    third = tmp_path / "reused"
+    pipeline.save(third)
+    del pipeline
+    assert saved_mesh(third).num_vertices() > 0
+    assert not (third / "backend").exists()
 
 
 @pytest.mark.parametrize("python_labelspace", [False, True])

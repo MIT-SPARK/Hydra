@@ -349,7 +349,7 @@ void GraphBuilder::spinOnce(const ActiveWindowOutput::Ptr& msg) {
 
   // TODO(nathan) ideally make the copy lighter-weight
   // we need to copy over the latest updates to the backend and to LCD
-  {  // start critical section
+  if (backend_input_queue_) {  // backend graph critical section
     std::unique_lock<std::mutex> lock(state_->backend_graph->mutex);
     ScopedTimer merge_timer("frontend/merge_graph", msg->timestamp_ns);
     state_->backend_graph->sequence_number = sequence_number_;

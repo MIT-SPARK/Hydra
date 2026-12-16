@@ -103,15 +103,16 @@ def _feed_frames(
     return processed
 
 
-def _build_store(staging):
+def _build_store(staging, frontend_only):
     from hydra_python.image_store import FrameKind, ImageStore, finalize_store, index
 
+    frontend = staging / "frontend" / ("dsg.sparkdsg" if frontend_only else "dsg.json")
     stats = index(
         staging,
         hydra=staging,
         keyframes=staging / "frontend/keyframes",
-        dsg=staging / "backend/dsg.sparkdsg",
-        frontend_dsg=staging / "frontend/dsg.json",
+        dsg=frontend if frontend_only else staging / "backend/dsg.sparkdsg",
+        frontend_dsg=frontend,
         invalidate_depth_overflow=True,
     )
     status = json.loads((staging / "frontend/keyframe_status.json").read_text())
@@ -136,7 +137,8 @@ def _build_store(staging):
     finalize_store(staging / "image_store")
     write_json(staging / "image_store/indexing.json", stats)
     shutil.rmtree(staging / "frontend/keyframes")
-    (staging / "frontend/dsg.json").unlink()
+    if not frontend_only:
+        frontend.unlink()
 
 
 def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None):
@@ -168,8 +170,12 @@ def _run_pipeline(task, staging, reader, context, encoder=None, evaluation=None)
         if observations is not None:
             observations.save(staging)
 
-        _build_store(staging)
-        return {"frames_processed": processed}
+        frontend_only = task["hydra"].get("backend", {}).get("type") == ""
+        _build_store(staging, frontend_only)
+        return {
+            "frames_processed": processed,
+            "graph_stage": "frontend" if frontend_only else "backend",
+        }
     finally:
         if pipeline is not None:
             pipeline.stop()
@@ -195,15 +201,23 @@ def pipeline_config(task, staging):
     config.setdefault("frontend", {}).update(
         save_graph_mode="JSON", save_mesh_mode="NONE"
     )
+    frontend_only = config.get("backend", {}).get("type") == ""
+    if frontend_only:
+        config["frontend"].update(save_graph_mode="BINARY", save_mesh_mode="BINARY")
+
     config["frontend"].setdefault("keyframe_selector", {}).update(
         type="KeyframeSelector",
         log_keyframes=True,
         save_fields=["color", "depth"],
         block_on_full_queue=True,
     )
-    config.setdefault("backend", {}).update(
-        save_graph_mode="BINARY", save_mesh_mode="BINARY", save_deformation_graph=False
-    )
+    if not frontend_only:
+        config.setdefault("backend", {}).update(
+            save_graph_mode="BINARY",
+            save_mesh_mode="BINARY",
+            save_deformation_graph=False,
+        )
+
     return config
 
 
@@ -222,12 +236,17 @@ def process(task, staging):
 
     scene = SceneSpec(**task["scene"])
     config = pipeline_config(task, staging)
+    frontend_only = config.get("backend", {}).get("type") == ""
+    backend = (
+        copy.deepcopy(task.get("backend", {})) if frontend_only else config["backend"]
+    )
     encoder = ImageEncoder(task["embeddings"]) if task.get("embeddings") else None
-    if encoder is not None:
+    if encoder is not None and backend:
         queries = encoder.queries(task["embeddings"]["region_prompts"])
-        config["backend"]["update_functors"]["regions"]["clustering"]["queries"] = (
-            queries
-        )
+        backend["update_functors"]["regions"]["clustering"]["queries"] = queries
+
+    if frontend_only and backend:
+        write_json(staging / "backend_config.json", backend)
 
     write_json(staging / "pipeline.json", config)
     hydra.init_config_context(["hydra", "--config-utilities-yaml", json.dumps(config)])

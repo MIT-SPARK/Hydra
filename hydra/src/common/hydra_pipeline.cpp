@@ -84,6 +84,7 @@ void declare_config(HydraPipeline::Config& config) {
   field(config.map_window, "map_window");
   field(config.active_window, "active_window");
   field(config.frontend, "frontend");
+  config.backend.setOptional();
   field(config.backend, "backend");
   config.lcd.setOptional();
   field(config.lcd, "lcd");
@@ -139,7 +140,10 @@ void HydraPipeline::start() {
 
   active_window_->start();
   frontend_->start();
-  backend_->start();
+  if (backend_) {
+    backend_->start();
+  }
+
   if (lcd_) {
     lcd_->start();
   }
@@ -186,7 +190,10 @@ void HydraPipeline::save(const DataDirectory* output) const {
 
   active_window_->save(&logs);
   frontend_->save(&logs);
-  backend_->save(&logs);
+  if (backend_) {
+    backend_->save(&logs);
+  }
+
   if (lcd_) {
     lcd_->save(&logs);
   }
@@ -206,7 +213,10 @@ void HydraPipeline::save(const DataDirectory* output) const {
 void HydraPipeline::showModules() const {
   MLOG(1, "Active Window:\n{}", active_window_->show());
   MLOG(1, "Frontend:\n{}", frontend_->show());
-  MLOG(1, "Backend:\n{}", backend_->show());
+  if (backend_) {
+    MLOG(1, "Backend:\n{}", backend_->show());
+  }
+
   if (lcd_) {
     MLOG(1, "Loop Closure Detection:\n{}", lcd_->show());
   }

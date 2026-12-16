@@ -59,7 +59,7 @@ class HydraPipeline {
     config::VirtualConfig<ActiveWindowModule> active_window;
     //! Configuration for frontend module
     config::VirtualConfig<GraphBuilder> frontend;
-    //! Configuration for backend module
+    //! Optional backend module; an empty type disables online graph updates
     config::VirtualConfig<BackendModule> backend;
     //! Save individual timing samples in addition to timing summaries
     bool save_raw_timing = true;

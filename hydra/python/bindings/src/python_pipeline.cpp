@@ -40,6 +40,7 @@
 #include <config_utilities/validation.h>
 #include <hydra/active_window/reconstruction_module.h>
 #include <hydra/backend/backend_module.h>
+#include <hydra/backend/dsg_updater.h>
 #include <hydra/backend/zmq_interfaces.h>
 #include <hydra/common/hydra_pipeline.h>
 #include <hydra/common/run_context.h>
@@ -60,6 +61,7 @@
 #include "hydra/input/input_adapter.h"
 #include "hydra/input/input_filter.h"
 #include "hydra/utils/logging.h"
+#include "hydra/utils/timing_utilities.h"
 
 using namespace spark_dsg;
 
@@ -161,7 +163,9 @@ void PythonPipeline::stop(bool force) {
     // An active window may emit final output when it stops.
     active_window_->stop(false);
     while (frontend_->spinOnce()) {
-      backend_->step(false);
+      if (backend_) {
+        backend_->step(false);
+      }
     }
   }
 
@@ -215,7 +219,10 @@ bool PythonPipeline::stepImpl(const InputData::Ptr& input) {
     return false;
   }
 
-  backend_->step(false);
+  if (backend_) {
+    backend_->step(false);
+  }
+
   return true;
 }
 
@@ -231,6 +238,44 @@ void addBindings(pybind11::module_& m) {
     return mesh;
   });
   namespace fs = std::filesystem;
+  m.def(
+      "run_graph_updates",
+      [](const fs::path& graph_path,
+         const fs::path& mesh_path,
+         const fs::path& output,
+         RunContext::ConstPtr context) {
+        context->activate();
+        timing::ElapsedTimeRecorder::reset();
+        const auto settings = config::fromContext<DsgUpdater::Config>("backend");
+        auto source = spark_dsg::SceneGraph::load(graph_path);
+        auto mesh = std::make_shared<spark_dsg::Mesh>();
+        kimera_pgmo::ReadMesh(mesh_path, *mesh, *mesh);
+        source->setMesh(mesh);
+        for (const auto& layer : source->all_layers()) {
+          for (const auto& node : layer.nodes()) {
+            node.attributes().is_active = false;
+          }
+        }
+
+        auto target = std::make_shared<SharedDsgInfo>(context->config.graph);
+        target->graph = source->clone();
+        DsgUpdater updater(settings, source, target);
+        auto info = std::make_shared<UpdateInfo>();
+        info->full_update = true;
+        info->robot_id = context->config.robot.robot_id;
+        updater.callUpdateFunctions(0, info);
+        const DataDirectory directory(output);
+        updater.save(directory, "backend");
+        const auto& timer = timing::ElapsedTimeRecorder::instance();
+        timer.logTimers(directory.path("timing"));
+        timer.logStats(directory.path() / "timing_stats.csv");
+      },
+      "graph"_a,
+      "mesh"_a,
+      "output"_a,
+      "context"_a,
+      py::call_guard<py::gil_scoped_release>());
+
   py::class_<PythonPipeline>(m, "HydraPipeline")
       .def(py::init([](const Sensor::Ptr& sensor,
                        RunContext::ConstPtr context,

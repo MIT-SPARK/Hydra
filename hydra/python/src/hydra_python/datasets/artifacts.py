@@ -10,14 +10,26 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
 
 
+def graph_paths(directory):
+    """Return the graph and mesh paths for the result's saved processing stage."""
+    directory = Path(directory)
+    result = json.loads((directory / "result.json").read_text())
+    stage = result.get("graph_stage", "backend")
+    if stage not in ("frontend", "backend"):
+        raise ValueError(f"Unknown result graph stage: {stage}")
+
+    return directory / stage / "dsg.sparkdsg", directory / stage / "mesh.ply"
+
+
 def load_result(directory):
+    """Load the saved graph and mesh for a completed processing stage."""
     import spark_dsg
 
     import hydra_python as hydra
 
-    directory = Path(directory)
-    graph = spark_dsg.SceneGraph.load(str(directory / "backend/dsg.sparkdsg"))
-    graph.mesh = hydra.load_mesh_ply(str(directory / "backend/mesh.ply"))
+    graph_path, mesh_path = graph_paths(directory)
+    graph = spark_dsg.SceneGraph.load(str(graph_path))
+    graph.mesh = hydra.load_mesh_ply(str(mesh_path))
 
     return graph
 
