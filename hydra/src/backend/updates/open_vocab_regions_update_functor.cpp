@@ -56,10 +56,9 @@ OpenVocabRegionsUpdateFunctor::Config::Config() : VerbosityConfig("ib_regions") 
 OpenVocabRegionsUpdateFunctor::OpenVocabRegionsUpdateFunctor(const Config& config)
     : config(config::checkValid(config)), clustering_(config.clustering.create()) {}
 
-void OpenVocabRegionsUpdateFunctor::call(
-    const SceneGraph&,
-    SharedDsgInfo& merged,
-    const ReconciliationInfo::ConstPtr& info) const {
+void OpenVocabRegionsUpdateFunctor::call(const SceneGraph&,
+                                         SharedDsgInfo& merged,
+                                         const InfoPtr& info) const {
   ScopedTimer timer("backend/region_clustering", info->timestamp_ns);
 
   auto& graph = *merged.graph;

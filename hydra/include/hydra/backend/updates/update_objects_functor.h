@@ -77,12 +77,12 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 
   AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const override;
+                       const InfoPtr& info) const override;
 
   void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
                         const kimera_pgmo::MeshOffsetInfo& offsets) const override;

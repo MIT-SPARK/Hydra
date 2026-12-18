@@ -114,14 +114,14 @@ NodeUpdates DeformationCorrector::call(const SceneGraph& odometric,
 
 void GenericUpdateFunctor::call(const SceneGraph& unmerged,
                                 SharedDsgInfo&,
-                                const ReconciliationInfo::ConstPtr& info) const {
+                                const InfoPtr& info) const {
   if (unmerged.hasLayer(config.layer)) {
     active_tracker.update(unmerged.getLayer(config.layer), info->new_nodes);
   }
 }
 
-MergeList GenericUpdateFunctor::findMerges(
-    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
+MergeList GenericUpdateFunctor::findMerges(const SceneGraph& graph,
+                                           const InfoPtr& info) const {
   if (!config.enable_merging || !node_matcher) {
     return {};
   }

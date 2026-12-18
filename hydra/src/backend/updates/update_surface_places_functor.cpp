@@ -221,7 +221,7 @@ auto Update2dPlacesFunctor::mergeAttributes(const Graph& unmerged,
 
 void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
                                  SharedDsgInfo&,
-                                 const ReconciliationInfo::ConstPtr& info) const {
+                                 const InfoPtr& info) const {
   const auto layer = unmerged.findLayer(config.layer);
   if (!layer) {
     return;
@@ -235,8 +235,8 @@ void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
   }
 }
 
-MergeList Update2dPlacesFunctor::findMerges(
-    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
+MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
+                                            const InfoPtr& info) const {
   const auto layer = graph.findLayer(config.layer);
   if (!layer) {
     return {};
@@ -288,8 +288,7 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from_attrs,
   return overlap_distance > 0.0;
 }
 
-void Update2dPlacesFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
-                                    SharedDsgInfo& merged) const {
+void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const {
   auto& graph = *merged.graph;
   auto mesh = graph.mesh();
 

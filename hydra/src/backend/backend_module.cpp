@@ -278,16 +278,18 @@ bool BackendModule::spinOnce(bool force_update) {
   }
 
   timer.reset("backend/spin");
-  // optimize if enabled and a new loop closure occurs
-  auto should_optimize = config.optimize_on_lc && have_new_loopclosures_;
-  // optimize if first loop closure is received (and optimization is enabled)
-  should_optimize |=
-      config.optimize_on_lc && config.optimize_every_update && have_loopclosures_;
-  // optimize if force_optimize_ is set
-  should_optimize |= force_optimize_;
+
+  // default to whether or not force_optimze is set
+  bool should_optimize = force_optimize_;
+  if (config.optimize_on_lc) {
+    // optimize if enabled and a new loop closure occurs
+    should_optimize |= have_new_loopclosures_;
+    // optimize if first loop closure is received (and optimization is enabled)
+    should_optimize |= config.optimize_every_update && have_loopclosures_;
+  }
+
   if (should_optimize) {
     optimize(timestamp_ns);
-
   } else {
     updateDsgMesh(timestamp_ns);
 

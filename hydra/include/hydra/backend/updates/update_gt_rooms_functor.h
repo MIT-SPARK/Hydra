@@ -72,7 +72,7 @@ struct UpdateGtRoomsFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 
  private:
   const RoomExtents room_extents_;

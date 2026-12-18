@@ -115,8 +115,7 @@ bool check_against_2d_places(const SharedDsgInfo& dsg,
   return false;
 }
 
-void UpdateFrontiersFunctor::cleanup(const ReconciliationInfo::ConstPtr& info,
-                                     SharedDsgInfo& merged) const {
+void UpdateFrontiersFunctor::cleanup(const InfoPtr& info, SharedDsgInfo& merged) const {
   ScopedTimer spin_timer("backend/cleanup_frontiers", info->timestamp_ns);
   if (!merged.graph->hasLayer(DsgLayers::PLACES)) {
     return;

@@ -138,14 +138,14 @@ void UpdatePlacesFunctor::filterMissing(SceneGraph& graph,
 
 void UpdatePlacesFunctor::call(const SceneGraph& unmerged,
                                SharedDsgInfo&,
-                               const ReconciliationInfo::ConstPtr& info) const {
+                               const InfoPtr& info) const {
   if (unmerged.hasLayer(config.layer)) {
     active_tracker.update(unmerged.getLayer(config.layer), info->new_nodes);
   }
 }
 
-MergeList UpdatePlacesFunctor::findMerges(
-    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
+MergeList UpdatePlacesFunctor::findMerges(const SceneGraph& graph,
+                                          const InfoPtr& info) const {
   const auto& places = graph.getLayer(config.layer);
   // freeze layer view to avoid messing with tracker
   const auto view =

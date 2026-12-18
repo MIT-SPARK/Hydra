@@ -76,10 +76,10 @@ struct UpdatePlacesFunctor : public UpdateFunctor {
   explicit UpdatePlacesFunctor(const Config& config);
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const override;
+                       const InfoPtr& info) const override;
 
   void filterMissing(spark_dsg::SceneGraph& graph,
                      const std::list<spark_dsg::NodeId> missing_nodes) const;

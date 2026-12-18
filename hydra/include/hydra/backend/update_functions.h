@@ -86,21 +86,25 @@ using NodeUpdates = std::vector<spark_dsg::NodeId>;
 struct ReconciliationInfo {
   using ConstPtr = std::shared_ptr<const ReconciliationInfo>;
 
+  //! Timestamp of update
   uint64_t timestamp_ns = 0;
+  //! Whether or not the scene graph correction was applied over the full graph
   bool full_update = false;
+  //! Robot involved in the update
   size_t robot_id = 0;
-  //! Individual geometry written by the correction stage.
+  //! Node IDs that were corrected
   NodeUpdates updated_nodes;
-  //! Nodes introduced when synchronizing the reconciled output.
+  //! New node IDs that were not present before the last update
   std::vector<spark_dsg::NodeId> new_nodes = {};
 };
 
-//! Use one correction policy instance per layer partition.
+//! Module that applies a correction to a node for drift
 struct CorrectionFunctor {
   using Ptr = std::unique_ptr<CorrectionFunctor>;
   using Graph = spark_dsg::SceneGraph;
 
   virtual ~CorrectionFunctor() = default;
+
   //! Correct individual geometry from odometry using the current estimates.
   virtual NodeUpdates call(const Graph& odometric,
                            Graph& optimized,
@@ -108,29 +112,29 @@ struct CorrectionFunctor {
                            const UpdateInfo::ConstPtr& info) const = 0;
 };
 
+//! Module that computes final backend graph from optimized frontend graph
 struct UpdateFunctor {
   using Ptr = std::unique_ptr<UpdateFunctor>;
   using Graph = spark_dsg::SceneGraph;
   using MergeIds = std::vector<spark_dsg::NodeId>;
   using AttrPtr = std::unique_ptr<spark_dsg::NodeAttributes>;
+  using InfoPtr = ReconciliationInfo::ConstPtr;
 
   virtual ~UpdateFunctor() = default;
 
   //! Update the output using corrected individual nodes.
   virtual void call(const Graph& unmerged,
                     SharedDsgInfo& dsg,
-                    const ReconciliationInfo::ConstPtr& info) const;
+                    const InfoPtr& info) const;
 
   //! Propose candidate merges between nodes
-  virtual MergeList findMerges(const Graph& graph,
-                               const ReconciliationInfo::ConstPtr& info) const;
+  virtual MergeList findMerges(const Graph& graph, const InfoPtr& info) const;
 
   //! Combine multiple node attributes into a single node attribute for a set of merges
   virtual AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const;
 
   //! Perform any remaining processing after everything else has been updated
-  virtual void cleanup(const ReconciliationInfo::ConstPtr& info,
-                       SharedDsgInfo& merged) const;
+  virtual void cleanup(const InfoPtr& info, SharedDsgInfo& merged) const;
 
   //! Process any changed mesh connections
   virtual void handleMeshUpdate(const Graph& graph,

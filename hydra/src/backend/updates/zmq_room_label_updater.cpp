@@ -95,7 +95,7 @@ void ZmqRoomLabelUpdater::checkForUpdates() {
 
 void ZmqRoomLabelUpdater::call(const SceneGraph&,
                                SharedDsgInfo& merged,
-                               const ReconciliationInfo::ConstPtr&) const {
+                               const InfoPtr&) const {
   // start critical section for reading from room label map
   std::lock_guard<std::mutex> lock(mutex_);
   const auto& rooms = merged.graph->getLayer(DsgLayers::ROOMS);

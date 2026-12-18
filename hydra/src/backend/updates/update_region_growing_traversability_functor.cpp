@@ -116,10 +116,9 @@ UpdateRegionGrowingTraversabilityFunctor::UpdateRegionGrowingTraversabilityFunct
     const Config& config)
     : config(config::checkValid(config)) {}
 
-void UpdateRegionGrowingTraversabilityFunctor::call(
-    const SceneGraph& unmerged,
-    SharedDsgInfo& merged,
-    const ReconciliationInfo::ConstPtr& info) const {
+void UpdateRegionGrowingTraversabilityFunctor::call(const SceneGraph& unmerged,
+                                                    SharedDsgInfo& merged,
+                                                    const InfoPtr& info) const {
   Timer timer("backend/update_traversability", info->timestamp_ns);
   if (!unmerged.hasLayer(config.layer)) {
     return;
@@ -229,8 +228,8 @@ void UpdateRegionGrowingTraversabilityFunctor::pruneActiveWindowEdges(
   }
 }
 
-MergeList UpdateRegionGrowingTraversabilityFunctor::findMerges(
-    const SceneGraph& dsg, const ReconciliationInfo::ConstPtr& /* info */) const {
+MergeList UpdateRegionGrowingTraversabilityFunctor::findMerges(const SceneGraph& dsg,
+                                                               const InfoPtr&) const {
   // TODO(lschmid): Consider an incremental version in the future.
   MergeList result;
   std::set<NodeId> merged;

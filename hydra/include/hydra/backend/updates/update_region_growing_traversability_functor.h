@@ -69,10 +69,10 @@ struct UpdateRegionGrowingTraversabilityFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const override;
+                       const InfoPtr& info) const override;
 
   AttrPtr mergeAttributes(const spark_dsg::SceneGraph& unmerged,
                           const MergeIds& merge_ids) const override;

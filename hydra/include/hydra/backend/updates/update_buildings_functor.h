@@ -44,7 +44,7 @@ struct UpdateBuildingsFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 };
 
 void declare_config(UpdateBuildingsFunctor::Config& config);

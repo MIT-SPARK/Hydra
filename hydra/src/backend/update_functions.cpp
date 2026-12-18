@@ -40,24 +40,18 @@ namespace hydra {
 
 using spark_dsg::NodeId;
 
-MergeList UpdateFunctor::findMerges(const Graph&,
-                                    const ReconciliationInfo::ConstPtr&) const {
-  return {};
-}
+MergeList UpdateFunctor::findMerges(const Graph&, const InfoPtr&) const { return {}; }
 
 auto UpdateFunctor::mergeAttributes(const Graph&, const std::vector<NodeId>&) const
     -> AttrPtr {
   return nullptr;
 }
 
-void UpdateFunctor::cleanup(const ReconciliationInfo::ConstPtr&, SharedDsgInfo&) const {
-}
+void UpdateFunctor::cleanup(const InfoPtr&, SharedDsgInfo&) const {}
 
 void UpdateFunctor::handleMeshUpdate(const Graph&,
                                      const kimera_pgmo::MeshOffsetInfo&) const {}
 
-void UpdateFunctor::call(const Graph&,
-                         SharedDsgInfo&,
-                         const ReconciliationInfo::ConstPtr&) const {}
+void UpdateFunctor::call(const Graph&, SharedDsgInfo&, const InfoPtr&) const {}
 
 }  // namespace hydra

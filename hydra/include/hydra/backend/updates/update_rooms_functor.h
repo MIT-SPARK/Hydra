@@ -51,7 +51,7 @@ struct UpdateRoomsFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 
   void rewriteRooms(const spark_dsg::SceneGraphLayer* new_rooms,
                     spark_dsg::SceneGraph& graph) const;

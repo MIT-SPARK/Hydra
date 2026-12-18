@@ -78,10 +78,9 @@ UpdateBlockTraversabilityFunctor::UpdateBlockTraversabilityFunctor(const Config&
       radius_(2 * config.max_place_size),
       min_connectivity_(config.min_place_size - config.tolerance) {}
 
-void UpdateBlockTraversabilityFunctor::call(
-    const SceneGraph& unmerged,
-    SharedDsgInfo& merged,
-    const ReconciliationInfo::ConstPtr& info) const {
+void UpdateBlockTraversabilityFunctor::call(const SceneGraph& unmerged,
+                                            SharedDsgInfo& merged,
+                                            const InfoPtr& info) const {
   Timer timer("backend/update_traversability", info->timestamp_ns);
   if (!unmerged.hasLayer(config.layer)) {
     return;
@@ -152,8 +151,8 @@ void UpdateBlockTraversabilityFunctor::updateDistances(
   }
 }
 
-MergeList UpdateBlockTraversabilityFunctor::findMerges(
-    const SceneGraph& dsg, const ReconciliationInfo::ConstPtr& info) const {
+MergeList UpdateBlockTraversabilityFunctor::findMerges(const SceneGraph& dsg,
+                                                       const InfoPtr& info) const {
   // Iteratively match all newly archived nodes against inactive candidate nodes.
   resetNeighborFinder(dsg);
   if (!nn_) {
@@ -303,7 +302,7 @@ auto UpdateBlockTraversabilityFunctor::mergeAttributes(const Graph& unmerged,
   return result;
 }
 
-void UpdateBlockTraversabilityFunctor::cleanup(const ReconciliationInfo::ConstPtr&,
+void UpdateBlockTraversabilityFunctor::cleanup(const InfoPtr&,
                                                SharedDsgInfo& merged) const {
   if (!merged.graph->hasLayer(config.layer)) {
     return;

@@ -85,19 +85,18 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
-            const ReconciliationInfo::ConstPtr& info) const override;
+            const InfoPtr& info) const override;
 
   AttrPtr mergeAttributes(const Graph& unmerged,
                           const std::vector<spark_dsg::NodeId>& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const override;
+                       const InfoPtr& info) const override;
 
   bool shouldMerge(const spark_dsg::Place2dNodeAttributes& from_attrs,
                    const spark_dsg::Place2dNodeAttributes& to_attrs) const;
 
-  void cleanup(const ReconciliationInfo::ConstPtr& info,
-               SharedDsgInfo& dsg) const override;
+  void cleanup(const InfoPtr& info, SharedDsgInfo& dsg) const override;
 
   void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
                         const kimera_pgmo::MeshOffsetInfo& offsets) const override;

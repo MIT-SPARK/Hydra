@@ -176,7 +176,7 @@ auto UpdateObjectsFunctor::mergeAttributes(const Graph& unmerged,
 
 void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
                                 SharedDsgInfo&,
-                                const ReconciliationInfo::ConstPtr& info) const {
+                                const InfoPtr& info) const {
   const auto layer = unmerged.findLayer(config.layer);
   if (!layer) {
     return;
@@ -185,8 +185,8 @@ void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
   active_tracker.update(*layer, info->new_nodes);
 }
 
-MergeList UpdateObjectsFunctor::findMerges(
-    const SceneGraph& graph, const ReconciliationInfo::ConstPtr& info) const {
+MergeList UpdateObjectsFunctor::findMerges(const SceneGraph& graph,
+                                           const InfoPtr& info) const {
   if (!graph.hasLayer(DsgLayers::OBJECTS)) {
     return {};
   }

@@ -202,7 +202,7 @@ IBObjectsUpdateFunctor::IBObjectsUpdateFunctor(const Config& config)
 
 void IBObjectsUpdateFunctor::call(const SceneGraph&,
                                   SharedDsgInfo& merged,
-                                  const ReconciliationInfo::ConstPtr& info) const {
+                                  const InfoPtr& info) const {
   ScopedTimer timer("backend/object_clustering", info->timestamp_ns);
   auto& graph = *merged.graph;
 

@@ -40,8 +40,6 @@
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
-#include "hydra/utils/logging.h"
-
 using namespace spark_dsg;
 
 namespace hydra {
@@ -62,7 +60,7 @@ UpdateBuildingsFunctor::UpdateBuildingsFunctor(const Config&) {}
 
 void UpdateBuildingsFunctor::call(const SceneGraph&,
                                   SharedDsgInfo& merged,
-                                  const ReconciliationInfo::ConstPtr&) const {
+                                  const InfoPtr&) const {
   const NodeSymbol building_id('B', 0);
   const auto& rooms = merged.graph->getLayer(DsgLayers::ROOMS);
 

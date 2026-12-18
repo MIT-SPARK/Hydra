@@ -95,7 +95,7 @@ void UpdateRoomsFunctor::rewriteRooms(const SceneGraphLayer* new_rooms,
 
 void UpdateRoomsFunctor::call(const SceneGraph&,
                               SharedDsgInfo& merged,
-                              const ReconciliationInfo::ConstPtr& info) const {
+                              const InfoPtr& info) const {
   if (!room_finder) {
     return;
   }
