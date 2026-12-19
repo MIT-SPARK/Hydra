@@ -8,7 +8,7 @@
 
 #include "hydra/backend/dsg_updater.h"
 #include "hydra/backend/updates/generic_update_functor.h"
-#include "hydra/backend/updates/update_agents_functor.h"
+#include "hydra/backend/updates/update_agents_corrector.h"
 #include "hydra/backend/updates/update_objects_functor.h"
 #include "hydra/backend/updates/update_places_functor.h"
 #include "hydra/utils/temp_path.h"

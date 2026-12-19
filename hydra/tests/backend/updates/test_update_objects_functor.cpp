@@ -40,8 +40,15 @@
 #include "hydra_test/shared_dsg_fixture.h"
 
 namespace hydra {
+
+using spark_dsg::BoundingBox;
+using spark_dsg::DsgLayers;
+using spark_dsg::Mesh;
+using spark_dsg::NodeId;
+using spark_dsg::ObjectNodeAttributes;
+using spark_dsg::SceneGraph;
+
 namespace {
-using namespace spark_dsg;
 
 void addObject(SceneGraph& graph, NodeId id, uint32_t label) {
   auto attrs = std::make_unique<ObjectNodeAttributes>();
@@ -54,7 +61,36 @@ void addObject(SceneGraph& graph, NodeId id, uint32_t label) {
   graph.emplaceNode(DsgLayers::OBJECTS, id, std::move(attrs));
 }
 
+inline Eigen::Vector3d nodePos(const SceneGraph& graph, NodeId id) {
+  return graph.getNode(id).attributes().position;
+}
+
 }  // namespace
+
+TEST(UpdateObjectsCorrector, UsesOptimizedMesh) {
+  auto dsg = test::makeSharedDsg();
+  auto attrs = std::make_unique<ObjectNodeAttributes>();
+  attrs->position = Eigen::Vector3d(10, 10, 10);
+  attrs->bounding_box.type = BoundingBox::Type::AABB;
+  attrs->mesh_connections = {0, 1};
+  attrs->is_active = true;
+  dsg->graph->emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+
+  const auto odometric = dsg->graph->clone();
+  auto mesh = std::make_shared<Mesh>();
+  mesh->resizeVertices(2);
+  mesh->setPos(0, Mesh::Pos(-1, -2, -3));
+  mesh->setPos(1, Mesh::Pos(1, 2, 3));
+  dsg->graph->setMesh(mesh);
+
+  UpdateObjectsCorrector corrector(UpdateObjectsCorrector::Config{});
+  corrector.call(*odometric, *dsg->graph, 2, std::make_shared<UpdateInfo>());
+
+  const auto& result = dsg->graph->getNode(0).attributes<ObjectNodeAttributes>();
+  EXPECT_TRUE(result.position.isApprox(Eigen::Vector3d::Zero()));
+  EXPECT_TRUE(result.bounding_box.dimensions.isApprox(Eigen::Vector3f(2, 4, 6)));
+  EXPECT_TRUE(nodePos(*odometric, 0).isApprox(Eigen::Vector3d(10, 10, 10)));
+}
 
 TEST(UpdateObjectsFunctor, ProposesOverlappingMerge) {
   auto dsg = test::makeSharedDsg();

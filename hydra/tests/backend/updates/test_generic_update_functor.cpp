@@ -33,14 +33,59 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
+#include <kimera_pgmo/deformation_graph.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
 #include "hydra/backend/updates/generic_update_functor.h"
+#include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
 namespace hydra {
-using namespace spark_dsg;
+namespace {
+
+inline Eigen::Vector3d nodePos(const spark_dsg::SceneGraph& graph,
+                               spark_dsg::NodeId id) {
+  return graph.getNode(id).attributes().position;
+}
+
+}  // namespace
+
+using kimera_pgmo::DeformationGraph;
+using spark_dsg::DsgLayers;
+using spark_dsg::NodeAttributes;
+using spark_dsg::NodeId;
+
+TEST(DeformationCorrector, RepeatedDeformationCorrect) {
+  auto deformation = DeformationGraph::load(test::get_resource_path() / "graph.json");
+  auto info = std::make_shared<UpdateInfo>();
+  info->deformation_graph = deformation.get();
+
+  auto dsg = test::makeSharedDsg();
+  auto& graph = *dsg->graph;
+
+  auto attrs = std::make_unique<NodeAttributes>();
+  attrs->position << 0.0, 3.0, 1.0;
+  attrs->is_active = true;
+  attrs->last_update_time_ns = 10;
+  graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+
+  const auto source = graph.clone();
+
+  DeformationCorrector::Config config;
+  const DeformationCorrector corrector(config);
+
+  const Eigen::Vector3d expected(1.0, 2.0, 3.0);
+  corrector.call(*source, graph, 2, info);
+  EXPECT_TRUE(nodePos(graph, 0).isApprox(expected, 1e-6));
+
+  // second call will still result in expected node
+  corrector.call(*source, graph, 2, info);
+  EXPECT_TRUE(nodePos(graph, 0).isApprox(expected, 1e-6));
+
+  // source graph is unchanged
+  EXPECT_TRUE(nodePos(*source, 0).isApprox(Eigen::Vector3d(0, 3, 1)));
+}
 
 TEST(GenericUpdateFunctor, DisabledMerging) {
   auto input = test::makeSharedDsg();

@@ -17,18 +17,15 @@ add_executable(
   backend/test_graph_reconciler.cpp
   backend/test_merge_tracker.cpp
   backend/test_mst_factors.cpp
-  backend/updates/test_deformation_corrector.cpp
   backend/updates/test_generic_update_functor.cpp
   backend/updates/test_ib_objects_update_functor.cpp
   backend/updates/test_update_agents_corrector.cpp
   backend/updates/test_update_buildings_functor.cpp
   backend/updates/test_update_frontiers_functor.cpp
   backend/updates/test_update_gt_rooms_functor.cpp
-  backend/updates/test_update_objects_corrector.cpp
   backend/updates/test_update_objects_functor.cpp
-  backend/updates/test_update_places_corrector.cpp
   backend/updates/test_update_places_functor.cpp
-  backend/updates/test_update_surface_places_corrector.cpp
+  backend/updates/test_update_surface_places_update_functor.cpp
   common/test_config_utilities.cpp
   common/test_graph_update.cpp
   common/test_node_matchers.cpp

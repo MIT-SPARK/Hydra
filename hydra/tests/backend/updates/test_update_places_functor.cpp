@@ -33,6 +33,8 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
+#include <gtsam/geometry/Pose3.h>
+#include <gtsam/nonlinear/Values.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
@@ -41,7 +43,42 @@
 #include "hydra_test/shared_dsg_fixture.h"
 
 namespace hydra {
-using namespace spark_dsg;
+namespace {
+
+inline Eigen::Vector3d nodePos(const spark_dsg::SceneGraph& graph,
+                               spark_dsg::NodeId id) {
+  return graph.getNode(id).attributes().position;
+}
+
+}  // namespace
+
+using spark_dsg::DsgLayers;
+using spark_dsg::NodeId;
+using spark_dsg::PlaceNodeAttributes;
+
+TEST(UpdatePlacesCorrector, ValueUpdateCorrect) {
+  auto dsg = test::makeSharedDsg();
+  for (NodeId id = 0; id < 2; ++id) {
+    auto attrs = std::make_unique<PlaceNodeAttributes>();
+    attrs->position = Eigen::Vector3d(1, 2, 3);
+    attrs->is_active = true;
+    dsg->graph->emplaceNode(DsgLayers::PLACES, id, std::move(attrs));
+  }
+
+  const auto odometric = dsg->graph->clone();
+
+  gtsam::Values values;
+  values.insert(0, gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(4, 5, 6)));
+  auto info = std::make_shared<UpdateInfo>();
+  info->places_values = &values;
+
+  UpdatePlacesCorrector corrector(UpdatePlacesCorrector::Config{});
+  const auto updated = corrector.call(*odometric, *dsg->graph, 3, info);
+  EXPECT_EQ(updated, NodeUpdates{0});
+  EXPECT_TRUE(nodePos(*dsg->graph, 0).isApprox(Eigen::Vector3d(4, 5, 6)));
+  EXPECT_TRUE(nodePos(*dsg->graph, 1).isApprox(Eigen::Vector3d(1, 2, 3)));
+  EXPECT_TRUE(nodePos(*odometric, 0).isApprox(Eigen::Vector3d(1, 2, 3)));
+}
 
 TEST(UpdatePlacesFunctor, ProposesNearbyMerge) {
   auto dsg = test::makeSharedDsg();
