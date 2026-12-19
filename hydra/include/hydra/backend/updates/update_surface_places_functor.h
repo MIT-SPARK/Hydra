@@ -43,6 +43,23 @@
 
 namespace hydra {
 
+struct Update2dPlacesCorrector : public CorrectionFunctor {
+  struct Config : VerbosityConfig {
+    double connection_ellipse_scale_factor = 1.0;
+  } const config;
+
+  explicit Update2dPlacesCorrector(const Config& config);
+
+  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
+                   spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
+                   const UpdateInfo::ConstPtr& info) const override;
+
+  mutable ActiveWindowTracker active_tracker;
+};
+
+void declare_config(Update2dPlacesCorrector::Config& config);
+
 struct Update2dPlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
@@ -66,22 +83,23 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
 
   explicit Update2dPlacesFunctor(const Config& config);
 
-  Hooks hooks() const override;
-
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            SharedDsgInfo& merged,
+            const InfoPtr& info) const override;
+
+  AttrPtr mergeAttributes(const Graph& unmerged,
+                          const std::vector<spark_dsg::NodeId>& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const UpdateInfo::ConstPtr& info) const;
+                       const InfoPtr& info) const override;
 
   bool shouldMerge(const spark_dsg::Place2dNodeAttributes& from_attrs,
                    const spark_dsg::Place2dNodeAttributes& to_attrs) const;
 
-  void cleanup(SharedDsgInfo& dsg) const;
+  void cleanup(const InfoPtr& info, SharedDsgInfo& dsg) const override;
 
-  void updateMeshIndices(const spark_dsg::SceneGraph& graph,
-                         const kimera_pgmo::MeshOffsetInfo& offsets) const;
+  void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
+                        const kimera_pgmo::MeshOffsetInfo& offsets) const override;
 
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;

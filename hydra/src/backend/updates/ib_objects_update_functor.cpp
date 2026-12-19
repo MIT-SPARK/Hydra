@@ -201,10 +201,10 @@ IBObjectsUpdateFunctor::IBObjectsUpdateFunctor(const Config& config)
       next_node_id_(config.id_prefix, 0) {}
 
 void IBObjectsUpdateFunctor::call(const SceneGraph&,
-                                  SharedDsgInfo& dsg,
-                                  const UpdateInfo::ConstPtr& info) const {
+                                  SharedDsgInfo& merged,
+                                  const InfoPtr& info) const {
   ScopedTimer timer("backend/object_clustering", info->timestamp_ns);
-  auto& graph = *dsg.graph;
+  auto& graph = *merged.graph;
 
   // repair broken edges between objects and places
   updateActiveParents(graph);

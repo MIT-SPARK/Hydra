@@ -58,25 +58,6 @@ static const auto registration =
 
 using timing::ScopedTimer;
 
-UpdateFunctor::Hooks UpdateFrontiersFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
-  my_hooks.cleanup = [this](const UpdateInfo::ConstPtr& info,
-                            SceneGraph& unmerged_dsg,
-                            SharedDsgInfo* dsg) {
-    if (dsg) {
-      cleanup(info, unmerged_dsg, *dsg);
-    }
-  };
-
-  return my_hooks;
-}
-
-void UpdateFrontiersFunctor::call(const SceneGraph&,
-                                  SharedDsgInfo&,
-                                  const UpdateInfo::ConstPtr&) const {
-  return;
-}
-
 bool check_against_places(const SharedDsgInfo& dsg,
                           const std::shared_ptr<NearestNodeFinder> place_finder,
                           const spark_dsg::PlaceNodeAttributes& attrs) {
@@ -134,30 +115,38 @@ bool check_against_2d_places(const SharedDsgInfo& dsg,
   return false;
 }
 
-void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
-                                     SceneGraph& unmerged_dsg,
-                                     SharedDsgInfo& dsg) const {
+void UpdateFrontiersFunctor::cleanup(const InfoPtr& info, SharedDsgInfo& merged) const {
   ScopedTimer spin_timer("backend/cleanup_frontiers", info->timestamp_ns);
-  if (!dsg.graph->hasLayer(DsgLayers::PLACES)) {
+  if (!merged.graph->hasLayer(DsgLayers::PLACES)) {
     return;
   }
 
-  std::lock_guard<std::mutex> lock(dsg.mutex);
+  std::lock_guard<std::mutex> lock(merged.mutex);
   for (const auto nid : deleted_frontiers_) {
-    dsg.graph->removeNode(nid);
-    unmerged_dsg.removeNode(nid);
+    merged.graph->removeNode(nid);
   }
 
-  const auto& places_layer = dsg.graph->getLayer(DsgLayers::PLACES);
-  const auto& places_2d_layer = dsg.graph->getLayer(DsgLayers::MESH_PLACES);
-  const auto agent_layer = dsg.graph->getLayerKey(DsgLayers::AGENTS);
+  const auto layer = merged.graph->findLayer(DsgLayers::PLACES);
+  for (const auto& node : layer->nodes()) {
+    const auto attrs = node.tryAttributes<FrontierNodeAttributes>();
+    const auto state = states_.find(node.id);
+    if (attrs && !attrs->real_place && state != states_.end() &&
+        state->second.timestamp == attrs->last_update_time_ns) {
+      attrs->need_cleanup = state->second.need_cleanup;
+      attrs->anti_frontier = state->second.anti_frontier;
+    }
+  }
+
+  const auto& places_layer = merged.graph->getLayer(DsgLayers::PLACES);
+  const auto& places_2d_layer = merged.graph->getLayer(DsgLayers::MESH_PLACES);
+  const auto agent_layer = merged.graph->getLayerKey(DsgLayers::AGENTS);
   if (!agent_layer) {
     HYDRA_LOG(ERROR, "Update frontiers functor could not find agents layer");
     return;
   }
 
   const RobotPrefixConfig prefix(info->robot_id);
-  const auto agents = dsg.graph->findLayer(agent_layer->layer, prefix.key);
+  const auto agents = merged.graph->findLayer(agent_layer->layer, prefix.key);
   if (!agents || agents->numNodes() == 0) {
     return;
   }
@@ -212,7 +201,7 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
         nearest_frontier = pid;
       });
       const auto& neighbor_attrs =
-          dsg.graph->getNode(nearest_frontier).attributes<FrontierNodeAttributes>();
+          merged.graph->getNode(nearest_frontier).attributes<FrontierNodeAttributes>();
       double neighbor_distance = (neighbor_attrs.position - attrs->position).norm();
       if (neighbor_distance < config.frontier_exclusion_radius) {
         nodes_to_remove.insert(node.id);
@@ -230,16 +219,12 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
 
     if (attrs->need_cleanup || close_to_robot) {
       attrs->need_cleanup = false;
-      auto unmerged_node = unmerged_dsg.findNode(node.id);
-      if (unmerged_node) {
-        unmerged_node->attributes<FrontierNodeAttributes>().need_cleanup = false;
-      }
       if (frontier_check_3d_places) {
-        remove = check_against_places(dsg, place_finder, *attrs);
+        remove = check_against_places(merged, place_finder, *attrs);
       }
 
       if (frontier_check_2d_places) {
-        remove |= check_against_2d_places(dsg, place_2d_finder, *attrs);
+        remove |= check_against_2d_places(merged, place_2d_finder, *attrs);
       }
     }
 
@@ -278,27 +263,31 @@ void UpdateFrontiersFunctor::cleanup(const UpdateInfo::ConstPtr& info,
   }
 
   for (const auto nid : nodes_to_anti) {
-    auto node = unmerged_dsg.findNode(nid);
-    if (node) {
-      node->attributes<PlaceNodeAttributes>().anti_frontier = true;
-    }
-    auto& merged_attrs = dsg.graph->getNode(nid).attributes<PlaceNodeAttributes>();
+    auto& merged_attrs = merged.graph->getNode(nid).attributes<PlaceNodeAttributes>();
     merged_attrs.anti_frontier = true;
   }
 
   for (const auto nid : nodes_to_remove) {
     deleted_frontiers_.insert(nid);
-    dsg.graph->removeNode(nid);
-    unmerged_dsg.removeNode(nid);
+    merged.graph->removeNode(nid);
   }
 
-  // TODO(aaron): do we need to also deal with copying the "active" frontiers to the
-  // unmerged graph?
   for (const auto nid : nodes_to_copy) {
-    NodeSymbol new_node_id = next_node_id_++;
-    auto cloned_attrs = dsg.graph->getNode(nid).attributes().clone();
+    const auto new_node_id = next_node_id_;
+    ++next_node_id_;
+    auto cloned_attrs = merged.graph->getNode(nid).attributes().clone();
     dynamic_cast<PlaceNodeAttributes*>(cloned_attrs.get())->active_frontier = false;
-    dsg.graph->emplaceNode(DsgLayers::PLACES, new_node_id, std::move(cloned_attrs));
+    merged.graph->emplaceNode(DsgLayers::PLACES, new_node_id, std::move(cloned_attrs));
+  }
+
+  states_.clear();
+  for (const auto& node : merged.graph->getLayer(DsgLayers::PLACES).nodes()) {
+    const auto attrs = node.tryAttributes<FrontierNodeAttributes>();
+    if (attrs && !attrs->real_place) {
+      states_.emplace(
+          node.id,
+          State{attrs->last_update_time_ns, attrs->need_cleanup, attrs->anti_frontier});
+    }
   }
 }
 

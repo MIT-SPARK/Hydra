@@ -41,7 +41,7 @@ using namespace spark_dsg;
 
 namespace hydra {
 
-TEST(UpdateFrontiersFunctor, CleanupUsesLatestPoseInRobotPartition) {
+TEST(UpdateFrontiersFunctor, UsesLatestRobotPose) {
   SharedDsgInfo dsg({});
   auto& graph = *dsg.graph;
   ASSERT_TRUE(graph.emplaceNode(
@@ -72,14 +72,48 @@ TEST(UpdateFrontiersFunctor, CleanupUsesLatestPoseInRobotPartition) {
   frontier->position = Eigen::Vector3d(0.5, 0, 0);
   ASSERT_TRUE(graph.emplaceNode(DsgLayers::PLACES, "f0"_id, std::move(frontier)));
 
-  auto unmerged = graph.clone();
-  auto info = std::make_shared<UpdateInfo>();
+  auto info = std::make_shared<ReconciliationInfo>();
   info->robot_id = 1;
   const UpdateFrontiersFunctor functor({});
-  functor.hooks().cleanup(info, *unmerged, &dsg);
-
+  functor.cleanup(info, dsg);
   EXPECT_TRUE(
       graph.getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
+}
+
+TEST(UpdateFrontiersFunctor, KeepsCleanupStateLocal) {
+  SharedDsgInfo output({});
+  auto& graph = *output.graph;
+  graph.emplaceNode(
+      2,
+      "a0"_id,
+      std::make_unique<AgentNodeAttributes>(std::chrono::seconds(0),
+                                            Eigen::Quaterniond::Identity(),
+                                            Eigen::Vector3d::Zero(),
+                                            "a0"_id),
+      'a');
+  auto frontier = std::make_unique<FrontierNodeAttributes>();
+  frontier->real_place = false;
+  frontier->position = Eigen::Vector3d(0.5, 0, 0);
+  frontier->last_update_time_ns = 10;
+  graph.emplaceNode(DsgLayers::PLACES, "f0"_id, std::move(frontier));
+  const auto corrected = graph.clone();
+  UpdateFrontiersFunctor functor({});
+  auto info = std::make_shared<ReconciliationInfo>();
+  functor.cleanup(info, output);
+  EXPECT_TRUE(
+      graph.getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
+  EXPECT_FALSE(
+      corrected->getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
+
+  corrected->getNode("a0"_id).attributes().position = Eigen::Vector3d(10, 0, 0);
+  spark_dsg::GraphMergeConfig merge_config;
+  merge_config.update_archived_attributes = true;
+  graph.mergeGraph(*corrected, merge_config);
+  functor.cleanup(info, output);
+  EXPECT_TRUE(
+      graph.getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
+  EXPECT_FALSE(
+      corrected->getNode("f0"_id).attributes<FrontierNodeAttributes>().anti_frontier);
 }
 
 }  // namespace hydra

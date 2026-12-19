@@ -33,168 +33,105 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
-#include <hydra/backend/updates/update_objects_functor.h>
 #include <spark_dsg/node_attributes.h>
-#include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
+#include "hydra/backend/updates/update_objects_functor.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
-using namespace spark_dsg;
-
 namespace hydra {
+
+using spark_dsg::BoundingBox;
+using spark_dsg::DsgLayers;
+using spark_dsg::Mesh;
+using spark_dsg::NodeId;
+using spark_dsg::ObjectNodeAttributes;
+using spark_dsg::SceneGraph;
+
 namespace {
 
-MergeList callWithUnmerged(const UpdateFunctor& functor,
-                           SharedDsgInfo& dsg,
-                           const UpdateInfo::ConstPtr& info,
-                           bool enable_merging) {
-  const auto unmerged = dsg.graph->clone();
-  functor.call(*unmerged, dsg, info);
-  const auto hooks = functor.hooks();
-  if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, info);
-  } else {
-    return {};
-  }
+void addObject(SceneGraph& graph, NodeId id, uint32_t label) {
+  auto attrs = std::make_unique<ObjectNodeAttributes>();
+  attrs->position = Eigen::Vector3d::Zero();
+  attrs->bounding_box =
+      BoundingBox(Eigen::Vector3f::Constant(2), Eigen::Vector3f::Zero());
+  attrs->semantic_label = label;
+  attrs->is_active = id == 1;
+  attrs->mesh_connections = {2 * id, 2 * id + 1};
+  graph.emplaceNode(DsgLayers::OBJECTS, id, std::move(attrs));
+}
+
+inline Eigen::Vector3d nodePos(const SceneGraph& graph, NodeId id) {
+  return graph.getNode(id).attributes().position;
 }
 
 }  // namespace
 
-TEST(UpdateObjectsFunctor, ObjectUpdate) {
+TEST(UpdateObjectsCorrector, UsesOptimizedMesh) {
   auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
+  auto attrs = std::make_unique<ObjectNodeAttributes>();
+  attrs->position = Eigen::Vector3d(10, 10, 10);
+  attrs->bounding_box.type = BoundingBox::Type::AABB;
+  attrs->mesh_connections = {0, 1};
+  attrs->is_active = true;
+  dsg->graph->emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
 
-  {  // scope limiting moved attrs access
-    auto attrs = std::make_unique<ObjectNodeAttributes>();
-    attrs->position << 1.0, 2.0, 3.0;
-    attrs->bounding_box.type = BoundingBox::Type::AABB;
-    attrs->bounding_box.world_P_center << 1.0f, 2.0f, 3.0f;
-    attrs->is_active = true;
-    graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
-  }
-
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, nullptr, false, {}});
-  UpdateObjectsFunctor functor(UpdateObjectsFunctor::Config{});
-  callWithUnmerged(functor, *dsg, info, false);
-
-  {
-    // No mesh, so nothing should change
-    const Eigen::Vector3d expected_pos(1.0, 2.0, 3.0);
-    const Eigen::Vector3f expected_dims(0.0, 0.0, 0.0);
-    const auto& result = graph.getNode(0).attributes<ObjectNodeAttributes>();
-    EXPECT_NEAR(0.0, (expected_pos - result.position).norm(), 1.0e-7);
-    EXPECT_NEAR(
-        0.0,
-        (expected_pos.cast<float>() - result.bounding_box.world_P_center).norm(),
-        1.0e-7);
-    EXPECT_NEAR(0.0, (expected_dims - result.bounding_box.dimensions).norm(), 1.0e-7);
-  }
-
+  const auto odometric = dsg->graph->clone();
   auto mesh = std::make_shared<Mesh>();
   mesh->resizeVertices(2);
-  mesh->setPos(0, Mesh::Pos(-1.0, -2.0, -3.0));
-  mesh->setPos(1, Mesh::Pos(1.0, 2.0, 3.0));
-  graph.setMesh(mesh);
-  auto& attrs = graph.getNode(0).attributes<ObjectNodeAttributes>();
-  attrs.mesh_connections = {0, 1};
+  mesh->setPos(0, Mesh::Pos(-1, -2, -3));
+  mesh->setPos(1, Mesh::Pos(1, 2, 3));
+  dsg->graph->setMesh(mesh);
 
-  callWithUnmerged(functor, *dsg, info, false);
+  UpdateObjectsCorrector corrector(UpdateObjectsCorrector::Config{});
+  corrector.call(*odometric, *dsg->graph, 2, std::make_shared<UpdateInfo>());
 
-  {
-    // valid mesh: things should change
-    const Eigen::Vector3d expected_pos(0.0, 0.0, 0.0);
-    const Eigen::Vector3f expected_dims(2.0, 4.0, 6.0);
-    const auto& result = graph.getNode(0).attributes<ObjectNodeAttributes>();
-    EXPECT_NEAR(0.0, (expected_pos - result.position).norm(), 1.0e-7);
-    EXPECT_NEAR(
-        0.0,
-        (expected_pos.cast<float>() - result.bounding_box.world_P_center).norm(),
-        1.0e-7);
-    EXPECT_NEAR(0.0, (expected_dims - result.bounding_box.dimensions).norm(), 1.0e-7);
-  }
+  const auto& result = dsg->graph->getNode(0).attributes<ObjectNodeAttributes>();
+  EXPECT_TRUE(result.position.isApprox(Eigen::Vector3d::Zero()));
+  EXPECT_TRUE(result.bounding_box.dimensions.isApprox(Eigen::Vector3f(2, 4, 6)));
+  EXPECT_TRUE(nodePos(*odometric, 0).isApprox(Eigen::Vector3d(10, 10, 10)));
 }
 
-TEST(UpdateObjectsFunctor, ObjectUpdateMergeLC) {
+TEST(UpdateObjectsFunctor, ProposesOverlappingMerge) {
   auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-
-  auto attrs0 = std::make_unique<ObjectNodeAttributes>();
-  attrs0->position << 1.0, 2.0, 3.0;
-  attrs0->bounding_box.type = BoundingBox::Type::AABB;
-  attrs0->bounding_box.world_P_center << 1.0f, 2.0f, 3.0f;
-  attrs0->semantic_label = 1u;
-  attrs0->is_active = false;
-  attrs0->mesh_connections = {0, 1};
-  graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs0));
-
-  auto attrs1 = std::make_unique<ObjectNodeAttributes>();
-  attrs1->position << 2.0, 3.0, 4.0;
-  attrs1->bounding_box.type = BoundingBox::Type::AABB;
-  attrs1->bounding_box.world_P_center << 2.0f, 3.0f, 4.0f;
-  attrs1->semantic_label = 1u;
-  attrs1->is_active = true;
-  attrs1->mesh_connections = {0, 1};
-  graph.emplaceNode(DsgLayers::OBJECTS, 1, std::move(attrs1));
-
-  auto mesh = std::make_shared<Mesh>();
-  mesh->resizeVertices(2);
-  mesh->setPos(0, Mesh::Pos(-1.0, -2.0, -3.0));
-  mesh->setPos(1, Mesh::Pos(1.0, 2.0, 3.0));
-  graph.setMesh(mesh);
-
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, nullptr, true, {}});
+  addObject(*dsg->graph, 0, 1);
+  addObject(*dsg->graph, 1, 1);
   UpdateObjectsFunctor functor(UpdateObjectsFunctor::Config{});
-  const auto result_merges = callWithUnmerged(functor, *dsg, info, true);
-
-  const auto& result0 = graph.getNode(0).attributes<ObjectNodeAttributes>();
-
-  Eigen::Vector3d expected_pos(0.0, 0.0, 0.0);
-  EXPECT_NEAR(0.0, (expected_pos - result0.position).norm(), 1.0e-7);
-  EXPECT_NEAR(0.0,
-              (expected_pos.cast<float>() - result0.bounding_box.world_P_center).norm(),
-              1.0e-7);
-  Eigen::Vector3f expected_max(2.0, 4.0, 6.0);
-  EXPECT_NEAR(0.0, (expected_max - result0.bounding_box.dimensions).norm(), 1.0e-7);
-
-  MergeList expected{{1, 0}};
-  EXPECT_EQ(result_merges, expected);
+  const auto info = std::make_shared<ReconciliationInfo>();
+  functor.call(*dsg->graph, *dsg, info);
+  const MergeList expected{{1, 0}};
+  EXPECT_EQ(functor.findMerges(*dsg->graph, info), expected);
 }
 
-TEST(UpdateObjectsFunctor, ObjectUpdateMergeNoLC) {
+TEST(UpdateObjectsFunctor, RejectsDifferentLabels) {
   auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-
-  auto attrs0 = std::make_unique<ObjectNodeAttributes>();
-  attrs0->position << 1.0, 2.0, 3.0;
-  attrs0->bounding_box.type = BoundingBox::Type::AABB;
-  attrs0->bounding_box.world_P_center << 1.0f, 2.0f, 3.0f;
-  attrs0->semantic_label = 1u;
-  attrs0->mesh_connections = {0, 1};
-  attrs0->is_active = false;
-  graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs0));
-
-  auto attrs1 = std::make_unique<ObjectNodeAttributes>();
-  attrs1->position << 2.0, 3.0, 4.0;
-  attrs1->bounding_box.type = BoundingBox::Type::AABB;
-  attrs1->bounding_box.world_P_center << 2.0f, 3.0f, 4.0f;
-  attrs1->semantic_label = 1u;
-  attrs1->mesh_connections = {0, 1};
-  attrs1->is_active = true;
-  graph.emplaceNode(DsgLayers::OBJECTS, 1, std::move(attrs1));
-
-  auto mesh = std::make_shared<Mesh>();
-  mesh->resizeVertices(2);
-  mesh->setPos(0, Mesh::Pos(-1.0, -2.0, -3.0));
-  mesh->setPos(1, Mesh::Pos(1.0, 2.0, 3.0));
-  graph.setMesh(mesh);
-
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, nullptr, false, {}});
+  addObject(*dsg->graph, 0, 1);
+  addObject(*dsg->graph, 1, 2);
   UpdateObjectsFunctor functor(UpdateObjectsFunctor::Config{});
-  const auto result_merges = callWithUnmerged(functor, *dsg, info, true);
+  const auto info = std::make_shared<ReconciliationInfo>();
+  functor.call(*dsg->graph, *dsg, info);
+  EXPECT_TRUE(functor.findMerges(*dsg->graph, info).empty());
+}
 
-  MergeList expected{{1, 0}};
-  EXPECT_EQ(result_merges, expected);
+TEST(UpdateObjectsFunctor, CombinesIndividualGeometry) {
+  auto dsg = test::makeSharedDsg();
+  addObject(*dsg->graph, 0, 1);
+  addObject(*dsg->graph, 1, 1);
+  auto mesh = std::make_shared<Mesh>();
+  mesh->resizeVertices(4);
+  mesh->setPos(0, Mesh::Pos(-1, -1, -1));
+  mesh->setPos(1, Mesh::Pos(1, 1, 1));
+  mesh->setPos(2, Mesh::Pos(0, 0, 0));
+  mesh->setPos(3, Mesh::Pos(2, 2, 2));
+  dsg->graph->setMesh(mesh);
+  UpdateObjectsFunctor functor(UpdateObjectsFunctor::Config{});
+  const auto result = functor.mergeAttributes(*dsg->graph, {0, 1});
+  ASSERT_TRUE(result);
+  const auto& attrs = dynamic_cast<const ObjectNodeAttributes&>(*result);
+  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d::Constant(0.5)));
+  EXPECT_EQ(attrs.mesh_connections, (std::list<size_t>{0, 1, 2, 3}));
+  EXPECT_TRUE(
+      dsg->graph->getNode(0).attributes().position.isApprox(Eigen::Vector3d::Zero()));
 }
 
 }  // namespace hydra

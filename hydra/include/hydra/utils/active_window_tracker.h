@@ -37,6 +37,7 @@
 #include <spark_dsg/scene_graph_types.h>
 
 #include <set>
+#include <vector>
 
 namespace hydra {
 
@@ -48,20 +49,26 @@ struct ActiveWindowTracker {
   using Ptr = std::unique_ptr<ActiveWindowTracker>;
 
   /**
-   * @brief Get iterator over active window (active nodes plus just-archived nodes)
+   * @brief Track active and just-archived nodes, optionally including inactive nodes.
    */
   spark_dsg::LayerView view(const spark_dsg::SceneGraphLayer& layer,
-                            bool freeze = false) const;
+                            bool freeze = false,
+                            bool include_inactive = false) const;
   /**
    * @brief Remove all archived nodes from iteration
    */
   void clear();
+
+  //! Track a layer before processing multiple frozen views.
+  void update(const spark_dsg::SceneGraphLayer& layer,
+              const std::vector<spark_dsg::NodeId>& new_nodes = {});
   /**
    * @brief Fully reset state
    */
   void reset();
 
  private:
+  void prune(const spark_dsg::SceneGraphLayer& layer) const;
   bool isActive(const spark_dsg::SceneGraphNode& node, bool freeze = false) const;
   mutable std::set<spark_dsg::NodeId> to_clear_;
   mutable std::set<spark_dsg::NodeId> prev_active_;

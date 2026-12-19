@@ -132,8 +132,8 @@ BackendModule::BackendModule(const Config& config,
   }
 
   // set up frontend graph copy
-  unmerged_graph_ = private_dsg_->graph->clone();
-  unmerged_graph_->setMesh(private_dsg_->graph->mesh());
+  unmerged_graph_ = private_dsg_->graph->empty_like();
+  unmerged_graph_->mergeGraph(*private_dsg_->graph);
   dsg_updater_.reset(new DsgUpdater(this->config, unmerged_graph_, private_dsg_));
 }
 
@@ -278,16 +278,18 @@ bool BackendModule::spinOnce(bool force_update) {
   }
 
   timer.reset("backend/spin");
-  // optimize if enabled and a new loop closure occurs
-  auto should_optimize = config.optimize_on_lc && have_new_loopclosures_;
-  // optimize if first loop closure is received (and optimization is enabled)
-  should_optimize |=
-      config.optimize_on_lc && config.optimize_every_update && have_loopclosures_;
-  // optimize if force_optimize_ is set
-  should_optimize |= force_optimize_;
+
+  // default to whether or not force_optimze is set
+  bool should_optimize = force_optimize_;
+  if (config.optimize_on_lc) {
+    // optimize if enabled and a new loop closure occurs
+    should_optimize |= have_new_loopclosures_;
+    // optimize if first loop closure is received (and optimization is enabled)
+    should_optimize |= config.optimize_every_update && have_loopclosures_;
+  }
+
   if (should_optimize) {
     optimize(timestamp_ns);
-
   } else {
     updateDsgMesh(timestamp_ns);
 
@@ -352,7 +354,6 @@ void BackendModule::loadState(const std::filesystem::path& mesh_path,
   }
 
   private_dsg_->graph->setMesh(mesh);
-  unmerged_graph_->setMesh(mesh);
   have_new_mesh_ = true;
   have_loopclosures_ = force_loopclosures;
 
@@ -491,7 +492,6 @@ void BackendModule::copyMeshDelta(const FrontendOutput& input) {
       mesh = std::make_shared<Mesh>(
           props.has_color, true, props.has_label, props.has_first_seen_stamp);
       private_dsg_->graph->setMesh(mesh);
-      unmerged_graph_->setMesh(mesh);
     }
 
     input.mesh_update->updateMesh(*mesh, mesh_offsets_);

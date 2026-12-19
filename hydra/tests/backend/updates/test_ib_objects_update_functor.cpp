@@ -29,7 +29,7 @@ void addSegment(SceneGraph& graph,
 }
 
 void callWithUnmerged(const UpdateFunctor& functor, SharedDsgInfo& dsg) {
-  auto info = std::make_shared<UpdateInfo>();
+  auto info = std::make_shared<ReconciliationInfo>();
   const auto unmerged = dsg.graph->clone();
   functor.call(*unmerged, dsg, info);
 }

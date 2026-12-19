@@ -35,18 +35,18 @@
 #include <gtest/gtest.h>
 #include <gtsam/geometry/Pose3.h>
 #include <gtsam/nonlinear/Values.h>
-#include <hydra/backend/updates/update_agents_functor.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
+#include "hydra/backend/updates/update_agents_corrector.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
 using namespace spark_dsg;
 
 namespace hydra {
 
-TEST(UpdateAgentsFunctor, AgentUpdate) {
+TEST(UpdateAgentsCorrector, AgentUpdate) {
   auto dsg = test::makeSharedDsg();
   auto& graph = *dsg->graph;
   graph.emplaceNode(
@@ -89,8 +89,8 @@ TEST(UpdateAgentsFunctor, AgentUpdate) {
       gtsam::Pose3(gtsam::Rot3(0.0, 0.0, 1.0, 0.0), gtsam::Point3(7.0, 8.0, 9.0)));
 
   UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, &agent_values, false, {}});
-  UpdateAgentsFunctor functor;
-  functor.call(*dsg->graph, *dsg, info);
+  UpdateAgentsCorrector functor;
+  functor.call(*dsg->graph->clone(), *dsg->graph, {2, 'a'}, info);
 
   {  // external_key == node_id and in values
     const auto& attrs =

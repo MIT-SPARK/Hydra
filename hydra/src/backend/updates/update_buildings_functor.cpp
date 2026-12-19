@@ -40,8 +40,6 @@
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
-#include "hydra/utils/logging.h"
-
 using namespace spark_dsg;
 
 namespace hydra {
@@ -61,14 +59,14 @@ void declare_config(UpdateBuildingsFunctor::Config&) {
 UpdateBuildingsFunctor::UpdateBuildingsFunctor(const Config&) {}
 
 void UpdateBuildingsFunctor::call(const SceneGraph&,
-                                  SharedDsgInfo& dsg,
-                                  const UpdateInfo::ConstPtr&) const {
+                                  SharedDsgInfo& merged,
+                                  const InfoPtr&) const {
   const NodeSymbol building_id('B', 0);
-  const auto& rooms = dsg.graph->getLayer(DsgLayers::ROOMS);
+  const auto& rooms = merged.graph->getLayer(DsgLayers::ROOMS);
 
   if (!rooms.numNodes()) {
-    if (dsg.graph->hasNode(building_id)) {
-      dsg.graph->removeNode(building_id);
+    if (merged.graph->hasNode(building_id)) {
+      merged.graph->removeNode(building_id);
     }
 
     return;
@@ -78,19 +76,20 @@ void UpdateBuildingsFunctor::call(const SceneGraph&,
   for (const auto& node : rooms.nodes()) {
     centroid += node.attributes().position;
   }
+
   centroid /= rooms.numNodes();
 
-  if (!dsg.graph->hasNode(building_id)) {
+  if (!merged.graph->hasNode(building_id)) {
     NodeAttributes::Ptr attrs(new NodeAttributes());
     attrs->position = centroid;
-    dsg.graph->emplaceNode(DsgLayers::BUILDINGS, building_id, std::move(attrs));
+    merged.graph->emplaceNode(DsgLayers::BUILDINGS, building_id, std::move(attrs));
   } else {
-    dsg.graph->getNode(building_id).attributes().position = centroid;
+    merged.graph->getNode(building_id).attributes().position = centroid;
   }
 
   for (const auto& node : rooms.nodes()) {
     // add an edge while enforcing single parent
-    dsg.graph->insertEdge(building_id, node.id, nullptr, true);
+    merged.graph->insertEdge(building_id, node.id, nullptr, true);
   }
 }
 

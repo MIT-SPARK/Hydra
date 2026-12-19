@@ -32,100 +32,77 @@
  * Government is authorized to reproduce and distribute reprints for Government
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
-#include <config_utilities/printing.h>
 #include <gtest/gtest.h>
-#include <hydra/backend/updates/generic_update_functor.h>
 #include <kimera_pgmo/deformation_graph.h>
+#include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph.h>
 
-#include "hydra/utils/logging.h"
+#include "hydra/backend/updates/generic_update_functor.h"
 #include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
-
-using namespace spark_dsg;
 
 namespace hydra {
 namespace {
 
-MergeList callWithUnmerged(const UpdateFunctor& functor,
-                           SharedDsgInfo& dsg,
-                           const UpdateInfo::ConstPtr& info,
-                           bool enable_merging) {
-  const auto unmerged = dsg.graph->clone();
-  functor.call(*unmerged, dsg, info);
-  const auto hooks = functor.hooks();
-  if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, info);
-  } else {
-    return {};
-  }
-}
-
-GenericUpdateFunctor::Config defaultConfig() {
-  GenericUpdateFunctor::Config config;
-  config.verbosity = 5;
-  config.layer = "OBJECTS";
-  return config;
+inline Eigen::Vector3d nodePos(const spark_dsg::SceneGraph& graph,
+                               spark_dsg::NodeId id) {
+  return graph.getNode(id).attributes().position;
 }
 
 }  // namespace
 
-TEST(GenericUpdateFunctor, noUpdate) {
+using kimera_pgmo::DeformationGraph;
+using spark_dsg::DsgLayers;
+using spark_dsg::NodeAttributes;
+using spark_dsg::NodeId;
+
+TEST(DeformationCorrector, RepeatedDeformationCorrect) {
+  auto deformation = DeformationGraph::load(test::get_resource_path() / "graph.json");
+  auto info = std::make_shared<UpdateInfo>();
+  info->deformation_graph = deformation.get();
+
   auto dsg = test::makeSharedDsg();
   auto& graph = *dsg->graph;
 
+  auto attrs = std::make_unique<NodeAttributes>();
+  attrs->position << 0.0, 3.0, 1.0;
+  attrs->is_active = true;
+  attrs->last_update_time_ns = 10;
+  graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+
+  const auto source = graph.clone();
+
+  DeformationCorrector::Config config;
+  const DeformationCorrector corrector(config);
+
   const Eigen::Vector3d expected(1.0, 2.0, 3.0);
-  {  // scope limiting moved attrs access
-    auto attrs = std::make_unique<NodeAttributes>();
-    attrs->position = expected;
-    attrs->is_active = true;
-    attrs->last_update_time_ns = 10u;
-    graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
-  }
+  corrector.call(*source, graph, 2, info);
+  EXPECT_TRUE(nodePos(graph, 0).isApprox(expected, 1e-6));
 
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, nullptr, nullptr, false, {}});
-  auto config = defaultConfig();
-  config.enable_merging = false;
-  GenericUpdateFunctor functor(config);
-  callWithUnmerged(functor, *dsg, info, false);
+  // second call will still result in expected node
+  corrector.call(*source, graph, 2, info);
+  EXPECT_TRUE(nodePos(graph, 0).isApprox(expected, 1e-6));
 
-  // No deformation, so nothing should change
-  const auto& result = graph.getNode(0).attributes();
-  EXPECT_NEAR(0.0, (expected - result.position).norm(), 1.0e-7);
+  // source graph is unchanged
+  EXPECT_TRUE(nodePos(*source, 0).isApprox(Eigen::Vector3d(0, 3, 1)));
 }
 
-TEST(GenericUpdateFunctor, shouldUpdate) {
-  auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-
-  {  // scope limiting moved attrs access
+TEST(GenericUpdateFunctor, DisabledMerging) {
+  auto input = test::makeSharedDsg();
+  for (NodeId id = 0; id < 2; ++id) {
     auto attrs = std::make_unique<NodeAttributes>();
-    attrs->position << 0, 3, 1;
-    attrs->is_active = true;
-    attrs->last_update_time_ns = 10u;
-    graph.emplaceNode(DsgLayers::OBJECTS, 0, std::move(attrs));
+    attrs->position = Eigen::Vector3d::Zero();
+    attrs->is_active = id == 1;
+    input->graph->emplaceNode(DsgLayers::OBJECTS, id, std::move(attrs));
   }
 
-  const auto filepath = test::get_resource_path() / "graph.json";
-  auto dgraph = kimera_pgmo::DeformationGraph::load(filepath);
-
-  auto config = defaultConfig();
-  config.enable_merging = false;
-  HYDRA_VLOG(1, "Using config:\n{}", config::toString(config));
-
-  GenericUpdateFunctor functor(config);
-  auto info = std::make_shared<UpdateInfo>();
-  info->deformation_graph = dgraph.get();
-  callWithUnmerged(functor, *dsg, info, false);
-
-  const auto& result = graph.getNode(0).attributes();
-  const Eigen::Vector3d expected(1.0, 2.0, 3.0);
-  EXPECT_NEAR(0.0, (expected - result.position).norm(), 1.0e-7);
-
-  // second call shouldn't change position
-  graph.getNode(0).attributes().is_active = false;
-  callWithUnmerged(functor, *dsg, info, false);
-  EXPECT_NEAR(0.0, (expected - result.position).norm(), 1.0e-7);
+  GenericUpdateFunctor::Config objects;
+  objects.layer = "OBJECTS";
+  objects.enable_merging = false;
+  GenericUpdateFunctor functor(objects);
+  const auto info = std::make_shared<ReconciliationInfo>();
+  functor.call(*input->graph, *input, info);
+  EXPECT_TRUE(functor.findMerges(*input->graph, info).empty());
 }
 
 }  // namespace hydra

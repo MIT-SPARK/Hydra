@@ -61,91 +61,37 @@ std::string printTransform(const Eigen::Isometry3d& tf) {
   return ss.str();
 }
 
-}  // namespace
+struct Entry {
+  NodeId id;
+  uint64_t timestamp;
+  const NodeAttributes* source;
+};
 
-using spark_dsg::BoundingBox;
-using spark_dsg::NodeSymbol;
-using spark_dsg::SemanticNodeAttributes;
-
-void declare_config(DeformationInterpolator::Config& config) {
-  config::base<VerbosityConfig>(config);
-  using namespace config;
-  name("DeformationInterpolator::Config");
-  field(config.num_control_points, "num_control_points");
-  field(config.control_point_tolerance_s, "control_point_tolerance_s", "s");
-  check(config.num_control_points, GE, 0, "num_control_points");
-  check(config.control_point_tolerance_s, GE, 0.0, "control_point_tolerance_s");
-}
-
-void NodeCache::Entry::update(NodeAttributes& attrs,
-                              const Eigen::Isometry3d& transform) const {
-  const auto new_pos = transform * init_pos.cast<double>();
-  attrs.position = new_pos;
-  if (init_bbox.type == BoundingBox::Type::INVALID) {
-    return;
+std::optional<uint64_t> nodeTimestamp(NodeId id, const NodeAttributes& attrs) {
+  if (attrs.last_update_time_ns) {
+    return attrs.last_update_time_ns;
   }
 
-  auto derived = dynamic_cast<SemanticNodeAttributes*>(&attrs);
-  if (derived) {
-    derived->bounding_box = init_bbox;
-    derived->bounding_box.transform(transform);
-  }
-}
-
-NodeCache::Entry* NodeCache::add(NodeId node_id, const NodeAttributes& attrs) {
-  uint64_t timestamp_ns = attrs.last_update_time_ns;
-  if (timestamp_ns == 0u) {
-    const auto derived = dynamic_cast<const KhronosObjectAttributes*>(&attrs);
-    if (!derived || derived->last_observed_ns.empty()) {
-      HYDRA_LOG(ERROR,
-                "Unable to find valid timestamp for node {}",
-                NodeSymbol(node_id).str());
-      return nullptr;
-    }
-
-    timestamp_ns = derived->last_observed_ns.back();
+  const auto agent = dynamic_cast<const AgentNodeAttributes*>(&attrs);
+  if (agent) {
+    return agent->timestamp.count();
   }
 
-  BoundingBox bbox;
-  const auto derived = dynamic_cast<const SemanticNodeAttributes*>(&attrs);
-  if (derived) {
-    bbox = derived->bounding_box;  // Cache the original bounding box of the node
+  const auto object = dynamic_cast<const KhronosObjectAttributes*>(&attrs);
+  if (object && !object->last_observed_ns.empty()) {
+    return object->last_observed_ns.back();
   }
 
-  auto iter = nodes.find(node_id);
-  if (iter == nodes.end()) {
-    return &nodes
-                .emplace(node_id,
-                         Entry{node_id,
-                               timestamp_ns,
-                               attrs.position.cast<float>(),
-                               bbox,
-                               false})
-                .first->second;
-  }
-
-  // The frontend still overwrites the attributes in the update that archives a node
-  // (e.g., the final object extracted by Khronos), so those are odometric too. A node
-  // only counts as active after a second active update, so that new nodes that the
-  // backend forces active for one update (see DsgUpdater::markNewNodes) are not
-  // refreshed from the deformed values written in that update.
-  auto& entry = iter->second;
-  if (attrs.is_active || entry.was_active) {
-    entry.init_pos = attrs.position.cast<float>();
-    entry.timestamp = timestamp_ns;
-    entry.init_bbox = bbox;
-  }
-
-  entry.was_active = attrs.is_active;
-  return &entry;
+  HYDRA_LOG(ERROR, "Unable to find valid timestamp for node {}", NodeSymbol(id).str());
+  return std::nullopt;
 }
 
 struct EntryList {
-  std::vector<NodeCache::Entry*> entries;
+  std::vector<Entry> entries;
 
   void sort() {
     std::sort(entries.begin(), entries.end(), [](const auto& lhs, const auto& rhs) {
-      return lhs->timestamp < rhs->timestamp;
+      return lhs.timestamp < rhs.timestamp;
     });
   }
 };
@@ -162,36 +108,40 @@ kimera_pgmo::traits::Pos pgmoGetVertex(const EntryList& entries,
                                        kimera_pgmo::traits::VertexTraits* traits) {
   const auto& entry = entries.entries[i];
   if (traits) {
-    traits->stamp = entry->timestamp;
+    traits->stamp = entry.timestamp;
   }
 
-  return entry->init_pos;
+  return entry.source->position.cast<float>();
 }
 
 uint64_t pgmoGetVertexStamp(const EntryList& entries, size_t i) {
-  return entries.entries[i]->timestamp;
+  return entries.entries[i].timestamp;
+}
+
+}  // namespace
+
+void declare_config(DeformationInterpolator::Config& config) {
+  config::base<VerbosityConfig>(config);
+  using namespace config;
+  name("DeformationInterpolator::Config");
+  field(config.num_control_points, "num_control_points");
+  field(config.control_point_tolerance_s, "control_point_tolerance_s", "s");
+  check(config.num_control_points, GE, 0, "num_control_points");
+  check(config.control_point_tolerance_s, GE, 0.0, "control_point_tolerance_s");
 }
 
 DeformationInterpolator::DeformationInterpolator(const Config& config)
     : config(config::checkValid(config)) {}
 
-void DeformationInterpolator::interpolate(const SceneGraph& unmerged,
-                                          SceneGraph& dsg,
-                                          const UpdateInfo::ConstPtr& info,
-                                          const LayerView& view) const {
+NodeUpdates DeformationInterpolator::interpolate(const SceneGraph& odometric,
+                                                 SceneGraph& optimized,
+                                                 const UpdateInfo::ConstPtr& info,
+                                                 const LayerView& view) const {
   if (!info->deformation_graph) {
-    return;
+    return {};
   }
 
-  auto iter = cache_.nodes.begin();
-  while (iter != cache_.nodes.end()) {
-    if (!unmerged.hasNode(iter->first)) {
-      iter = cache_.nodes.erase(iter);
-    } else {
-      ++iter;
-    }
-  }
-
+  NodeUpdates updated;
   const auto this_robot = info->robot_id;
   std::map<size_t, EntryList> robot_entries;
   for (const auto& node : view) {
@@ -205,8 +155,9 @@ void DeformationInterpolator::interpolate(const SceneGraph& unmerged,
       }
     }
 
-    auto entry = cache_.add(node.id, node.attributes());
-    if (!entry) {
+    const auto& source = odometric.getNode(node.id).attributes();
+    const auto timestamp = nodeTimestamp(node.id, source);
+    if (!timestamp) {
       continue;
     }
 
@@ -215,7 +166,7 @@ void DeformationInterpolator::interpolate(const SceneGraph& unmerged,
       entries = robot_entries.emplace(robot_id, EntryList{}).first;
     }
 
-    entries->second.entries.push_back(entry);
+    entries->second.entries.push_back({node.id, *timestamp, &source});
   }
 
   const auto& dgraph = *info->deformation_graph;
@@ -224,19 +175,19 @@ void DeformationInterpolator::interpolate(const SceneGraph& unmerged,
     entries.sort();
 
     const auto deform_func = [&](const Eigen::Isometry3d& transform, size_t index) {
-      auto entry = entries.entries[index];
+      const auto& entry = entries.entries[index];
       MLOG(4,
            "node {} -> transform: {}",
-           spark_dsg::NodeSymbol(entry->id).str(),
+           spark_dsg::NodeSymbol(entry.id).str(),
            printTransform(transform));
 
-      entry->update(unmerged.getNode(entry->id).attributes(), transform);
-      auto node_ptr = dsg.findNode(entry->id);
+      auto node_ptr = optimized.findNode(entry.id);
       if (!node_ptr) {
         return;
       }
 
-      entry->update(node_ptr->attributes(), transform);
+      node_ptr->attributes().transform(transform, entry.source);
+      updated.push_back(entry.id);
     };
 
     dgraph.customDeformation(deform_func,
@@ -245,6 +196,8 @@ void DeformationInterpolator::interpolate(const SceneGraph& unmerged,
                              config.num_control_points,
                              config.control_point_tolerance_s);
   }
+
+  return updated;
 }
 
 }  // namespace hydra

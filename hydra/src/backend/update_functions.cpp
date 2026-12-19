@@ -34,8 +34,24 @@
  * -------------------------------------------------------------------------- */
 #include "hydra/backend/update_functions.h"
 
+#include <spark_dsg/node_attributes.h>
+
 namespace hydra {
 
-UpdateFunctor::Hooks UpdateFunctor::hooks() const { return {}; }
+using spark_dsg::NodeId;
+
+MergeList UpdateFunctor::findMerges(const Graph&, const InfoPtr&) const { return {}; }
+
+auto UpdateFunctor::mergeAttributes(const Graph&, const std::vector<NodeId>&) const
+    -> AttrPtr {
+  return nullptr;
+}
+
+void UpdateFunctor::cleanup(const InfoPtr&, SharedDsgInfo&) const {}
+
+void UpdateFunctor::handleMeshUpdate(const Graph&,
+                                     const kimera_pgmo::MeshOffsetInfo&) const {}
+
+void UpdateFunctor::call(const Graph&, SharedDsgInfo&, const InfoPtr&) const {}
 
 }  // namespace hydra

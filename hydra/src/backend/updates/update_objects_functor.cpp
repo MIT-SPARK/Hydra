@@ -48,12 +48,18 @@ using namespace spark_dsg;
 namespace hydra {
 namespace {
 
+const auto corrector_registration =
+    config::RegistrationWithConfig<CorrectionFunctor,
+                                   UpdateObjectsCorrector,
+                                   UpdateObjectsCorrector::Config>(
+        "UpdateObjectsCorrector");
+
 static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                        UpdateObjectsFunctor,
                                                        UpdateObjectsFunctor::Config>(
     "UpdateObjectsFunctor");
 
-}
+}  // namespace
 
 using kimera_pgmo::MeshOffsetInfo;
 using timing::ScopedTimer;
@@ -92,6 +98,13 @@ NodeAttributes::Ptr mergeObjectAttributes(const VerbosityConfig& config,
   return attrs_ptr;
 }
 
+void declare_config(UpdateObjectsCorrector::Config& config) {
+  config::base<VerbosityConfig>(config);
+}
+
+UpdateObjectsCorrector::UpdateObjectsCorrector(const Config& config)
+    : config(config::checkValid(config)) {}
+
 void declare_config(UpdateObjectsFunctor::Config& config) {
   using namespace config;
   name("UpdateObjectsFunctor::Config");
@@ -103,47 +116,26 @@ void declare_config(UpdateObjectsFunctor::Config& config) {
 UpdateObjectsFunctor::UpdateObjectsFunctor(const Config& config)
     : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-UpdateFunctor::Hooks UpdateObjectsFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
-  my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-    return findMerges(graph, info);
-  };
-
-  if (config.allow_connection_merging) {
-    my_hooks.merge = [this](const auto& graph, const auto& nodes) {
-      merged_nodes_.insert(nodes.begin(), nodes.end());
-      return mergeObjectAttributes(config, graph, nodes);
-    };
-
-    // merging indices means that we have archived objects with active vertices
-    my_hooks.mesh_update = [this](const auto& graph, const auto& offsets) {
-      updateMeshIndices(graph, offsets);
-    };
-  }
-
-  return my_hooks;
-}
-
-void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
-                                SharedDsgInfo& dsg,
-                                const UpdateInfo::ConstPtr& info) const {
+NodeUpdates UpdateObjectsCorrector::call(const SceneGraph&,
+                                         SceneGraph& optimized,
+                                         spark_dsg::LayerKey layer,
+                                         const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_objects", info->timestamp_ns);
-  if (!unmerged.hasLayer(DsgLayers::OBJECTS)) {
+  if (!optimized.hasLayer(layer.layer, layer.partition)) {
     MLOG(2, "skipping object update due to missing layer");
-    return;
+    return {};
   }
 
-  // we want to use the unmerged graph for most things
-  const auto& objects = unmerged.getLayer(DsgLayers::OBJECTS);
-  // we want to iterate over the unmerged graph
+  // we want to use the optimized graph for most things
+  const auto& objects = optimized.getLayer(layer.layer, layer.partition);
+  // we want to iterate over the optimized graph
   active_tracker.clear();  // reset from previous pass
-  LayerView view =
-      info->full_update ? LayerView(objects) : active_tracker.view(objects);
+  LayerView view = active_tracker.view(objects, false, info->full_update);
 
   // apply updates to every attribute that may have changed since the last call
+  NodeUpdates updated;
   size_t num_changed = 0;
-  // we want to use the optimized mesh (unmerged doesn't have a mesh)
-  const auto mesh = dsg.graph->mesh();
+  const auto mesh = optimized.mesh();
   for (const auto& node : view) {
     ++num_changed;
     auto attrs = node.tryAttributes<ObjectNodeAttributes>();
@@ -164,15 +156,37 @@ void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
       MLOG(2, "invalid centroid for object {}", NodeSymbol(node.id).str());
     }
 
-    // TODO(nathan) this is sloppy and needs to be cleaned up
-    dsg.graph->setNodeAttributes(node.id, attrs->clone());
+    updated.push_back(node.id);
   }
 
   MLOG(1, "object update: {} node(s)", num_changed);
+
+  return updated;
+}
+
+auto UpdateObjectsFunctor::mergeAttributes(const Graph& unmerged,
+                                           const MergeIds& nodes) const -> AttrPtr {
+  if (!config.allow_connection_merging) {
+    return nullptr;
+  }
+
+  merged_nodes_.insert(nodes.begin(), nodes.end());
+  return mergeObjectAttributes(config, unmerged, nodes);
+}
+
+void UpdateObjectsFunctor::call(const SceneGraph& unmerged,
+                                SharedDsgInfo&,
+                                const InfoPtr& info) const {
+  const auto layer = unmerged.findLayer(config.layer);
+  if (!layer) {
+    return;
+  }
+
+  active_tracker.update(*layer, info->new_nodes);
 }
 
 MergeList UpdateObjectsFunctor::findMerges(const SceneGraph& graph,
-                                           const UpdateInfo::ConstPtr& info) const {
+                                           const InfoPtr& info) const {
   if (!graph.hasLayer(DsgLayers::OBJECTS)) {
     return {};
   }
@@ -200,8 +214,12 @@ MergeList UpdateObjectsFunctor::findMerges(const SceneGraph& graph,
   return proposals;
 }
 
-void UpdateObjectsFunctor::updateMeshIndices(const SceneGraph& graph,
-                                             const MeshOffsetInfo& offsets) const {
+void UpdateObjectsFunctor::handleMeshUpdate(const SceneGraph& graph,
+                                            const MeshOffsetInfo& offsets) const {
+  if (!config.allow_connection_merging) {
+    return;
+  }
+
   const auto objects = graph.findLayer(config.layer);
   if (!objects) {
     return;

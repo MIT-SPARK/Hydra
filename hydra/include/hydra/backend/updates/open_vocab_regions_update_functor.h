@@ -18,9 +18,9 @@ struct OpenVocabRegionsUpdateFunctor : public UpdateFunctor {
 
   explicit OpenVocabRegionsUpdateFunctor(const Config& config);
 
-  void call(const spark_dsg::SceneGraph& unmmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+  void call(const spark_dsg::SceneGraph& unmerged,
+            SharedDsgInfo& merged,
+            const InfoPtr& info) const override;
 
  private:
   std::unique_ptr<LayerClustering> clustering_;

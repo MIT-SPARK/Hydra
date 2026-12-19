@@ -51,8 +51,9 @@ frontend:
         child_layers:
           - {layer: OBJECTS}
 backend:
+  correctors:
+    AGENTS: {type: UpdateAgentsCorrector}
   update_functors:
-    agents: {type: UpdateAgentsFunctor}
     objects:
       type: GenericUpdateFunctor
       layer: OBJECTS

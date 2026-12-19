@@ -46,8 +46,8 @@ class IBObjectsUpdateFunctor : public UpdateFunctor {
   explicit IBObjectsUpdateFunctor(const Config& config);
 
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            SharedDsgInfo& merged,
+            const InfoPtr& info) const override;
 
   std::set<size_t> addSegmentEdges(spark_dsg::SceneGraph& graph) const;
 

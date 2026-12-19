@@ -53,6 +53,7 @@ struct RoomExtents {
     bool valid = false;
     size_t index = 0;
   };
+
   QueryResult getRoomForPoint(Eigen::Vector3d point) const;
 
   BoundingBoxes room_bounding_boxes;
@@ -69,9 +70,9 @@ struct UpdateGtRoomsFunctor : public UpdateFunctor {
 
   explicit UpdateGtRoomsFunctor(const Config& config);
 
-  void call(const spark_dsg::SceneGraph& /* unmerged */,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+  void call(const spark_dsg::SceneGraph& unmerged,
+            SharedDsgInfo& merged,
+            const InfoPtr& info) const override;
 
  private:
   const RoomExtents room_extents_;

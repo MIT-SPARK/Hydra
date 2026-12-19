@@ -37,7 +37,6 @@
 #include <spark_dsg/spark_dsg_fwd.h>
 
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <unordered_map>
@@ -82,32 +81,64 @@ struct UpdateInfo {
   size_t robot_id = 0;
 };
 
-struct UpdateFunctor {
-  using Ptr = std::shared_ptr<UpdateFunctor>;
+using NodeUpdates = std::vector<spark_dsg::NodeId>;
+
+struct ReconciliationInfo {
+  using ConstPtr = std::shared_ptr<const ReconciliationInfo>;
+
+  //! Timestamp of update
+  uint64_t timestamp_ns = 0;
+  //! Whether or not the scene graph correction was applied over the full graph
+  bool full_update = false;
+  //! Robot involved in the update
+  size_t robot_id = 0;
+  //! Node IDs that were corrected
+  NodeUpdates updated_nodes;
+  //! New node IDs that were not present before the last update
+  std::vector<spark_dsg::NodeId> new_nodes = {};
+};
+
+//! Module that applies a correction to a node for drift
+struct CorrectionFunctor {
+  using Ptr = std::unique_ptr<CorrectionFunctor>;
   using Graph = spark_dsg::SceneGraph;
+
+  virtual ~CorrectionFunctor() = default;
+
+  //! Correct individual geometry from odometry using the current estimates.
+  virtual NodeUpdates call(const Graph& odometric,
+                           Graph& optimized,
+                           spark_dsg::LayerKey layer,
+                           const UpdateInfo::ConstPtr& info) const = 0;
+};
+
+//! Module that computes final backend graph from optimized frontend graph
+struct UpdateFunctor {
+  using Ptr = std::unique_ptr<UpdateFunctor>;
+  using Graph = spark_dsg::SceneGraph;
+  using MergeIds = std::vector<spark_dsg::NodeId>;
   using AttrPtr = std::unique_ptr<spark_dsg::NodeAttributes>;
-
-  struct Hooks {
-    using CleanupFunc =
-        std::function<void(const UpdateInfo::ConstPtr&, Graph&, SharedDsgInfo*)>;
-    using FindMergeFunc =
-        std::function<MergeList(const Graph&, const UpdateInfo::ConstPtr&)>;
-    using MergeFunc =
-        std::function<AttrPtr(const Graph&, const std::vector<spark_dsg::NodeId>&)>;
-    using MeshUpdateFunc =
-        std::function<void(const Graph&, const kimera_pgmo::MeshOffsetInfo&)>;
-
-    MeshUpdateFunc mesh_update;
-    CleanupFunc cleanup;
-    FindMergeFunc find_merges;
-    MergeFunc merge;
-  };
+  using InfoPtr = ReconciliationInfo::ConstPtr;
 
   virtual ~UpdateFunctor() = default;
-  virtual Hooks hooks() const;
+
+  //! Update the output using corrected individual nodes.
   virtual void call(const Graph& unmerged,
                     SharedDsgInfo& dsg,
-                    const UpdateInfo::ConstPtr& info) const = 0;
+                    const InfoPtr& info) const;
+
+  //! Propose candidate merges between nodes
+  virtual MergeList findMerges(const Graph& graph, const InfoPtr& info) const;
+
+  //! Combine multiple node attributes into a single node attribute for a set of merges
+  virtual AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const;
+
+  //! Perform any remaining processing after everything else has been updated
+  virtual void cleanup(const InfoPtr& info, SharedDsgInfo& merged) const;
+
+  //! Process any changed mesh connections
+  virtual void handleMeshUpdate(const Graph& graph,
+                                const kimera_pgmo::MeshOffsetInfo& offsets) const;
 };
 
 }  // namespace hydra

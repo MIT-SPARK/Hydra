@@ -159,10 +159,10 @@ UpdateGtRoomsFunctor::UpdateGtRoomsFunctor(const Config& config)
       sinks_(Sink::instantiate(this->config.sinks)) {}
 
 void UpdateGtRoomsFunctor::call(const spark_dsg::SceneGraph&,
-                                SharedDsgInfo& dsg,
-                                const UpdateInfo::ConstPtr& info) const {
+                                SharedDsgInfo& merged,
+                                const InfoPtr& info) const {
   using namespace spark_dsg;
-  auto& graph = *dsg.graph;
+  auto& graph = *merged.graph;
   const auto places = graph.findLayer(config.places_layer);
   if (!places) {
     return;

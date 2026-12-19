@@ -35,175 +35,82 @@
 #include <gtest/gtest.h>
 #include <gtsam/geometry/Pose3.h>
 #include <gtsam/nonlinear/Values.h>
-#include <hydra/backend/updates/update_places_functor.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
+#include "hydra/backend/updates/update_places_functor.h"
 #include "hydra_test/shared_dsg_fixture.h"
-
-using namespace spark_dsg;
 
 namespace hydra {
 namespace {
 
-MergeList callWithUnmerged(const UpdateFunctor& functor,
-                           SharedDsgInfo& dsg,
-                           const UpdateInfo::ConstPtr& info,
-                           bool enable_merging) {
-  const auto unmerged = dsg.graph->clone();
-  functor.call(*unmerged, dsg, info);
-  const auto hooks = functor.hooks();
-  if (enable_merging && hooks.find_merges) {
-    return hooks.find_merges(*unmerged, info);
-  } else {
-    return {};
-  }
+inline Eigen::Vector3d nodePos(const spark_dsg::SceneGraph& graph,
+                               spark_dsg::NodeId id) {
+  return graph.getNode(id).attributes().position;
 }
 
 }  // namespace
 
-TEST(UpdatePlacesFunctor, PlaceUpdate) {
+using spark_dsg::DsgLayers;
+using spark_dsg::NodeId;
+using spark_dsg::PlaceNodeAttributes;
+
+TEST(UpdatePlacesCorrector, ValueUpdateCorrect) {
   auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
+  for (NodeId id = 0; id < 2; ++id) {
+    auto attrs = std::make_unique<PlaceNodeAttributes>();
+    attrs->position = Eigen::Vector3d(1, 2, 3);
+    attrs->is_active = true;
+    dsg->graph->emplaceNode(DsgLayers::PLACES, id, std::move(attrs));
+  }
 
-  auto attrs1 = std::make_unique<PlaceNodeAttributes>(0.0, 0.0);
-  attrs1->position = Eigen::Vector3d(1.0, 2.0, 3.0);
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 0), std::move(attrs1));
-
-  auto attrs2 = std::make_unique<PlaceNodeAttributes>(0.0, 0.0);
-  attrs2->position = Eigen::Vector3d(1.0, 2.0, 3.0);
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 5), std::move(attrs2));
-
-  auto attrs3 = std::make_unique<PlaceNodeAttributes>(0.0, 0.0);
-  attrs3->position = Eigen::Vector3d(1.0, 2.0, 3.0);
-  attrs3->is_active = true;  // make sure it doesn't get dropped
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 6), std::move(attrs3));
+  const auto odometric = dsg->graph->clone();
 
   gtsam::Values values;
-  values.insert(NodeSymbol('p', 0),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(4.0, 5.0, 6.0)));
-  values.insert(NodeSymbol('p', 5),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(7.0, 8.0, 9.0)));
+  values.insert(0, gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(4, 5, 6)));
+  auto info = std::make_shared<UpdateInfo>();
+  info->places_values = &values;
 
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, &values, nullptr, true, {}});
-  UpdatePlacesFunctor::Config config;
-  config.pos_threshold_m = 0.4;
-  config.distance_tolerance_m = 0.3;
-  config.use_temp_values = true;
-
-  const UpdatePlacesFunctor functor(config);
-  callWithUnmerged(functor, *dsg, info, false);
-
-  {  // first key exists: new value
-    const Eigen::Vector3d expected(4.0, 5.0, 6.0);
-    const Eigen::Vector3d result = graph.getNode("p0"_id).attributes().position;
-    EXPECT_NEAR(0.0, (result - expected).norm(), 1.0e-7);
-  }
-
-  {  // non-zero key exists: new value
-    const Eigen::Vector3d expected(7.0, 8.0, 9.0);
-    const Eigen::Vector3d result = graph.getNode("p5"_id).attributes().position;
-    EXPECT_NEAR(0.0, (result - expected).norm(), 1.0e-7);
-  }
-
-  {  // key doesn't exist: original value
-    const Eigen::Vector3d expected(1.0, 2.0, 3.0);
-    const Eigen::Vector3d result = graph.getNode("p6"_id).attributes().position;
-    EXPECT_NEAR(0.0, (result - expected).norm(), 1.0e-7);
-  }
+  UpdatePlacesCorrector corrector(UpdatePlacesCorrector::Config{});
+  const auto updated = corrector.call(*odometric, *dsg->graph, 3, info);
+  EXPECT_EQ(updated, NodeUpdates{0});
+  EXPECT_TRUE(nodePos(*dsg->graph, 0).isApprox(Eigen::Vector3d(4, 5, 6)));
+  EXPECT_TRUE(nodePos(*dsg->graph, 1).isApprox(Eigen::Vector3d(1, 2, 3)));
+  EXPECT_TRUE(nodePos(*odometric, 0).isApprox(Eigen::Vector3d(1, 2, 3)));
 }
 
-TEST(UpdatePlacesFunctor, PlaceUpdateNodeFinderBug) {
+TEST(UpdatePlacesFunctor, ProposesNearbyMerge) {
   auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
+  for (NodeId id = 0; id < 3; ++id) {
+    auto attrs = std::make_unique<PlaceNodeAttributes>();
+    attrs->position = Eigen::Vector3d(id == 0 ? 1.0 : 7.0, 0, 0);
+    attrs->distance = 1.0;
+    attrs->is_active = id == 2;
+    dsg->graph->emplaceNode(DsgLayers::PLACES, id, std::move(attrs));
+  }
 
-  auto attrs1 = std::make_unique<PlaceNodeAttributes>(0.0, 0.0);
-  attrs1->position = Eigen::Vector3d(1.0, 2.0, 3.0);
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 0), std::move(attrs1));
-
-  auto attrs2 = std::make_unique<PlaceNodeAttributes>(0.0, 0.0);
-  attrs2->position = Eigen::Vector3d(1.0, 2.0, 3.0);
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 5), std::move(attrs2));
-
-  auto attrs3 = std::make_unique<PlaceNodeAttributes>(0.0, 0.0);
-  attrs3->position = Eigen::Vector3d(1.0, 2.0, 3.0);
-  attrs3->is_active = true;  // make sure it doesn't get dropped
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 6), std::move(attrs3));
-
-  gtsam::Values values;
-  values.insert(NodeSymbol('p', 0),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(4.0, 5.0, 6.0)));
-  values.insert(NodeSymbol('p', 5),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(7.0, 8.0, 9.0)));
-
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, &values, nullptr, false, {}});
-  UpdatePlacesFunctor::Config config;
-  config.pos_threshold_m = 0.4;
-  config.distance_tolerance_m = 0.3;
-  UpdatePlacesFunctor functor(config);
-  // initialize node finder
-  callWithUnmerged(functor, *dsg, info, false);
-
-  // remove one archived node and unarchive the other
-  graph.removeNode(NodeSymbol('p', 0));
-  graph.getNode(NodeSymbol('p', 5)).attributes().is_active = true;
-  callWithUnmerged(functor, *dsg, info, false);
+  UpdatePlacesFunctor functor(UpdatePlacesFunctor::Config{});
+  const auto info = std::make_shared<ReconciliationInfo>();
+  functor.call(*dsg->graph, *dsg, info);
+  const MergeList expected{{2, 1}};
+  EXPECT_EQ(functor.findMerges(*dsg->graph, info), expected);
 }
 
-TEST(UpdatePlacesFunctor, PlaceUpdateMerge) {
+TEST(UpdatePlacesFunctor, RejectsUnequalClearance) {
   auto dsg = test::makeSharedDsg();
-  auto& graph = *dsg->graph;
-
-  PlaceNodeAttributes::Ptr attrs0(new PlaceNodeAttributes);
-  attrs0->position << 1.0, 2.0, 3.0;
-  attrs0->distance = 1.0;
-  attrs0->is_active = false;
-  PlaceNodeAttributes::Ptr attrs5(new PlaceNodeAttributes);
-  attrs5->position << 1.0, 2.0, 3.0;
-  attrs5->distance = 1.0;
-  attrs5->is_active = false;
-  PlaceNodeAttributes::Ptr attrs6(new PlaceNodeAttributes);
-  attrs6->position << 1.0, 2.0, 3.0;
-  attrs6->distance = 1.0;
-  attrs6->is_active = true;
-
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 0), std::move(attrs0));
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 5), std::move(attrs5));
-  graph.emplaceNode(DsgLayers::PLACES, NodeSymbol('p', 6), std::move(attrs6));
-
-  gtsam::Values values;
-  values.insert(NodeSymbol('p', 0),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(4.0, 5.0, 6.0)));
-  values.insert(NodeSymbol('p', 5),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(7.0, 8.0, 9.0)));
-  values.insert(NodeSymbol('p', 6),
-                gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(7.0, 8.0, 9.0)));
-
-  UpdateInfo::ConstPtr info(new UpdateInfo{0, &values, nullptr, true, {}});
-  UpdatePlacesFunctor::Config config;
-  config.pos_threshold_m = 0.4;
-  config.distance_tolerance_m = 0.3;
-  config.use_temp_values = true;
-
-  UpdatePlacesFunctor functor(config);
-  const auto result_merges = callWithUnmerged(functor, *dsg, info, true);
-
-  {  // first key exists: new value
-    const Eigen::Vector3d expected(4.0, 5.0, 6.0);
-    const Eigen::Vector3d result = graph.getNode("p0"_id).attributes().position;
-    EXPECT_NEAR(0.0, (result - expected).norm(), 1.0e-7);
+  for (NodeId id = 0; id < 2; ++id) {
+    auto attrs = std::make_unique<PlaceNodeAttributes>();
+    attrs->position = Eigen::Vector3d::Zero();
+    attrs->distance = id == 0 ? 1.0 : 2.0;
+    attrs->is_active = id == 1;
+    dsg->graph->emplaceNode(DsgLayers::PLACES, id, std::move(attrs));
   }
 
-  {  // merge target key exists: new value
-    const Eigen::Vector3d expected(7.0, 8.0, 9.0);
-    const Eigen::Vector3d result = graph.getNode("p5"_id).attributes().position;
-    EXPECT_NEAR(0.0, (result - expected).norm(), 1.0e-7);
-  }
-
-  // node p6 proposed for merge with node p5
-  MergeList expected{{"p6"_id, "p5"_id}};
-  EXPECT_EQ(result_merges, expected);
+  UpdatePlacesFunctor functor(UpdatePlacesFunctor::Config{});
+  const auto info = std::make_shared<ReconciliationInfo>();
+  functor.call(*dsg->graph, *dsg, info);
+  EXPECT_TRUE(functor.findMerges(*dsg->graph, info).empty());
 }
 
 }  // namespace hydra

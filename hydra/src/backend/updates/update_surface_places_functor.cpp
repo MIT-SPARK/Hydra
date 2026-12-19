@@ -36,6 +36,7 @@
 
 #include <config_utilities/config.h>
 #include <config_utilities/factory.h>
+#include <config_utilities/validation.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
@@ -51,6 +52,12 @@ using namespace spark_dsg;
 
 namespace hydra {
 namespace {
+
+const auto corrector_registration =
+    config::RegistrationWithConfig<CorrectionFunctor,
+                                   Update2dPlacesCorrector,
+                                   Update2dPlacesCorrector::Config>(
+        "Update2dPlacesCorrector");
 
 static const auto reg = config::RegistrationWithConfig<UpdateFunctor,
                                                        Update2dPlacesFunctor,
@@ -141,6 +148,19 @@ NodeAttributes::Ptr merge2dPlaceAttributes(const SceneGraph& graph,
 using kimera_pgmo::MeshOffsetInfo;
 using timing::ScopedTimer;
 
+void declare_config(Update2dPlacesCorrector::Config& config) {
+  config::base<VerbosityConfig>(config);
+  config::field(config.connection_ellipse_scale_factor,
+                "connection_ellipse_scale_factor");
+  config::check(config.connection_ellipse_scale_factor,
+                config::GT,
+                0.0,
+                "connection_ellipse_scale_factor");
+}
+
+Update2dPlacesCorrector::Update2dPlacesCorrector(const Config& config)
+    : config(config::checkValid(config)) {}
+
 void declare_config(Update2dPlacesFunctor::Config& config) {
   using namespace config;
   name("Update2dPlacesFunctor::Config");
@@ -156,68 +176,67 @@ void declare_config(Update2dPlacesFunctor::Config& config) {
 Update2dPlacesFunctor::Update2dPlacesFunctor(const Config& config)
     : config(config), merge_proposer(config.merge_proposer) {}
 
-UpdateFunctor::Hooks Update2dPlacesFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
-  my_hooks.cleanup = [this](const auto&, auto&, auto dsg) {
-    if (dsg) {
-      cleanup(*dsg);
-    }
-  };
-
-  my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-    return findMerges(graph, info);
-  };
-
-  my_hooks.merge = [this](const auto& graph, const auto& nodes) {
-    cleanup_nodes.insert(nodes.begin(), nodes.end());
-    return merge2dPlaceAttributes(graph, nodes);
-  };
-
-  my_hooks.mesh_update = [this](const auto& graph, const auto& offsets) {
-    updateMeshIndices(graph, offsets);
-  };
-
-  return my_hooks;
-}
-
-void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
-                                 SharedDsgInfo& dsg,
-                                 const UpdateInfo::ConstPtr& info) const {
+NodeUpdates Update2dPlacesCorrector::call(const SceneGraph&,
+                                          SceneGraph& optimized,
+                                          spark_dsg::LayerKey layer,
+                                          const UpdateInfo::ConstPtr& info) const {
   ScopedTimer spin_timer("backend/update_2d_places", info->timestamp_ns);
-  const auto layer = unmerged.findLayer(config.layer);
-  if (!layer) {
-    return;
+  const auto nodes = optimized.findLayer(layer.layer, layer.partition);
+  if (!nodes) {
+    return {};
   }
 
   active_tracker.clear();  // reset from previous pass
-  const auto view = info->full_update ? LayerView(*layer) : active_tracker.view(*layer);
+  const auto view = active_tracker.view(*nodes, false, info->full_update);
 
+  NodeUpdates updated;
   size_t num_changed = 0;
-  const auto mesh = unmerged.mesh();
+  const auto mesh = optimized.mesh();
   for (const auto& node : view) {
     auto attrs = node.tryAttributes<Place2dNodeAttributes>();
-    if (!attrs) {
-      MLOG(2, "node {} is not a 2D place!", NodeSymbol(node.id).str());
+    if (!attrs || attrs->mesh_connections.empty()) {
+      MLOG(2, "skipping node {} without surface geometry", NodeSymbol(node.id).str());
       continue;
-    }
-
-    if (!info->full_update && !attrs->is_active) {
-      // reallocate mesh vertices for newly archived nodes
-      cleanup_nodes.insert(node.id);
     }
 
     // note that updateNode recomputes the centroid from the frontend mesh indices,
     // not the set of merged indices (which would break the cleanup logic).
     ++num_changed;
     updateNode(*mesh, node.id, *attrs);
-    dsg.graph->setNodeAttributes(node.id, attrs->clone());
+    addRectInfo(*mesh, config.connection_ellipse_scale_factor, *attrs);
+    attrs->ellipse_centroid.z() = attrs->position.z();
+    updated.push_back(node.id);
   }
 
   MLOG(1, "updated {} node(s)", num_changed);
+
+  return updated;
+}
+
+auto Update2dPlacesFunctor::mergeAttributes(const Graph& unmerged,
+                                            const MergeIds& nodes) const -> AttrPtr {
+  cleanup_nodes.insert(nodes.begin(), nodes.end());
+  return merge2dPlaceAttributes(unmerged, nodes);
+}
+
+void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
+                                 SharedDsgInfo&,
+                                 const InfoPtr& info) const {
+  const auto layer = unmerged.findLayer(config.layer);
+  if (!layer) {
+    return;
+  }
+
+  active_tracker.update(*layer, info->new_nodes);
+  for (const auto& node : active_tracker.view(*layer, true, info->full_update)) {
+    if (!info->full_update && !node.attributes().is_active) {
+      cleanup_nodes.insert(node.id);
+    }
+  }
 }
 
 MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
-                                            const UpdateInfo::ConstPtr& info) const {
+                                            const InfoPtr& info) const {
   const auto layer = graph.findLayer(config.layer);
   if (!layer) {
     return {};
@@ -269,11 +288,11 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from_attrs,
   return overlap_distance > 0.0;
 }
 
-void Update2dPlacesFunctor::cleanup(SharedDsgInfo& dsg) const {
-  auto& graph = *dsg.graph;
+void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const {
+  auto& graph = *merged.graph;
   auto mesh = graph.mesh();
 
-  std::lock_guard<std::mutex> lock(dsg.mutex);
+  std::lock_guard<std::mutex> lock(merged.mutex);
   const auto places_layer = graph.findLayer(DsgLayers::MESH_PLACES);
   if (!places_layer || !mesh) {
     return;
@@ -337,8 +356,8 @@ void Update2dPlacesFunctor::cleanup(SharedDsgInfo& dsg) const {
   }
 }
 
-void Update2dPlacesFunctor::updateMeshIndices(const SceneGraph& graph,
-                                              const MeshOffsetInfo& offsets) const {
+void Update2dPlacesFunctor::handleMeshUpdate(const SceneGraph& graph,
+                                             const MeshOffsetInfo& offsets) const {
   const auto surface_places = graph.findLayer(config.layer);
   if (!surface_places) {
     return;

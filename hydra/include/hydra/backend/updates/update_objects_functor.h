@@ -42,6 +42,22 @@
 
 namespace hydra {
 
+struct UpdateObjectsCorrector : public CorrectionFunctor {
+  struct Config : VerbosityConfig {
+  } const config;
+
+  explicit UpdateObjectsCorrector(const Config& config);
+
+  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
+                   spark_dsg::SceneGraph& optimized,
+                   spark_dsg::LayerKey layer,
+                   const UpdateInfo::ConstPtr& info) const override;
+
+  mutable ActiveWindowTracker active_tracker;
+};
+
+void declare_config(UpdateObjectsCorrector::Config& config);
+
 struct UpdateObjectsFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
@@ -59,21 +75,17 @@ struct UpdateObjectsFunctor : public UpdateFunctor {
 
   explicit UpdateObjectsFunctor(const Config& config);
 
-  Hooks hooks() const override;
-
   void call(const spark_dsg::SceneGraph& unmerged,
-            SharedDsgInfo& dsg,
-            const UpdateInfo::ConstPtr& info) const override;
+            SharedDsgInfo& merged,
+            const InfoPtr& info) const override;
+
+  AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
-                       const UpdateInfo::ConstPtr& info) const;
+                       const InfoPtr& info) const override;
 
-  void mergeAttributes(const spark_dsg::SceneGraph& layer,
-                       spark_dsg::NodeId from,
-                       spark_dsg::NodeId to) const;
-
-  void updateMeshIndices(const spark_dsg::SceneGraph& graph,
-                         const kimera_pgmo::MeshOffsetInfo& offsets) const;
+  void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
+                        const kimera_pgmo::MeshOffsetInfo& offsets) const override;
 
   mutable std::set<spark_dsg::NodeId> merged_nodes_;
   mutable ActiveWindowTracker active_tracker;

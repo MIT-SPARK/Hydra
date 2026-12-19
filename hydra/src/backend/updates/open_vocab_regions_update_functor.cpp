@@ -57,11 +57,11 @@ OpenVocabRegionsUpdateFunctor::OpenVocabRegionsUpdateFunctor(const Config& confi
     : config(config::checkValid(config)), clustering_(config.clustering.create()) {}
 
 void OpenVocabRegionsUpdateFunctor::call(const SceneGraph&,
-                                         SharedDsgInfo& dsg,
-                                         const UpdateInfo::ConstPtr& info) const {
+                                         SharedDsgInfo& merged,
+                                         const InfoPtr& info) const {
   ScopedTimer timer("backend/region_clustering", info->timestamp_ns);
 
-  auto& graph = *dsg.graph;
+  auto& graph = *merged.graph;
   const spark_dsg::Labelspace labelspace(clustering_->labels());
   labelspace.save(graph, config.target_layer);
 
