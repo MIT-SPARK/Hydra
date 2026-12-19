@@ -8,9 +8,9 @@
 #include <spark_dsg/scene_graph.h>
 
 #include "hydra/backend/deformation_interpolator.h"
+#include "hydra/utils/pgmo_mesh_traits.h"
 #include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
-#include "hydra/utils/pgmo_mesh_traits.h"
 
 namespace hydra {
 
