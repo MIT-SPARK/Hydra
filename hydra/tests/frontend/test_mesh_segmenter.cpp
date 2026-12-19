@@ -94,8 +94,7 @@ void addPoints(MeshDelta& delta,
                bool archive = false) {
   const auto corners = BoundingBox(scale, offset).corners();
   for (const auto& corner : corners) {
-    kimera_pgmo::traits::VertexTraits traits;
-    traits.properties.has_label = true;
+    kimera_pgmo::traits::VertexData traits;
     traits.label = label;
     delta.addVertex(corner, traits, archive);
   }
@@ -108,7 +107,7 @@ TEST(MeshSegmenter, TestClustering) {
   config.clustering.min_cluster_size = 4;
   MeshSegmenter segmenter(config, {1, 2}, RobotConfig{});
 
-  MeshDelta delta({0, 0, 0});
+  MeshDelta delta({0, 0, 0}, {false, false, true, false});
   addPoints(delta, 1, {1, 2, 3}, Eigen::Vector3f::Constant(0.1));
   addPoints(delta, 2, {4, 5, 6}, Eigen::Vector3f::Constant(0.1));
 
@@ -130,7 +129,7 @@ TEST(MeshSegmenter, TestIndicesRemapping) {
   graph.setMesh(std::make_shared<spark_dsg::Mesh>());
 
   {  // original objects
-    MeshDelta delta({0, 0, 0});
+    MeshDelta delta({0, 0, 0}, {false, false, true, false});
     addPoints(delta, 1, {1, 2, 3}, dims);
     addPoints(delta, 2, {4, 5, 6}, dims);
     stepSegmenter(delta, offsets, segmenter, graph);
@@ -158,7 +157,7 @@ TEST(MeshSegmenter, TestIndicesRemapping) {
     }
 
     const auto tracking = MeshDelta::TrackingInfo::with_remap(0, 16, 0, remap);
-    MeshDelta delta(tracking);
+    MeshDelta delta(tracking, {false, false, true, false});
     addPoints(delta, 2, {4, 5, 6}, Eigen::Vector3f::Constant(0.1));
     addPoints(delta, 1, {1, 2, 3}, Eigen::Vector3f::Constant(0.1));
     stepSegmenter(delta, offsets, segmenter, graph);
@@ -188,7 +187,7 @@ TEST(MeshSegmenter, TestDeletedObject) {
   graph.setMesh(std::make_shared<spark_dsg::Mesh>());
 
   {  // setup original objects
-    MeshDelta delta({0, 0, 0});
+    MeshDelta delta({0, 0, 0}, {false, false, true, false});
     addPoints(delta, 1, {1, 2, 3}, dims);
     addPoints(delta, 2, {4, 5, 6}, dims);
     stepSegmenter(delta, offsets, segmenter, graph);
@@ -202,7 +201,7 @@ TEST(MeshSegmenter, TestDeletedObject) {
     }
 
     const auto tracking = MeshDelta::TrackingInfo::with_remap(0, 16, 0, remap);
-    MeshDelta delta(tracking);
+    MeshDelta delta(tracking, {false, false, true, false});
     addPoints(delta, 2, {4, 5, 6}, dims);
     stepSegmenter(delta, offsets, segmenter, graph);
 
@@ -229,7 +228,7 @@ TEST(MeshSegmenter, TestArchivedObject) {
   graph.setMesh(std::make_shared<spark_dsg::Mesh>());
 
   {  // setup original objects
-    MeshDelta delta({0, 0, 0});
+    MeshDelta delta({0, 0, 0}, {false, false, true, false});
     addPoints(delta, 1, {1, 2, 3}, dims);
     addPoints(delta, 2, {4, 5, 6}, dims);
     stepSegmenter(delta, offsets, segmenter, graph);
@@ -245,7 +244,7 @@ TEST(MeshSegmenter, TestArchivedObject) {
     }
 
     const auto tracking = MeshDelta::TrackingInfo::with_remap(0, 16, 0, remap);
-    MeshDelta delta(tracking);
+    MeshDelta delta(tracking, {false, false, true, false});
     addPoints(delta, 2, {4, 5, 6}, dims, true);
     addPoints(delta, 1, {1, 2, 3}, dims);
     addPoints(delta, 2, {4, 5, 6}, dims);
@@ -276,13 +275,13 @@ TEST(MeshSegmenter, TestDeltaWithOffset) {
   graph.setMesh(std::make_shared<spark_dsg::Mesh>());
 
   {  // add 8 archived vertices to mesh
-    MeshDelta delta({0, 0, 0});
+    MeshDelta delta({0, 0, 0}, {false, false, true, false});
     addPoints(delta, 1, {1, 2, 3}, dims, true);
     delta.updateMesh(*graph.mesh(), offsets);
   }
 
   {  // add actual object
-    MeshDelta delta({0, 0, 0});
+    MeshDelta delta({0, 0, 0}, {false, false, true, false});
     addPoints(delta, 1, {1, 2, 3}, dims);
     stepSegmenter(delta, offsets, segmenter, graph);
 

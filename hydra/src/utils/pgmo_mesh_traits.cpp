@@ -34,8 +34,8 @@
  * -------------------------------------------------------------------------- */
 #include "hydra/utils/pgmo_mesh_traits.h"
 
+using kimera_pgmo::traits::VertexData;
 using kimera_pgmo::traits::VertexProperties;
-using kimera_pgmo::traits::VertexTraits;
 
 namespace spark_dsg {
 
@@ -50,7 +50,9 @@ VertexProperties pgmoGetVertexProperties(const Mesh& mesh) {
           mesh.has_first_seen_stamps};
 }
 
-Eigen::Vector3f pgmoGetVertex(const Mesh& mesh, size_t i, VertexTraits* traits) {
+Eigen::Vector3f pgmoGetVertex(const Mesh& mesh,
+                              size_t i,
+                              kimera_pgmo::traits::VertexData* traits) {
   if (!traits) {
     return mesh.pos(i);
   }
@@ -78,26 +80,27 @@ Eigen::Vector3f pgmoGetVertex(const Mesh& mesh, size_t i, VertexTraits* traits) 
 void pgmoSetVertex(Mesh& mesh,
                    size_t i,
                    const Eigen::Vector3f& pos,
-                   const VertexTraits* traits) {
+                   const kimera_pgmo::traits::VertexData* traits,
+                   const kimera_pgmo::traits::VertexProperties& fields) {
   mesh.setPos(i, pos);
   if (!traits) {
     return;
   }
 
-  if (traits->properties.has_color && mesh.has_colors) {
+  if (fields.has_color && mesh.has_colors) {
     const auto& c = traits->color;
     mesh.setColor(i, Color(c[0], c[1], c[2], c[3]));
   }
 
-  if (traits->properties.has_stamp && mesh.has_timestamps) {
+  if (fields.has_stamp && mesh.has_timestamps) {
     mesh.setTimestamp(i, traits->stamp);
   }
 
-  if (traits->properties.has_label && mesh.has_labels) {
+  if (fields.has_label && mesh.has_labels) {
     mesh.setLabel(i, traits->label);
   }
 
-  if (traits->properties.has_first_seen_stamp && mesh.has_first_seen_stamps) {
+  if (fields.has_first_seen_stamp && mesh.has_first_seen_stamps) {
     mesh.setFirstSeenTimestamp(i, traits->first_seen_stamp);
   }
 }
@@ -138,7 +141,7 @@ VertexProperties pgmoGetVertexProperties(const StampedMeshVertices&) {
 
 Eigen::Vector3f pgmoGetVertex(const StampedMeshVertices& points,
                               size_t i,
-                              VertexTraits* traits) {
+                              VertexData* traits) {
   if (traits) {
     traits->stamp = points.at(i).stamp_ns;
   }
@@ -149,9 +152,10 @@ Eigen::Vector3f pgmoGetVertex(const StampedMeshVertices& points,
 void pgmoSetVertex(StampedMeshVertices& points,
                    size_t i,
                    const Eigen::Vector3f& pos,
-                   const VertexTraits* traits) {
+                   const VertexData* traits,
+                   const VertexProperties& fields) {
   points.at(i).pos = pos;
-  if (traits) {
+  if (traits && fields.has_stamp) {
     points.at(i).stamp_ns = traits->stamp;
   }
 }

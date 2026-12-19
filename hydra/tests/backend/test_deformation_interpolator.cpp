@@ -2,11 +2,13 @@
 #include <gtsam/geometry/Pose3.h>
 #include <gtsam/inference/Symbol.h>
 #include <kimera_pgmo/deformation_graph.h>
+#include <kimera_pgmo/mesh_deformation.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
 #include "hydra/backend/deformation_interpolator.h"
+#include "hydra/utils/pgmo_mesh_traits.h"
 #include "hydra_test/resources.h"
 #include "hydra_test/shared_dsg_fixture.h"
 
@@ -110,6 +112,45 @@ TEST(DeformationInterpolator, UsesAgentTimestamp) {
       NodeUpdates{id});
   EXPECT_TRUE(output->graph->getNode(id).attributes().position.isApprox(
       Eigen::Vector3d(1, 2, 3), 1e-6));
+}
+
+TEST(DeformationInterpolator, MeshTimestampAvailabilitySelectsDeformationPath) {
+  kimera_pgmo::deformation::ControlPoints controls;
+  gtsam::Values values;
+  for (size_t i = 0; i < 4; ++i) {
+    controls.push_back({(i + 1) * 10000000000ULL, gtsam::Point3(2.0 * i, 0.0, 0.0)});
+    values.insert(
+        gtsam::Symbol('a', i),
+        gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(2.0 * i, i == 3 ? 9.0 : 1.0, 0.0)));
+  }
+
+  for (const auto timed : {false, true}) {
+    spark_dsg::Mesh mesh(true, timed, true, false);
+    mesh.resizeVertices(1);
+    mesh.setPos(0, Eigen::Vector3f(5.5f, 0.0f, 0.0f));
+    mesh.setColor(0, spark_dsg::Color(1, 2, 3));
+    mesh.setLabel(0, 7);
+    if (timed) {
+      mesh.setTimestamp(0, 20000000000ULL);
+    }
+
+    kimera_pgmo::deformation::deformPoints(mesh, mesh, 'a', controls, values, 2, 0.0);
+    // The late control moves farther and is excluded only for the timed mesh.
+    EXPECT_NEAR(mesh.pos(0).x(), 5.5f, 1.0e-5f);
+    EXPECT_NEAR(mesh.pos(0).z(), 0.0f, 1.0e-5f);
+    if (timed) {
+      EXPECT_NEAR(mesh.pos(0).y(), 1.0f, 1.0e-5f);
+    } else {
+      EXPECT_GT(mesh.pos(0).y(), 1.0f);
+      EXPECT_LT(mesh.pos(0).y(), 9.0f);
+    }
+
+    EXPECT_EQ(mesh.label(0), 7u);
+    EXPECT_EQ(mesh.color(0), spark_dsg::Color(1, 2, 3));
+    if (timed) {
+      EXPECT_EQ(mesh.timestamp(0), 20000000000ULL);
+    }
+  }
 }
 
 }  // namespace hydra
