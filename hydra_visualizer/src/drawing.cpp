@@ -380,11 +380,11 @@ kimera_pgmo_msgs::msg::Mesh makeMeshMsg(const std_msgs::msg::Header& header,
   }
 
   MeshColorAdapter adapter(mesh, coloring);
-  msg.vertices.resize(mesh.points.size());
+  msg.vertices.has_color = true;
+  msg.vertices.data.resize(mesh.points.size());
   for (size_t i = 0; i < mesh.points.size(); ++i) {
-    auto& vertex = msg.vertices[i];
+    auto& vertex = msg.vertices.data[i];
     tf2::convert(mesh.points[i].cast<double>().eval(), vertex.pos);
-    vertex.has_color = true;
     vertex.color = visualizer::makeColorMsg(adapter.getVertexColor(i));
   }
 
