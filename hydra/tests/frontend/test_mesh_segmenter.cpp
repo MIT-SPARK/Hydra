@@ -129,6 +129,18 @@ TEST(MeshSegmenter, BridgeSplitRetainsStrongestIdentity) {
   EXPECT_NEAR(split.attrs(old).position.x(), 0.05, 1e-6);
 }
 
+TEST(MeshSegmenter, BreaksSupportTiesDeterministically) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}, {1, 0, 0}}}, {1, {{0.5, 0, 0}}}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 1u);
+  const auto id = *ids.begin();
+  detector.step({{1, {}}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 2u);
+  EXPECT_TRUE(detector.segmenter.getActiveNodes().count(id));
+  EXPECT_NEAR(detector.attrs(id).position.x(), 1.0, 1e-6);
+}
+
 TEST(MeshSegmenter, FinalizesArchivedGeometry) {
   Detector detector(config());
   detector.step({{0, {{0, 0, 0}}}, {1, {{0.5, 0, 0}}}});
@@ -142,6 +154,20 @@ TEST(MeshSegmenter, FinalizesArchivedGeometry) {
   EXPECT_NEAR(detector.attrs(id).position.x(), 0.25, 1e-6);
   ASSERT_EQ(detector.attrs(id).mesh.numVertices(), 2u);
   EXPECT_EQ(detector.attrs(id).mesh.numFaces(), 0u);
+}
+
+TEST(MeshSegmenter, DeduplicatesArchivedSupport) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}, {0.5, 0, 0}}}, {1, {{0.5, 0, 0}, {0.75, 0, 0}}}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 1u);
+  const auto id = *ids.begin();
+  detector.step({}, {0});
+  EXPECT_EQ(detector.attrs(id).mesh.numVertices(), 3u);
+  EXPECT_NEAR(detector.attrs(id).position.x(), 5.0 / 12.0, 1e-6);
+  detector.step({}, {1});
+  EXPECT_EQ(detector.attrs(id).mesh.numVertices(), 3u);
+  EXPECT_NEAR(detector.attrs(id).position.x(), 5.0 / 12.0, 1e-6);
 }
 
 TEST(MeshSegmenter, ReplacesAndRelabelsSupport) {
