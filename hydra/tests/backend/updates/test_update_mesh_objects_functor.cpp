@@ -139,6 +139,37 @@ TEST(UpdateMeshObjectsFunctor, MergesStoredGeometry) {
   EXPECT_TRUE(attrs.is_active);
 }
 
+TEST(UpdateMeshObjectsFunctor, SamplesMergedWorldGeometry) {
+  auto dsg = test::makeSharedDsg();
+  addObject(*dsg->graph, 0, 1);
+  addObject(*dsg->graph, 1, 1);
+  auto& first = dsg->graph->getNode(0).attributes<ObjectNodeAttributes>();
+  first.bounding_box.world_P_center.setZero();
+  first.mesh = spark_dsg::Mesh(true, false, false, false);
+  first.mesh.points = {{0.1, 0.1, 0.1}, {0.3, 0.1, 0.1}};
+  first.mesh.colors = {spark_dsg::Color(255, 0, 0), spark_dsg::Color(0, 255, 0)};
+  auto& second = dsg->graph->getNode(1).attributes<ObjectNodeAttributes>();
+  second.bounding_box.world_P_center = Eigen::Vector3f::UnitX();
+  second.mesh = spark_dsg::Mesh(true, false, false, false);
+  second.mesh.points = {{0.1, 0.1, 0.1}};
+  second.mesh.colors = {spark_dsg::Color(0, 0, 255)};
+  UpdateMeshObjectsFunctor::Config config;
+  config.geometry_sampling = {true, 1.0};
+  UpdateMeshObjectsFunctor functor(config);
+  const auto merged = functor.mergeAttributes(*dsg->graph, {0, 1});
+  ASSERT_NE(merged, nullptr);
+  const auto& attrs = dynamic_cast<const ObjectNodeAttributes&>(*merged);
+  ASSERT_EQ(attrs.mesh.numVertices(), 2u);
+  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(0.5, 0.1, 0.1), 1e-6));
+  EXPECT_TRUE(attrs.bounding_box.dimensions.isApprox(Eigen::Vector3f(1, 0, 0)));
+  EXPECT_TRUE(attrs.bounding_box.pointToWorldFrame(attrs.mesh.pos(0))
+                  .isApprox(Eigen::Vector3f(0.2, 0.1, 0.1)));
+  EXPECT_TRUE(attrs.bounding_box.pointToWorldFrame(attrs.mesh.pos(1))
+                  .isApprox(Eigen::Vector3f(1.1, 0.1, 0.1)));
+  EXPECT_EQ(attrs.mesh.color(0), spark_dsg::Color(255, 0, 0));
+  EXPECT_EQ(attrs.mesh.color(1), spark_dsg::Color(0, 0, 255));
+}
+
 TEST(UpdateMeshObjectsFunctor, MergesCorrectedIndexFreeGeometry) {
   auto output = test::makeSharedDsg();
   SceneGraph::Ptr source = output->graph->empty_like();

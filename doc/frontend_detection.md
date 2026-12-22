@@ -22,7 +22,27 @@ Configure `backend.update_functors.objects: {type: UpdateMeshObjectsFunctor}` to
 It combines unique geometry points and refits the centroid and bounding box from those points.
 Backend merges fit an AABB by default; set their `bounding_box_type: RAABB` to fit a yaw-aligned box.
 `UpdateObjectsFunctor` remains available for objects that reference background-mesh vertices.
-Diagnostic sinks receive one complete snapshot of active object support per packet.
+Diagnostic sinks receive one complete snapshot of active object geometry per packet.
 
 Packet collation retains the latest block replacement and does not preserve intermediate observations.
 Set `frontend.no_packet_collation: true` to process each input packet separately.
+
+To compact stored object geometry, enable fixed-resolution voxel sampling independently in the frontend and backend:
+
+```yaml
+frontend:
+  objects:
+    geometry_sampling: {enabled: true, resolution: 0.05}
+backend:
+  update_functors:
+    objects:
+      type: UpdateMeshObjectsFunctor
+      geometry_sampling: {enabled: true, resolution: 0.05}
+```
+
+Sampling is disabled by default; `resolution` is the voxel side length in metres and must be positive and finite.
+The grid is anchored at the world origin, and each occupied voxel contributes its mean position while retaining the first vertex's color, label, and timestamps when present.
+Frontend clustering, size filtering, centroids, and bounding boxes continue to use full support; stored geometry and diagnostic sinks use the sampled points.
+Active block support and archived support remain at their original resolution for replacement and split handling.
+Backend merges fit their centroid and bounding box from the unique input points before sampling the combined world-frame geometry.
+If input meshes were already sampled, these fits use that available geometry; sampling does not preserve the original observation weights.

@@ -79,6 +79,7 @@ UpdateMeshObjectsFunctor::Config::Config() {
 void declare_config(UpdateMeshObjectsFunctor::Config& config) {
   config::name("UpdateMeshObjectsFunctor::Config");
   config::base<GenericUpdateFunctor::Config>(config);
+  config::field(config.geometry_sampling, "geometry_sampling");
   config::enum_field(config.bounding_box_type,
                      "bounding_box_type",
                      {{spark_dsg::BoundingBox::Type::AABB, "AABB"},
@@ -87,7 +88,8 @@ void declare_config(UpdateMeshObjectsFunctor::Config& config) {
 
 UpdateMeshObjectsFunctor::UpdateMeshObjectsFunctor(const Config& config)
     : GenericUpdateFunctor(config::checkValid(config), canMatchMeshObjects),
-      bounding_box_type_(config.bounding_box_type) {}
+      bounding_box_type_(config.bounding_box_type),
+      geometry_sampler_(config.geometry_sampling) {}
 
 auto UpdateMeshObjectsFunctor::mergeAttributes(const Graph& unmerged,
                                                const MergeIds& nodes) const -> AttrPtr {
@@ -140,6 +142,7 @@ auto UpdateMeshObjectsFunctor::mergeAttributes(const Graph& unmerged,
     return nullptr;
   }
 
+  geometry_sampler_.apply(geometry);
   for (auto& point : geometry.points) {
     point = attrs.bounding_box.pointToBoxFrame(point);
   }

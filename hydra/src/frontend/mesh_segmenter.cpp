@@ -93,6 +93,7 @@ struct TrackedObject {
   std::set<ComponentId> components;
   std::vector<Eigen::Vector3f> archived_points;
   ObjectNodeAttributes attrs;
+  size_t support_points = 0;
   bool published = false;
 };
 
@@ -185,10 +186,12 @@ void appendUnique(const std::vector<Eigen::Vector3f>& points,
 
 void storeObjectGeometry(Mesh geometry,
                          ObjectNodeAttributes& attrs,
-                         BoundingBox::Type type) {
+                         BoundingBox::Type type,
+                         const ObjectGeometrySampler& sampler) {
   std::vector<size_t> indices(geometry.numVertices());
   std::iota(indices.begin(), indices.end(), 0);
   updateObjectGeometry(geometry, attrs, &indices, type);
+  sampler.apply(geometry);
   for (auto& point : geometry.points) {
     point = attrs.bounding_box.pointToBoxFrame(point);
   }
@@ -239,6 +242,7 @@ void declare_config(MeshSegmenter::Config& config) {
       !config.max_object_volume ||
           (std::isfinite(*config.max_object_volume) && *config.max_object_volume > 0),
       "max_object_volume must be positive and finite when set");
+  field(config.geometry_sampling, "geometry_sampling");
   field(config.timer_namespace, "timer_namespace");
   field(config.sinks, "sinks");
 }
@@ -247,11 +251,15 @@ struct MeshSegmenter::Impl {
   explicit Impl(const Config& config,
                 const std::set<uint32_t>& labels,
                 const RobotConfig& robot)
-      : config(config), labels(labels), sinks(Sink::instantiate(config.sinks, robot)) {}
+      : config(config),
+        labels(labels),
+        sinks(Sink::instantiate(config.sinks, robot)),
+        geometry_sampler(config.geometry_sampling) {}
 
   const Config& config;
   std::set<uint32_t> labels;
   Sink::List sinks;
+  ObjectGeometrySampler geometry_sampler;
   Stats stats;
   ComponentId next_component = 0;
   spark_dsg::NodeSymbol next_node{'O', 0};
@@ -526,8 +534,11 @@ struct MeshSegmenter::Impl {
     }
 
     appendUnique(object.archived_points, object.label, seen, candidate.mesh);
-    storeObjectGeometry(
-        std::move(candidate.mesh), object.attrs, config.bounding_box_type);
+    object.support_points = candidate.mesh.numVertices();
+    storeObjectGeometry(std::move(candidate.mesh),
+                        object.attrs,
+                        config.bounding_box_type,
+                        geometry_sampler);
     object.attrs.semantic_label = object.label;
     object.attrs.last_update_time_ns = stamp;
     object.attrs.is_active = true;
@@ -550,7 +561,8 @@ struct MeshSegmenter::Impl {
         Mesh geometry(false, false, false, false);
         MeshVertexSet seen;
         appendUnique(old.archived_points, old.label, seen, geometry);
-        storeObjectGeometry(std::move(geometry), attrs, config.bounding_box_type);
+        storeObjectGeometry(
+            std::move(geometry), attrs, config.bounding_box_type, geometry_sampler);
         attrs.is_active = false;
         attrs.last_update_time_ns = stamp;
       } else if (!updated.count(id)) {
@@ -578,13 +590,13 @@ struct MeshSegmenter::Impl {
     Sink::callAll(sinks, stamp, output.mesh, output.indices, output.clusters);
   }
 
-  bool meetsSizeCriteria(const ObjectNodeAttributes& attrs) const {
-    if (attrs.mesh.numVertices() < config.min_cluster_size) {
+  bool meetsSizeCriteria(const TrackedObject& object) const {
+    if (object.support_points < config.min_cluster_size) {
       return false;
     }
 
     return !config.max_object_volume ||
-           attrs.bounding_box.volume() <= *config.max_object_volume;
+           object.attrs.bounding_box.volume() <= *config.max_object_volume;
   }
 
   void refresh(uint64_t stamp, SceneGraph& graph) {
@@ -598,7 +610,7 @@ struct MeshSegmenter::Impl {
       }
 
       auto object = makeObject(candidate, id, assigned, stamp);
-      object.published = meetsSizeCriteria(object.attrs);
+      object.published = meetsSizeCriteria(object);
       if (object.published) {
         graph.addOrUpdateNode(config.layer_id, id, object.attrs.clone());
       } else {

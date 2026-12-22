@@ -233,6 +233,27 @@ TEST(MeshSegmenter, StoresBoxRelativeGeometry) {
   }
 }
 
+TEST(MeshSegmenter, SamplesGeometryPreservingSupport) {
+  auto settings = config(4);
+  settings.geometry_sampling = {true, 1.0};
+  Detector detector(settings);
+  detector.step(
+      {{0, {{0.1, 0.1, 0.1}, {0.3, 0.1, 0.1}, {0.1, 0.3, 0.1}, {0.1, 0.1, 0.3}}}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 1u);
+  const auto id = *ids.begin();
+  EXPECT_EQ(detector.attrs(id).mesh.numVertices(), 1u);
+  EXPECT_TRUE(
+      detector.attrs(id).position.isApprox(Eigen::Vector3d::Constant(0.15), 1e-6));
+  EXPECT_TRUE(detector.attrs(id).bounding_box.dimensions.isApprox(
+      Eigen::Vector3f::Constant(0.2)));
+  detector.step({}, {0});
+  EXPECT_FALSE(detector.attrs(id).is_active);
+  EXPECT_EQ(detector.attrs(id).mesh.numVertices(), 1u);
+  EXPECT_TRUE(
+      detector.attrs(id).position.isApprox(Eigen::Vector3d::Constant(0.15), 1e-6));
+}
+
 TEST(MeshSegmenter, FiltersVolumeUntilSplit) {
   for (const double limit : {0.99, 1.0, 1.01}) {
     auto settings = config(1, 2.1);

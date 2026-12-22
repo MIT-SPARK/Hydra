@@ -43,6 +43,7 @@
 
 #include "hydra/common/output_sink.h"
 #include "hydra/frontend/graph_builder_functor.h"
+#include "hydra/utils/object_geometry_sampler.h"
 
 namespace hydra {
 
@@ -70,6 +71,7 @@ class MeshSegmenter : public GraphBuilderFunctor {
     spark_dsg::BoundingBox::Type bounding_box_type = spark_dsg::BoundingBox::Type::AABB;
     //! Maximum fitted box volume in m^3; unset disables volume filtering.
     std::optional<double> max_object_volume;
+    ObjectGeometrySampler::Config geometry_sampling;
     std::string timer_namespace = "frontend/objects";
     std::vector<Sink::Factory> sinks;
   } const config;
