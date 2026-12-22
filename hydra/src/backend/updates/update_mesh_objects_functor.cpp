@@ -8,7 +8,6 @@
 
 #include <numeric>
 #include <set>
-#include <tuple>
 #include <unordered_set>
 
 #include "hydra/backend/association_strategies.h"
@@ -20,6 +19,24 @@ namespace {
 using spark_dsg::Mesh;
 using spark_dsg::ObjectNodeAttributes;
 using spark_dsg::SceneGraphNode;
+
+struct VertexPosition {
+  float x;
+  float y;
+  float z;
+
+  bool operator<(const VertexPosition& other) const {
+    if (x != other.x) {
+      return x < other.x;
+    }
+
+    if (y != other.y) {
+      return y < other.y;
+    }
+
+    return z < other.z;
+  }
+};
 
 const auto registration =
     config::RegistrationWithConfig<UpdateFunctor,
@@ -107,11 +124,11 @@ auto UpdateMeshObjectsFunctor::mergeAttributes(const Graph& unmerged,
     attrs.is_active = attrs.is_active || source->is_active;
   }
 
-  std::set<std::tuple<float, float, float>> seen;
+  std::set<VertexPosition> seen;
   std::unordered_set<size_t> duplicates;
   for (size_t i = 0; i < geometry.numVertices(); ++i) {
     const auto& point = geometry.pos(i);
-    if (!seen.emplace(point.x(), point.y(), point.z()).second) {
+    if (!seen.insert({point.x(), point.y(), point.z()}).second) {
       duplicates.insert(i);
     }
   }
