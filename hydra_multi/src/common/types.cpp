@@ -1,7 +1,5 @@
 #include "hydra_multi/common/types.h"
 
-#include <pcl/common/transforms.h>
-
 namespace hydra_multi {
 
 using spark_dsg::Mesh;

@@ -34,11 +34,9 @@
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
 #include <hydra/frontend/mesh_segmenter.h>
-#include <hydra/utils/mesh_utilities.h>
-#define PCL_NO_PRECOMPILE
-#include <pcl/search/kdtree.h>
-#include <pcl/segmentation/extract_clusters.h>
-#undef PCL_NO_PRECOMPILE
+#include <spark_dsg/node_attributes.h>
+
+#include <algorithm>
 
 namespace hydra {
 namespace {
@@ -305,53 +303,27 @@ TEST(MeshSegmenter, ReclustersChangedBlocksOnly) {
   EXPECT_EQ(detector.segmenter.stats().blocks_reclustered, 0u);
 }
 
-TEST(MeshSegmenter, MatchesFullEuclideanComponents) {
+TEST(MeshSegmenter, SplitsOnlyBridgedObjects) {
   Detector detector(config(1, 0.26));
-  std::map<int, std::vector<Eigen::Vector3f>> active{
-      {0, {{0, 0, 0}, {0.2, 0, 0}, {0, 2, 0}}},
-      {1, {{0.4, 0, 0}, {0.6, 0, 0}}},
-      {2, {{0.8, 0, 0}, {1, 0, 0}}}};
-  for (size_t pass = 0; pass < 2; ++pass) {
-    detector.step(pass == 0 ? active
-                            : std::map<int, std::vector<Eigen::Vector3f>>{{1, {}}});
-    if (pass == 1) {
-      active.erase(1);
-    }
+  const auto has_position = [&](const Eigen::Vector3d& expected) {
+    const auto ids = detector.segmenter.getActiveNodes();
+    return std::any_of(ids.begin(), ids.end(), [&](const auto id) {
+      return detector.attrs(id).position.isApprox(expected, 1e-6);
+    });
+  };
 
-    spark_dsg::Mesh mesh(false, false, false, false);
-    for (const auto& [block, points] : active) {
-      mesh.points.insert(mesh.points.end(), points.begin(), points.end());
-    }
+  detector.step({{0, {{0, 0, 0}, {0.2, 0, 0}, {0, 2, 0}}},
+                 {1, {{0.4, 0, 0}, {0.6, 0, 0}}},
+                 {2, {{0.8, 0, 0}, {1, 0, 0}}}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 2u);
+  EXPECT_TRUE(has_position({0.5, 0, 0}));
+  EXPECT_TRUE(has_position({0, 2, 0}));
 
-    auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
-    for (const auto& point : mesh.points) {
-      cloud->emplace_back(point.x(), point.y(), point.z());
-    }
-
-    pcl::EuclideanClusterExtraction<pcl::PointXYZ> reference;
-    reference.setClusterTolerance(0.26);
-    reference.setMinClusterSize(1);
-    reference.setMaxClusterSize(cloud->size());
-    reference.setInputCloud(cloud);
-    std::vector<pcl::PointIndices> components;
-    reference.extract(components);
-    ASSERT_EQ(components.size(), pass == 0 ? 2u : 3u);
-    ASSERT_EQ(detector.segmenter.getActiveNodes().size(), components.size());
-    for (const auto& component : components) {
-      Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
-      for (const auto index : component.indices) {
-        centroid += mesh.pos(index).cast<double>();
-      }
-
-      centroid /= component.indices.size();
-      bool found = false;
-      for (const auto id : detector.segmenter.getActiveNodes()) {
-        found = found || detector.attrs(id).position.isApprox(centroid, 1e-6);
-      }
-
-      EXPECT_TRUE(found);
-    }
-  }
+  detector.step({{1, {}}});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 3u);
+  EXPECT_TRUE(has_position({0.1, 0, 0}));
+  EXPECT_TRUE(has_position({0.9, 0, 0}));
+  EXPECT_TRUE(has_position({0, 2, 0}));
 }
 
 TEST(MeshSegmenter, AssociatesByStrongestOverlap) {
