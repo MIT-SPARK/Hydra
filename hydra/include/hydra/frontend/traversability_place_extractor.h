@@ -37,7 +37,7 @@
 #include <spark_dsg/scene_graph.h>
 
 #include "hydra/common/output_sink.h"
-#include "hydra/common/robot_config.h"
+#include "hydra/common/run_context.h"
 #include "hydra/frontend/graph_builder_functor.h"
 #include "hydra/places/traversability_clustering.h"
 #include "hydra/places/traversability_estimator.h"

@@ -23,6 +23,7 @@ add_executable(
   backend/updates/test_update_buildings_functor.cpp
   backend/updates/test_update_frontiers_functor.cpp
   backend/updates/test_update_gt_rooms_functor.cpp
+  backend/updates/test_update_mesh_objects_functor.cpp
   backend/updates/test_update_objects_functor.cpp
   backend/updates/test_update_places_functor.cpp
   backend/updates/test_update_surface_places_update_functor.cpp
@@ -34,7 +35,7 @@ add_executable(
   common/test_shared_dsg_info.cpp
   frontend/test_graph_connector.cpp
   frontend/test_mesh_compression.cpp
-  frontend/test_mesh_segmenter.cpp
+  frontend/test_mesh_object_detector.cpp
   frontend/test_feature_selector.cpp
   frontend/test_keyframe_selector.cpp
   input/test_camera.cpp
@@ -79,6 +80,7 @@ add_executable(
   utils/test_mesh_utilities.cpp
   utils/test_minimum_spanning_tree.cpp
   utils/test_nearest_neighbor_utilities.cpp
+  utils/test_object_geometry_sampler.cpp
   utils/test_probability_utilities.cpp
   utils/test_scene_graph_io.cpp
   utils/test_timing_utilities.cpp

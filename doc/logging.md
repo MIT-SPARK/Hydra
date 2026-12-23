@@ -71,7 +71,7 @@ Include `hydra/utils/verbosity_config.h` for configuration declarations and
 
 Add `VerbosityConfig` as a base class and call
 `config::base<VerbosityConfig>(config)` in `declare_config`. Give each module a
-short snake_case name, such as `VerbosityConfig("mesh_segmenter")`.
+short snake_case name, such as `VerbosityConfig("mesh_object_detector")`.
 
 ```cpp
 MLOG(2, "Processed {} nodes", count);

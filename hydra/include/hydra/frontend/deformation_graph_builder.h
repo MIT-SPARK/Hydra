@@ -38,6 +38,7 @@
 #include <memory>
 
 #include "hydra/common/robot_config.h"
+#include "hydra/common/run_context.h"
 #include "hydra/frontend/graph_builder_functor.h"
 #include "hydra/utils/verbosity_config.h"
 

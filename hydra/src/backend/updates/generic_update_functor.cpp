@@ -38,6 +38,8 @@
 #include <config_utilities/validation.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <utility>
+
 #include "hydra/backend/association_strategies.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/timing_utilities.h"
@@ -89,10 +91,11 @@ void declare_config(GenericUpdateFunctor::Config& config) {
   checkCondition(!config.layer.empty(), "layer must be non-empty!");
 }
 
-GenericUpdateFunctor::GenericUpdateFunctor(const Config& config)
+GenericUpdateFunctor::GenericUpdateFunctor(const Config& config, MatchFilter filter)
     : config(config::checkValid(config)),
       merge_proposer(config.merge_proposer),
-      node_matcher(config.matcher.create()) {}
+      node_matcher(config.matcher.create()),
+      match_filter_(std::move(filter)) {}
 
 NodeUpdates DeformationCorrector::call(const SceneGraph& odometric,
                                        SceneGraph& optimized,
@@ -136,6 +139,10 @@ MergeList GenericUpdateFunctor::findMerges(const SceneGraph& graph,
       layer,
       view,
       [this](const SceneGraphNode& lhs, const SceneGraphNode& rhs) {
+        if (match_filter_ && !match_filter_(lhs, rhs)) {
+          return false;
+        }
+
         return node_matcher->match(lhs.attributes(), rhs.attributes());
       },
       proposals);

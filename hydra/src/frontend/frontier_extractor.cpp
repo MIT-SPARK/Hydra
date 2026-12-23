@@ -8,24 +8,17 @@
 #include <spatial_hash/neighbor_utils.h>
 
 #define PCL_NO_PRECOMPILE
-#include <pcl/ModelCoefficients.h>
 #include <pcl/common/centroid.h>
-#include <pcl/features/normal_3d.h>
-#include <pcl/filters/extract_indices.h>
-#include <pcl/filters/voxel_grid.h>
-#include <pcl/pcl_base.h>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
-#include <pcl/sample_consensus/method_types.h>
-#include <pcl/sample_consensus/model_types.h>
 #include <pcl/search/kdtree.h>
 #include <pcl/segmentation/extract_clusters.h>
-#include <pcl/segmentation/sac_segmentation.h>
 #undef PCL_NO_PRECOMPILE
 
 #include <queue>
 
 #include "hydra/active_window/volumetric_window.h"
+#include "hydra/common/run_context.h"
 #include "hydra/frontend/frontier_extractor.h"
 #include "hydra/reconstruction/voxel_types.h"
 #include "hydra/utils/nearest_neighbor_utilities.h"

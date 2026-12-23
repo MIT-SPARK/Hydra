@@ -20,7 +20,6 @@ find_package(hydra_msgs REQUIRED)
 find_package(hydra_visualizer REQUIRED)
 find_package(ianvs REQUIRED)
 find_package(kimera_pgmo_ros REQUIRED)
-find_package(PCL REQUIRED COMPONENTS common)
 find_package(pose_graph_tools_ros REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
@@ -73,7 +72,7 @@ target_include_directories(
   ${PROJECT_NAME}
   PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
          "$<INSTALL_INTERFACE:include>"
-  PRIVATE ${PCL_INCLUDE_DIRS} ${CMAKE_CURRENT_BINARY_DIR}
+  PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
 )
 target_link_libraries(
   ${PROJECT_NAME}
@@ -83,7 +82,7 @@ target_link_libraries(
          pose_graph_tools_ros::pose_graph_tools_ros
          tf2_eigen::tf2_eigen
          tf2_ros::tf2_ros
-  PRIVATE ${PCL_LIBRARIES} cv_bridge::cv_bridge
+  PRIVATE cv_bridge::cv_bridge
 )
 ament_target_dependencies(
   ${PROJECT_NAME}

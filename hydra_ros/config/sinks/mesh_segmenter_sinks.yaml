@@ -1,3 +1,0 @@
----
-sinks:
-  - type: ObjectVisualizer

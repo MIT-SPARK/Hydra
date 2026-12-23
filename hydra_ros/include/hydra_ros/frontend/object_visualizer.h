@@ -34,7 +34,7 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 #include <hydra/common/robot_config.h>
-#include <hydra/frontend/mesh_segmenter.h>
+#include <hydra/frontend/mesh_object_detector.h>
 #include <hydra_visualizer/color/colormap_utilities.h>
 #include <ianvs/lazy_publisher_group.h>
 
@@ -42,7 +42,7 @@
 
 namespace hydra {
 
-class ObjectVisualizer : public MeshSegmenter::Sink {
+class ObjectVisualizer : public MeshObjectDetector::Sink {
  public:
   struct Config {
     std::string module_ns = "~/objects";
@@ -60,13 +60,13 @@ class ObjectVisualizer : public MeshSegmenter::Sink {
   std::string printInfo() const override;
 
   void call(uint64_t timestamp_ns,
-            const kimera_pgmo::MeshDelta& delta,
+            const spark_dsg::Mesh& mesh,
             const LabelIndices& label_indices,
-            const MeshSegmenter::LabelClusters& clusters) const override;
+            const MeshObjectDetector::LabelClusters& clusters) const override;
 
  protected:
   const RobotConfig robot_;
-  void fillMarkerFromCloud(const kimera_pgmo::MeshDelta& delta,
+  void fillMarkerFromCloud(const spark_dsg::Mesh& mesh,
                            const std::vector<size_t>& indices,
                            visualization_msgs::msg::Marker& marker) const;
 

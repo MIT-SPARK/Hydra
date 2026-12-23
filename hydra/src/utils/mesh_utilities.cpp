@@ -36,6 +36,8 @@
 
 #include <pcl/point_types.h>
 #include <spark_dsg/node_attributes.h>
+
+#include <boost/container_hash/hash.hpp>
 #define PCL_NO_PRECOMPILE
 #include <pcl/filters/radius_outlier_removal.h>
 #undef PCL_NO_PRECOMPILE
@@ -51,6 +53,46 @@ using spark_dsg::BoundingBox;
 using spark_dsg::Mesh;
 using spark_dsg::NodeAttributes;
 using spark_dsg::ObjectNodeAttributes;
+
+bool MeshVertexKey::operator==(const MeshVertexKey& other) const {
+  return x == other.x && y == other.y && z == other.z && label == other.label;
+}
+
+size_t MeshVertexKeyHash::operator()(const MeshVertexKey& key) const {
+  size_t hash = 0;
+  boost::hash_combine(hash, key.x);
+  boost::hash_combine(hash, key.y);
+  boost::hash_combine(hash, key.z);
+  boost::hash_combine(hash, key.label);
+  return hash;
+}
+
+MeshVertexKey meshVertexKey(const MeshBlock& block, size_t index) {
+  const auto& pos = block.pos(index);
+  return {pos.x(), pos.y(), pos.z(), block.label(index)};
+}
+
+BlockLabelIndices selectMeshVertices(const MeshBlock& block,
+                                     const std::set<uint32_t>& labels,
+                                     MeshVertexSet& seen) {
+  BlockLabelIndices result;
+  if (!block.has_labels) {
+    return result;
+  }
+
+  for (size_t i = 0; i < block.numVertices(); ++i) {
+    const auto label = block.label(i);
+    if (!labels.count(label) || !block.pos(i).allFinite()) {
+      continue;
+    }
+
+    if (seen.insert(meshVertexKey(block, i)).second) {
+      result[label].push_back(i);
+    }
+  }
+
+  return result;
+}
 
 bool updateNodeCentroid(const spark_dsg::Mesh& mesh,
                         const std::vector<size_t>& indices,

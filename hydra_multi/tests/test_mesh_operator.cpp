@@ -14,7 +14,6 @@ inline MeshData makeMesh(size_t num_vertices,
                          Eigen::Vector3f offset = Eigen::Vector3f::Zero(),
                          Eigen::Vector3f original_offset = Eigen::Vector3f::Zero()) {
   MeshData mesh_data;
-  mesh_data.mesh.reset(new spark_dsg::Mesh(true, true, false));
   mesh_data.original.resize(num_vertices);
   mesh_data.mesh->resizeVertices(num_vertices);
   for (size_t i = 0; i < mesh_data.mesh->numVertices(); ++i) {
@@ -181,6 +180,26 @@ TEST(MeshOperatorTests, Rebase) {
   Eigen::Vector3f vertex14_pos;
   vertex14_pos << 15, 16, 4;
   EXPECT_TRUE(data->mesh->pos(14).isApprox(vertex14_pos));
+}
+
+TEST(MeshOperatorTests, RejectsIncompatibleFields) {
+  auto data = std::make_shared<MeshData>(makeMesh(9));
+  MeshOperator mesh_operator(data);
+  auto source = makeMesh(12);
+  auto incompatible = std::make_shared<spark_dsg::Mesh>(true, true, false);
+  incompatible->points = source.mesh->points;
+  incompatible->colors = source.mesh->colors;
+  incompatible->stamps = source.mesh->stamps;
+  incompatible->faces = source.mesh->faces;
+  source.mesh = incompatible;
+  EXPECT_FALSE(mesh_operator(source, OperationType::MERGE));
+  EXPECT_FALSE(mesh_operator(source, OperationType::REBASE));
+  EXPECT_EQ(data->original.size(), 9u);
+  EXPECT_EQ(data->mesh->numVertices(), 9u);
+  EXPECT_TRUE(data->mesh->pos(0).isZero());
+  const auto compatible = makeMesh(12);
+  EXPECT_TRUE(mesh_operator(compatible, OperationType::MERGE));
+  EXPECT_EQ(data->mesh->numVertices(), 12u);
 }
 
 }  // namespace hydra_multi

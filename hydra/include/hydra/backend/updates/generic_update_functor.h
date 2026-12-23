@@ -63,6 +63,8 @@ struct DeformationCorrector : public CorrectionFunctor {
 void declare_config(DeformationCorrector::Config& config);
 
 struct GenericUpdateFunctor : public UpdateFunctor {
+  using MatchFilter = MergeProposer::MergeCheck;
+
   struct Config : VerbosityConfig {
     using AssocConfig = config::VirtualConfig<AssociationStrategy>;
 
@@ -78,7 +80,8 @@ struct GenericUpdateFunctor : public UpdateFunctor {
     config::VirtualConfig<NodeMatcher> matcher;
   } const config;
 
-  explicit GenericUpdateFunctor(const Config& config);
+  //! Apply an optional pair filter before the configured node matcher.
+  explicit GenericUpdateFunctor(const Config& config, MatchFilter filter = {});
 
   void call(const spark_dsg::SceneGraph& unmerged,
             SharedDsgInfo& merged,
@@ -90,6 +93,9 @@ struct GenericUpdateFunctor : public UpdateFunctor {
   mutable ActiveWindowTracker active_tracker;
   const MergeProposer merge_proposer;
   const std::unique_ptr<NodeMatcher> node_matcher;
+
+ private:
+  const MatchFilter match_filter_;
 };
 
 void declare_config(GenericUpdateFunctor::Config& config);

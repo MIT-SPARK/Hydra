@@ -44,11 +44,10 @@ backend:
   enable_node_merging: true
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    OBJECTS: {type: UpdateObjectsCorrector}
     MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
     objects:
-      type: UpdateObjectsFunctor
+      type: UpdateMeshObjectsFunctor
     surface_places:
       type: Update2dPlacesFunctor
     places:
