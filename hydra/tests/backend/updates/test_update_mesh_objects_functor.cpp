@@ -154,7 +154,7 @@ TEST(UpdateMeshObjectsFunctor, SamplesMergedWorldGeometry) {
   second.mesh.points = {{0.1, 0.1, 0.1}};
   second.mesh.colors = {spark_dsg::Color(0, 0, 255)};
   UpdateMeshObjectsFunctor::Config config;
-  config.geometry_sampling = {true, 1.0};
+  config.geometry_sampling = {1.0};
   UpdateMeshObjectsFunctor functor(config);
   const auto merged = functor.mergeAttributes(*dsg->graph, {0, 1});
   ASSERT_NE(merged, nullptr);

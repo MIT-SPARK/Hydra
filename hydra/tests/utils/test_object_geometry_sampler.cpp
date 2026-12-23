@@ -6,8 +6,17 @@
 
 namespace hydra {
 
+TEST(ObjectGeometrySampler, ZeroResolutionPreservesGeometry) {
+  ObjectGeometrySampler sampler({0.0});
+  spark_dsg::Mesh mesh(false, false, false, false);
+  mesh.points = {{0.01, 0.02, 0.03}, {0.03, 0.04, 0.05}};
+  const auto original = mesh;
+  sampler.apply(mesh);
+  EXPECT_EQ(mesh, original);
+}
+
 TEST(ObjectGeometrySampler, AveragesCellsPreservingFields) {
-  ObjectGeometrySampler sampler({true, 0.1});
+  ObjectGeometrySampler sampler({0.1});
   spark_dsg::Mesh mesh(true, true, true, true);
   mesh.resizeVertices(3);
   mesh.setPos(0, {0.01, 0.02, 0.03});
@@ -32,7 +41,7 @@ TEST(ObjectGeometrySampler, AveragesCellsPreservingFields) {
 }
 
 TEST(ObjectGeometrySampler, RejectsOverflowWithoutMutation) {
-  ObjectGeometrySampler sampler({true, 0.1});
+  ObjectGeometrySampler sampler({0.1});
   spark_dsg::Mesh mesh(false, false, false, false);
   mesh.points = {{0, 0, 0}, {std::numeric_limits<float>::max(), 0, 0}};
   const auto original = mesh;

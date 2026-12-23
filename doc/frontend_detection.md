@@ -32,15 +32,16 @@ To compact stored object geometry, enable fixed-resolution voxel sampling indepe
 ```yaml
 frontend:
   objects:
-    geometry_sampling: {enabled: true, resolution: 0.05}
+    geometry_sampling: {resolution: 0.05}
 backend:
   update_functors:
     objects:
       type: UpdateMeshObjectsFunctor
-      geometry_sampling: {enabled: true, resolution: 0.05}
+      geometry_sampling: {resolution: 0.05}
 ```
 
-Sampling is disabled by default; `resolution` is the voxel side length in metres and must be positive and finite.
+Sampling is disabled by default (`resolution: 0`).
+A positive `resolution` enables sampling with that voxel side length in metres; negative or non-finite values are invalid.
 The grid is anchored at the world origin, and each occupied voxel contributes its mean position while retaining the first vertex's color, label, and timestamps when present.
 Frontend clustering, size filtering, centroids, and bounding boxes continue to use full support; stored geometry and diagnostic sinks use the sampled points.
 Active block support and archived support remain at their original resolution for replacement and split handling.

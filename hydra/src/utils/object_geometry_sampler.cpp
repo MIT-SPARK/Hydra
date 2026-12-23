@@ -75,9 +75,8 @@ void copyVertexFields(const spark_dsg::Mesh& source,
 
 void declare_config(ObjectGeometrySampler::Config& config) {
   config::name("ObjectGeometrySampler::Config");
-  config::field(config.enabled, "enabled");
   config::field(config.resolution, "resolution", "m");
-  config::check(config.resolution, config::GT, 0.0, "resolution");
+  config::check(config.resolution, config::GE, 0.0, "resolution");
   config::checkCondition(std::isfinite(config.resolution), "finite resolution");
 }
 
@@ -85,7 +84,7 @@ ObjectGeometrySampler::ObjectGeometrySampler(const Config& config)
     : config_(config::checkValid(config)) {}
 
 void ObjectGeometrySampler::apply(spark_dsg::Mesh& mesh) const {
-  if (!enabled()) {
+  if (config_.resolution == 0) {
     return;
   }
 

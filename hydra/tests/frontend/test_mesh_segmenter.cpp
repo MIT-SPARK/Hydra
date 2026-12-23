@@ -235,7 +235,7 @@ TEST(MeshSegmenter, StoresBoxRelativeGeometry) {
 
 TEST(MeshSegmenter, SamplesGeometryPreservingSupport) {
   auto settings = config(4);
-  settings.geometry_sampling = {true, 1.0};
+  settings.geometry_sampling = {1.0};
   Detector detector(settings);
   detector.step(
       {{0, {{0.1, 0.1, 0.1}, {0.3, 0.1, 0.1}, {0.1, 0.3, 0.1}, {0.1, 0.1, 0.3}}}});
