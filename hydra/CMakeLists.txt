@@ -61,7 +61,8 @@ target_link_libraries(
          spatial_hash::spatial_hash
          teaserpp::teaser_registration
          ${OpenCV_LIBRARIES}
-  PRIVATE Boost::headers nanoflann::nanoflann ${PCL_LIBRARIES} PkgConfig::LIBZIP
+  PRIVATE $<BUILD_INTERFACE:Boost::headers>
+          nanoflann::nanoflann ${PCL_LIBRARIES} PkgConfig::LIBZIP
 )
 set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
 add_library(hydra::${PROJECT_NAME} ALIAS ${PROJECT_NAME})

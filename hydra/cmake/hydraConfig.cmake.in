@@ -3,7 +3,6 @@ include(CMakeFindDependencyMacro)
 
 get_filename_component(hydra_CMAKE_DIR "${CMAKE_CURRENT_LIST_FILE}" PATH)
 
-find_dependency(Boost REQUIRED)
 find_dependency(config_utilities REQUIRED)
 find_dependency(Eigen3 REQUIRED)
 find_dependency(spdlog 1.12 REQUIRED)
