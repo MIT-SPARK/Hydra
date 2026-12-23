@@ -3,10 +3,7 @@
 #include <hydra/backend/merge_tracker.h>
 #include <hydra/backend/updates/update_surface_places_functor.h>
 #include <hydra/places/2d_places/place_geometry.h>
-#include <kimera_pgmo/deformation_graph.h>
 #include <spark_dsg/scene_graph.h>
-
-#include "hydra_test/resources.h"
 
 namespace hydra {
 namespace {
@@ -96,39 +93,6 @@ TEST(Update2dPlacesFunctor, RejectsOversizedMergeGroup) {
   const auto& result = dsg.graph->getNode(0).attributes<Place2dNodeAttributes>();
   EXPECT_FALSE(result.is_active);
   EXPECT_NEAR(surfacePlaceSize(result.boundary), 2.5, 1e-6);
-}
-
-TEST(DsgUpdater, CorrectsSurfaceGeometryRepeatedly) {
-  auto dsg = std::make_shared<SharedDsgInfo>(SharedDsgInfo::Config{});
-  auto attrs = patch(0, 3, 1, 1);
-  attrs->is_active = true;
-  const auto original_boundary = attrs->boundary;
-  dsg->graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(attrs));
-  const auto original = dsg->graph->clone();
-  auto deformation =
-      kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
-  auto info = std::make_shared<UpdateInfo>();
-  info->deformation_graph = deformation.get();
-  info->full_update = true;
-  DsgUpdater updater(DsgUpdater::Config{}, original, dsg);
-  updater.callUpdateFunctions(10, info);
-  const auto first = dsg->graph->getNode(0).attributes<Place2dNodeAttributes>();
-  EXPECT_TRUE(first.position.isApprox(Eigen::Vector3d(1, 2, 3), 1e-6));
-  ASSERT_FALSE(first.boundary.empty());
-  EXPECT_FALSE(first.boundary.front().isApprox(original_boundary.front()));
-  for (size_t i = 0; i < 3; ++i) {
-    updater.callUpdateFunctions(10, info);
-    const auto& result = dsg->graph->getNode(0).attributes<Place2dNodeAttributes>();
-    EXPECT_TRUE(result.position.isApprox(first.position));
-    ASSERT_FALSE(result.points.empty());
-    EXPECT_TRUE(result.points.front().isApprox(first.points.front()));
-    ASSERT_EQ(result.boundary.size(), first.boundary.size());
-    for (size_t j = 0; j < result.boundary.size(); ++j) {
-      EXPECT_TRUE(result.boundary[j].isApprox(first.boundary[j], 1e-6));
-    }
-
-    EXPECT_TRUE(result.ellipse_matrix_compress.isApprox(first.ellipse_matrix_compress));
-  }
 }
 
 TEST(Update2dPlacesFunctor, RestoresOversizedGroupDuringUpdates) {

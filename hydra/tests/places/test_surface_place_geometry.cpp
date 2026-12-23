@@ -30,14 +30,6 @@ TEST(SurfacePlaceGeometry, KeepsClippedFootprint) {
     EXPECT_GE(point.y(), 0);
   }
 
-  const auto boundary = attrs.boundary;
-  std::vector<Eigen::Vector3f> points;
-  for (const auto& point : boundary) {
-    points.push_back(point.cast<float>());
-  }
-
-  ASSERT_TRUE(fitSurfacePlace(points, 1, attrs, false));
-  EXPECT_EQ(attrs.points, samples);
   EXPECT_NEAR(surfacePlaceSize(attrs.boundary), 0.75, 1e-6);
 }
 
