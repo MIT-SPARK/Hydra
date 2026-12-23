@@ -36,12 +36,11 @@
 #include <spark_dsg/node_symbol.h>
 
 #include <map>
-#include <optional>
 #include <set>
-#include <unordered_set>
 #include <vector>
 
 #include "hydra/common/output_sink.h"
+#include "hydra/common/robot_config.h"
 #include "hydra/frontend/graph_builder_functor.h"
 #include "hydra/utils/object_geometry_sampler.h"
 
@@ -49,7 +48,16 @@ namespace hydra {
 
 using LabelIndices = std::map<uint32_t, std::vector<size_t>>;
 
-class MeshSegmenter : public GraphBuilderFunctor {
+struct TrackedObject {
+  uint32_t label;
+  std::set<size_t> components;
+  std::vector<Eigen::Vector3f> archived_points;
+  spark_dsg::ObjectNodeAttributes attrs;
+  size_t support_points = 0;
+  bool published = false;
+};
+
+class MeshObjectDetector : public GraphBuilderFunctor {
  public:
   struct Cluster {
     Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
@@ -63,16 +71,21 @@ class MeshSegmenter : public GraphBuilderFunctor {
                           const LabelClusters&>;
 
   struct Config : VerbosityConfig {
-    Config() : VerbosityConfig("mesh_segmenter") {}
+    Config() : VerbosityConfig("mesh_object_detector") {}
 
+    //! Layer to populate the scene graph
     std::string layer_id = spark_dsg::DsgLayers::OBJECTS;
+    //! Cluster radius to use
     double cluster_tolerance = 0.25;
+    //! Minimum number of points for a cluster to be valid
     size_t min_cluster_size = 40;
+    //! Type of bounding box to extract
     spark_dsg::BoundingBox::Type bounding_box_type = spark_dsg::BoundingBox::Type::AABB;
-    //! Maximum fitted box volume in m^3; unset disables volume filtering.
-    std::optional<double> max_object_volume;
+    //! Maximum bounding box volume (disabled by 0)
+    double max_object_volume = 0.0;
+    //! Subsampling to apply to object pointclouds
     ObjectGeometrySampler::Config geometry_sampling;
-    std::string timer_namespace = "frontend/objects";
+    //! Visualization sinks
     std::vector<Sink::Factory> sinks;
   } const config;
 
@@ -81,27 +94,28 @@ class MeshSegmenter : public GraphBuilderFunctor {
     size_t connections_visited = 0;
   };
 
-  explicit MeshSegmenter(const Config& config,
-                         const std::set<uint32_t>& labels,
-                         const RobotConfig& robot = {});
-  ~MeshSegmenter() override;
+  explicit MeshObjectDetector(const Config& config,
+                              const std::set<uint32_t>& labels,
+                              const RobotConfig& robot = {});
+
+  ~MeshObjectDetector() override;
 
   void call(const ActiveWindowOutput& msg,
             SharedDsgInfo& dsg,
-            FrontendOutput& /* output */,
-            const VolumetricWindow* /* window */) override;
+            FrontendOutput& output,
+            const VolumetricWindow* window) override;
 
-  //! Attach a sink before processing inputs.
-  void addSink(const Sink::Ptr& sink);
-
-  std::unordered_set<spark_dsg::NodeId> getActiveNodes() const;
   const Stats& stats() const;
+
+ protected:
+  Sink::List sinks_;
+  std::map<spark_dsg::NodeId, TrackedObject> objects_;
 
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
 
-void declare_config(MeshSegmenter::Config& config);
+void declare_config(MeshObjectDetector::Config& config);
 
 }  // namespace hydra

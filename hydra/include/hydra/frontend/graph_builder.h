@@ -50,7 +50,7 @@
 #include "hydra/frontend/graph_builder_functor.h"
 #include "hydra/frontend/graph_connector.h"
 #include "hydra/frontend/mesh_compressor.h"
-#include "hydra/frontend/mesh_segmenter.h"
+#include "hydra/frontend/mesh_object_detector.h"
 #include "hydra/frontend/surface_place_extractor.h"
 #include "hydra/utils/scene_graph_io.h"
 #include "hydra/utils/verbosity_config.h"
@@ -87,7 +87,7 @@ class GraphBuilder : public Module {
     GraphUpdater::Config graph_updater;
     GraphConnector::Config graph_connector;
 
-    MeshSegmenter::Config object_config;
+    MeshObjectDetector::Config object_config;
     config::VirtualConfig<SurfacePlaceExtractor> surface_places;
 
     config::VirtualConfig<GraphBuilderFunctor> pose_graph_tracker;

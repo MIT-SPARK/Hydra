@@ -18,6 +18,7 @@
 #include <queue>
 
 #include "hydra/active_window/volumetric_window.h"
+#include "hydra/common/run_context.h"
 #include "hydra/frontend/frontier_extractor.h"
 #include "hydra/reconstruction/voxel_types.h"
 #include "hydra/utils/nearest_neighbor_utilities.h"

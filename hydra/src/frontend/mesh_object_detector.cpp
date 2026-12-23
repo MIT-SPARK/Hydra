@@ -32,7 +32,7 @@
  * Government is authorized to reproduce and distribute reprints for Government
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
-#include "hydra/frontend/mesh_segmenter.h"
+#include "hydra/frontend/mesh_object_detector.h"
 
 #include <config_utilities/config.h>
 #include <config_utilities/types/enum.h>
@@ -51,27 +51,6 @@
 namespace hydra {
 namespace {
 
-struct OptionalVolumeConversion {
-  static YAML::Node toIntermediate(const std::optional<double>& value, std::string&) {
-    return value ? YAML::Node(*value) : YAML::Node();
-  }
-
-  static void fromIntermediate(const YAML::Node& value,
-                               std::optional<double>& result,
-                               std::string& error) {
-    if (value.IsNull()) {
-      result.reset();
-      return;
-    }
-
-    try {
-      result = value.as<double>();
-    } catch (const YAML::Exception& e) {
-      error = e.what();
-    }
-  }
-};
-
 using spark_dsg::BoundingBox;
 using spark_dsg::Mesh;
 using spark_dsg::NodeId;
@@ -85,15 +64,6 @@ struct BlockComponent {
   std::unique_ptr<PointNeighborSearch> search;
   std::set<ComponentId> neighbors;
   std::optional<NodeId> object_id;
-};
-
-struct TrackedObject {
-  uint32_t label;
-  std::set<ComponentId> components;
-  std::vector<Eigen::Vector3f> archived_points;
-  ObjectNodeAttributes attrs;
-  size_t support_points = 0;
-  bool published = false;
 };
 
 struct ObjectChanges {
@@ -226,7 +196,7 @@ void storeObjectGeometry(Mesh geometry,
 struct SinkOutput {
   Mesh mesh;
   LabelIndices indices;
-  MeshSegmenter::LabelClusters clusters;
+  MeshObjectDetector::LabelClusters clusters;
 
   void add(const TrackedObject& object) {
     auto& cluster = clusters[object.label].emplace_back();
@@ -245,51 +215,52 @@ struct SinkOutput {
 
 }  // namespace
 
-void declare_config(MeshSegmenter::Config& config) {
+void declare_config(MeshObjectDetector::Config& config) {
   using namespace config;
-  name("MeshSegmenterConfig");
+  name("MeshObjectDetector::Config");
   base<VerbosityConfig>(config);
   field(config.layer_id, "layer_id");
   field(config.cluster_tolerance, "cluster_tolerance", "m");
   field(config.min_cluster_size, "min_cluster_size");
-  check(config.cluster_tolerance, GT, 0.0, "cluster_tolerance");
-  check(config.min_cluster_size, GT, 0, "min_cluster_size");
-  checkCondition(std::isfinite(config.cluster_tolerance), "finite cluster tolerance");
   enum_field(config.bounding_box_type,
              "bounding_box_type",
              {{BoundingBox::Type::INVALID, "INVALID"},
               {BoundingBox::Type::AABB, "AABB"},
               {BoundingBox::Type::OBB, "OBB"},
               {BoundingBox::Type::RAABB, "RAABB"}});
-  field<OptionalVolumeConversion>(config.max_object_volume, "max_object_volume", "m^3");
-  checkCondition(
-      !config.max_object_volume ||
-          (std::isfinite(*config.max_object_volume) && *config.max_object_volume > 0),
-      "max_object_volume must be positive and finite when set");
+  field(config.max_object_volume, "max_object_volume", "m^3");
   field(config.geometry_sampling, "geometry_sampling");
-  field(config.timer_namespace, "timer_namespace");
   field(config.sinks, "sinks");
+
+  check(config.cluster_tolerance, GT, 0.0, "cluster_tolerance");
+  check(config.min_cluster_size, GT, 0, "min_cluster_size");
+  check(config.max_object_volume, GE, 0.0, "max_object_volume");
+  checkCondition(std::isfinite(config.cluster_tolerance), "finite cluster tolerance");
 }
 
-struct MeshSegmenter::Impl {
+struct MeshObjectDetector::Impl {
+  using Objects = std::map<NodeId, TrackedObject>;
+
   explicit Impl(const Config& config,
                 const std::set<uint32_t>& labels,
-                const RobotConfig& robot)
+                Objects& _objects)
       : config(config),
         labels(labels),
-        sinks(Sink::instantiate(config.sinks, robot)),
+        objects(_objects),
         geometry_sampler(config.geometry_sampling) {}
 
   const Config& config;
-  std::set<uint32_t> labels;
-  Sink::List sinks;
-  ObjectGeometrySampler geometry_sampler;
+  const std::set<uint32_t> labels;
+  Objects& objects;
+  const ObjectGeometrySampler geometry_sampler;
+
   Stats stats;
   ComponentId next_component = 0;
   spark_dsg::NodeSymbol next_node{'O', 0};
+
   spatial_hash::IndexHashMap<std::vector<ComponentId>> blocks;
+
   std::map<ComponentId, BlockComponent> components;
-  std::map<NodeId, TrackedObject> objects;
   std::set<NodeId> dirty_objects;
   std::set<ComponentId> component_seeds;
 
@@ -599,30 +570,16 @@ struct MeshSegmenter::Impl {
     }
   }
 
-  void publishSinks(uint64_t stamp) const {
-    if (sinks.empty()) {
-      return;
-    }
-
-    SinkOutput output;
-    for (const auto& [id, object] : objects) {
-      if (!object.published) {
-        continue;
-      }
-
-      output.add(object);
-    }
-
-    Sink::callAll(sinks, stamp, output.mesh, output.indices, output.clusters);
-  }
-
   bool meetsSizeCriteria(const TrackedObject& object) const {
     if (object.support_points < config.min_cluster_size) {
       return false;
     }
 
-    return !config.max_object_volume ||
-           object.attrs.bounding_box.volume() <= *config.max_object_volume;
+    if (config.max_object_volume == 0.0) {
+      return true;
+    }
+
+    return object.attrs.bounding_box.volume() <= config.max_object_volume;
   }
 
   void updateObjects(uint64_t stamp, ObjectChanges& changes) {
@@ -706,41 +663,40 @@ struct MeshSegmenter::Impl {
   }
 };
 
-MeshSegmenter::MeshSegmenter(const Config& config,
-                             const std::set<uint32_t>& labels,
-                             const RobotConfig& robot)
+MeshObjectDetector::MeshObjectDetector(const Config& config,
+                                       const std::set<uint32_t>& labels,
+                                       const RobotConfig& robot)
     : config(config::checkValid(config)),
-      impl_(std::make_unique<Impl>(this->config, labels, robot)) {}
+      sinks_(Sink::instantiate(config.sinks, robot)),
+      impl_(std::make_unique<Impl>(this->config, labels, objects_)) {}
 
-MeshSegmenter::~MeshSegmenter() = default;
+MeshObjectDetector::~MeshObjectDetector() = default;
 
-void MeshSegmenter::call(const ActiveWindowOutput& msg,
-                         SharedDsgInfo& dsg,
-                         FrontendOutput&,
-                         const VolumetricWindow*) {
-  timing::ScopedTimer timer(config.timer_namespace, msg.timestamp_ns);
+void MeshObjectDetector::call(const ActiveWindowOutput& msg,
+                              SharedDsgInfo& dsg,
+                              FrontendOutput&,
+                              const VolumetricWindow*) {
+  timing::ScopedTimer timer("frontend/objects", msg.timestamp_ns);
   auto changes = impl_->computeChanges(msg);
   impl_->applyChanges(changes, dsg);
-  impl_->publishSinks(msg.timestamp_ns);
-}
-
-void MeshSegmenter::addSink(const Sink::Ptr& sink) {
-  if (sink) {
-    impl_->sinks.push_back(sink);
+  if (sinks_.empty()) {
+    return;
   }
-}
 
-std::unordered_set<spark_dsg::NodeId> MeshSegmenter::getActiveNodes() const {
-  std::unordered_set<spark_dsg::NodeId> result;
-  for (const auto& [id, object] : impl_->objects) {
-    if (object.published) {
-      result.insert(id);
+  SinkOutput output;
+  for (const auto& [id, object] : objects_) {
+    if (!object.published) {
+      continue;
     }
+
+    output.add(object);
   }
 
-  return result;
+  Sink::callAll(sinks_, msg.timestamp_ns, output.mesh, output.indices, output.clusters);
 }
 
-const MeshSegmenter::Stats& MeshSegmenter::stats() const { return impl_->stats; }
+const MeshObjectDetector::Stats& MeshObjectDetector::stats() const {
+  return impl_->stats;
+}
 
 }  // namespace hydra

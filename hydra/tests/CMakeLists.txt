@@ -35,7 +35,7 @@ add_executable(
   common/test_shared_dsg_info.cpp
   frontend/test_graph_connector.cpp
   frontend/test_mesh_compression.cpp
-  frontend/test_mesh_segmenter.cpp
+  frontend/test_mesh_object_detector.cpp
   frontend/test_feature_selector.cpp
   frontend/test_keyframe_selector.cpp
   input/test_camera.cpp

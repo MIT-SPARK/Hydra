@@ -45,7 +45,7 @@
 #include "hydra/common/run_context.h"
 #include "hydra/frontend/deformation_graph_builder.h"
 #include "hydra/frontend/mesh_compression.h"
-#include "hydra/frontend/mesh_segmenter.h"
+#include "hydra/frontend/mesh_object_detector.h"
 #include "hydra/odometry/pose_graph_from_odom.h"
 #include "hydra/utils/logging.h"
 #include "hydra/utils/pgmo_mesh_traits.h"  // IWYU pragma: keep
@@ -139,9 +139,9 @@ GraphBuilder::GraphBuilder(const Config& config,
   if (config.enable_mesh_objects) {
     functors_.emplace(
         "mesh_objects",
-        std::make_unique<MeshSegmenter>(config.object_config,
-                                        context->labelspace().object_labels,
-                                        context->config.robot));
+        std::make_unique<MeshObjectDetector>(config.object_config,
+                                             context->labelspace().object_labels,
+                                             context->config.robot));
   }
 
   HYDRA_CHECK(dsg_ != nullptr);

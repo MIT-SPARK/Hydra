@@ -45,7 +45,7 @@ namespace hydra {
 namespace {
 
 static const auto registration =
-    config::RegistrationWithConfig<MeshSegmenter::Sink,
+    config::RegistrationWithConfig<MeshObjectDetector::Sink,
                                    ObjectVisualizer,
                                    ObjectVisualizer::Config,
                                    RobotConfig>("ObjectVisualizer");
@@ -78,7 +78,7 @@ std::string ObjectVisualizer::printInfo() const { return config::toString(config
 void ObjectVisualizer::call(uint64_t timestamp_ns,
                             const spark_dsg::Mesh& mesh,
                             const LabelIndices& label_indices,
-                            const MeshSegmenter::LabelClusters& clusters) const {
+                            const MeshObjectDetector::LabelClusters& clusters) const {
   pubs_.publish("active_vertices", [&]() {
     auto arr = std::make_unique<MarkerArray>();
     auto& msg = arr->markers.emplace_back();

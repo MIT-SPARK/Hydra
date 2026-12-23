@@ -48,7 +48,7 @@
 #include <thread>
 
 #include "hydra/common/output_sink.h"
-#include "hydra/common/robot_config.h"
+#include "hydra/common/run_context.h"
 #include "hydra/frontend/feature_selector.h"
 #include "hydra/frontend/graph_builder_functor.h"
 #include "hydra/utils/active_window_tracker.h"
