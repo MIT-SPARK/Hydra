@@ -67,6 +67,33 @@ size_t MeshVertexKeyHash::operator()(const MeshVertexKey& key) const {
   return hash;
 }
 
+MeshVertexKey meshVertexKey(const MeshBlock& block, size_t index) {
+  const auto& pos = block.pos(index);
+  return {pos.x(), pos.y(), pos.z(), block.label(index)};
+}
+
+BlockLabelIndices selectMeshVertices(const MeshBlock& block,
+                                     const std::set<uint32_t>& labels,
+                                     MeshVertexSet& seen) {
+  BlockLabelIndices result;
+  if (!block.has_labels) {
+    return result;
+  }
+
+  for (size_t i = 0; i < block.numVertices(); ++i) {
+    const auto label = block.label(i);
+    if (!labels.count(label) || !block.pos(i).allFinite()) {
+      continue;
+    }
+
+    if (seen.insert(meshVertexKey(block, i)).second) {
+      result[label].push_back(i);
+    }
+  }
+
+  return result;
+}
+
 bool updateNodeCentroid(const spark_dsg::Mesh& mesh,
                         const std::vector<size_t>& indices,
                         NodeAttributes& attrs) {

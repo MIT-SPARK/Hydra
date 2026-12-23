@@ -44,7 +44,6 @@
 #include <limits>
 #include <numeric>
 
-#include "hydra/frontend/mesh_block_utils.h"
 #include "hydra/utils/mesh_utilities.h"
 #include "hydra/utils/nearest_neighbor_utilities.h"
 #include "hydra/utils/timing_utilities.h"

@@ -38,7 +38,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
 #include <unordered_set>
 #include <vector>
 
@@ -64,6 +66,16 @@ struct MeshVertexKeyHash {
 };
 
 using MeshVertexSet = std::unordered_set<MeshVertexKey, MeshVertexKeyHash>;
+
+using BlockLabelIndices = std::map<uint32_t, std::vector<size_t>>;
+
+MeshVertexKey meshVertexKey(const MeshBlock& block, size_t index);
+
+// Select finite, labeled vertices, counting duplicates once. A shared seen set
+// also removes duplicates when selecting vertices from several blocks.
+BlockLabelIndices selectMeshVertices(const MeshBlock& block,
+                                     const std::set<uint32_t>& labels,
+                                     MeshVertexSet& seen);
 
 bool updateNodeCentroid(const spark_dsg::Mesh& mesh,
                         const std::vector<size_t>& indices,

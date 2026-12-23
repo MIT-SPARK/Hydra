@@ -11,7 +11,6 @@ add_executable(
   eval/test_evaluation.cpp
   src/resources.cpp
   active_window/test_volumetric_window.cpp
-  frontend/test_mesh_block_utils.cpp
   backend/test_deformation_interpolator.cpp
   backend/test_dsg_updater.cpp
   backend/test_external_loop_closure.cpp

@@ -33,7 +33,6 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #include <gtest/gtest.h>
-#include <hydra/frontend/mesh_block_utils.h>
 #include <hydra/frontend/mesh_segmenter.h>
 #include <hydra/utils/mesh_utilities.h>
 #define PCL_NO_PRECOMPILE
