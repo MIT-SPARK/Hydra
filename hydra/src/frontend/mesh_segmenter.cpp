@@ -96,6 +96,31 @@ struct TrackedObject {
   bool published = false;
 };
 
+struct ObjectChanges {
+  std::set<NodeId> changed;
+  std::map<NodeId, ObjectNodeAttributes> finalized;
+};
+
+struct ObjectUpdate {
+  NodeId id;
+  std::unique_ptr<ObjectNodeAttributes> attrs;
+
+  void apply(const std::string& layer, SceneGraph& graph) {
+    const auto node = graph.findNode(id);
+    if (attrs->is_active || !node) {
+      graph.addOrUpdateNode(layer, id, std::move(attrs));
+      return;
+    }
+
+    auto& target = node->attributes<ObjectNodeAttributes>();
+    target.position = attrs->position;
+    target.bounding_box = attrs->bounding_box;
+    target.mesh = std::move(attrs->mesh);
+    target.last_update_time_ns = attrs->last_update_time_ns;
+    target.is_active = false;
+  }
+};
+
 bool connected(const BlockComponent& lhs, const BlockComponent& rhs, double tolerance) {
   if (lhs.label != rhs.label) {
     return false;
@@ -550,22 +575,24 @@ struct MeshSegmenter::Impl {
 
   void finalize(uint64_t stamp,
                 const std::map<NodeId, TrackedObject>& updated,
-                SceneGraph& graph) {
+                ObjectChanges& changes) {
     for (const auto id : dirty_objects) {
       auto& old = objects.at(id);
       const bool fully_archived =
           old.components.empty() && !old.archived_points.empty();
-      if (!updated.count(id) && fully_archived && graph.hasNode(id)) {
-        auto& attrs = graph.getNode(id).attributes<ObjectNodeAttributes>();
+      if (!updated.count(id) && fully_archived && old.published) {
         Mesh geometry(false, false, false, false);
         MeshVertexSet seen;
         appendUnique(old.archived_points, old.label, seen, geometry);
         storeObjectGeometry(
-            std::move(geometry), attrs, config.bounding_box_type, geometry_sampler);
-        attrs.is_active = false;
-        attrs.last_update_time_ns = stamp;
-      } else if (!updated.count(id)) {
-        graph.removeNode(id);
+            std::move(geometry), old.attrs, config.bounding_box_type, geometry_sampler);
+        old.attrs.is_active = false;
+        old.attrs.last_update_time_ns = stamp;
+        changes.finalized.emplace(id, std::move(old.attrs));
+      }
+
+      if (old.published) {
+        changes.changed.insert(id);
       }
 
       objects.erase(id);
@@ -598,7 +625,11 @@ struct MeshSegmenter::Impl {
            object.attrs.bounding_box.volume() <= *config.max_object_volume;
   }
 
-  void refresh(uint64_t stamp, SceneGraph& graph) {
+  void updateObjects(uint64_t stamp, ObjectChanges& changes) {
+    if (component_seeds.empty() && dirty_objects.empty()) {
+      return;
+    }
+
     auto candidates = buildDetections();
     const auto assigned = associateDetections(candidates);
     std::map<NodeId, TrackedObject> updated;
@@ -611,17 +642,67 @@ struct MeshSegmenter::Impl {
       auto object = makeObject(candidate, id, assigned, stamp);
       object.published = meetsSizeCriteria(object);
       if (object.published) {
-        graph.addOrUpdateNode(config.layer_id, id, object.attrs.clone());
-      } else {
-        graph.removeNode(id);
+        changes.changed.insert(id);
       }
 
       updated.emplace(id, std::move(object));
     }
 
-    finalize(stamp, updated, graph);
+    finalize(stamp, updated, changes);
     objects.merge(updated);
     dirty_objects.clear();
+  }
+
+  ObjectChanges computeChanges(const ActiveWindowOutput& msg) {
+    stats = {};
+    const auto& mesh = msg.map().getMeshLayer();
+    for (const auto& block : mesh) {
+      replaceBlock(block);
+    }
+
+    ObjectChanges changes;
+    if (mesh.numBlocks() && !msg.archived.empty()) {
+      // Associate final mesh observations before retiring their blocks.
+      updateObjects(msg.timestamp_ns, changes);
+    }
+
+    for (const auto& index : msg.archived) {
+      removeBlock(index, true);
+    }
+
+    updateObjects(msg.timestamp_ns, changes);
+    return changes;
+  }
+
+  void applyChanges(ObjectChanges& changes, SharedDsgInfo& dsg) const {
+    std::vector<ObjectUpdate> updated;
+    std::vector<NodeId> removed;
+    for (const auto id : changes.changed) {
+      const auto archived = changes.finalized.find(id);
+      const auto active = objects.find(id);
+      if (archived != changes.finalized.end()) {
+        updated.push_back(
+            {id, std::make_unique<ObjectNodeAttributes>(std::move(archived->second))});
+      } else if (active != objects.end() && active->second.published) {
+        updated.push_back(
+            {id, std::make_unique<ObjectNodeAttributes>(active->second.attrs)});
+      } else {
+        removed.push_back(id);
+      }
+    }
+
+    if (updated.empty() && removed.empty()) {
+      return;
+    }
+
+    std::lock_guard<std::mutex> lock(dsg.mutex);
+    for (const auto id : removed) {
+      dsg.graph->removeNode(id);
+    }
+
+    for (auto& update : updated) {
+      update.apply(config.layer_id, *dsg.graph);
+    }
   }
 };
 
@@ -638,19 +719,8 @@ void MeshSegmenter::call(const ActiveWindowOutput& msg,
                          FrontendOutput&,
                          const VolumetricWindow*) {
   timing::ScopedTimer timer(config.timer_namespace, msg.timestamp_ns);
-  std::lock_guard<std::mutex> lock(dsg.mutex);
-  impl_->stats = {};
-  for (const auto& block : msg.map().getMeshLayer()) {
-    impl_->replaceBlock(block);
-  }
-
-  impl_->refresh(msg.timestamp_ns, *dsg.graph);
-  for (const auto& index : msg.archived) {
-    impl_->removeBlock(index, true);
-  }
-
-  impl_->refresh(msg.timestamp_ns, *dsg.graph);
-
+  auto changes = impl_->computeChanges(msg);
+  impl_->applyChanges(changes, dsg);
   impl_->publishSinks(msg.timestamp_ns);
 }
 

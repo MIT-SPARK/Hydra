@@ -37,6 +37,8 @@
 #include <spark_dsg/node_attributes.h>
 
 #include <algorithm>
+#include <future>
+#include <mutex>
 
 namespace hydra {
 namespace {
@@ -145,12 +147,42 @@ TEST(MeshSegmenter, FinalizesArchivedGeometry) {
   detector.step({}, {0});
   ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 1u);
   EXPECT_NEAR(detector.attrs(id).position.x(), 0.25, 1e-6);
+  const auto& node = detector.dsg.graph->getNode(id);
+  node.attributes<spark_dsg::ObjectNodeAttributes>().semantic_feature =
+      Eigen::VectorXf::Ones(2);
   detector.step({}, {1});
   EXPECT_TRUE(detector.segmenter.getActiveNodes().empty());
   EXPECT_FALSE(detector.attrs(id).is_active);
   EXPECT_NEAR(detector.attrs(id).position.x(), 0.25, 1e-6);
   ASSERT_EQ(detector.attrs(id).mesh.numVertices(), 2u);
   EXPECT_EQ(detector.attrs(id).mesh.numFaces(), 0u);
+  EXPECT_EQ(detector.attrs(id).semantic_feature.size(), 2);
+  EXPECT_TRUE(detector.attrs(id).semantic_feature.isOnes());
+}
+
+TEST(MeshSegmenter, ArchivesFinalObservation) {
+  Detector detector(config(2));
+  detector.step({{0, {{0, 0, 0}, {0.5, 0, 0}}}}, {0});
+  EXPECT_TRUE(detector.segmenter.getActiveNodes().empty());
+  const auto& nodes =
+      detector.dsg.graph->getLayer(spark_dsg::DsgLayers::OBJECTS).nodes();
+  ASSERT_EQ(nodes.size(), 1u);
+  const auto& attrs = (*nodes.begin()).attributes<spark_dsg::ObjectNodeAttributes>();
+  EXPECT_FALSE(attrs.is_active);
+  EXPECT_EQ(attrs.mesh.numVertices(), 2u);
+  EXPECT_NEAR(attrs.position.x(), 0.25, 1e-6);
+}
+
+TEST(MeshSegmenter, SplitsOnBridgeArchival) {
+  Detector detector(config());
+  detector.step({{0, {{0, 0, 0}, {0.1, 0, 0}}}, {1, {{0.5, 0, 0}}}, {2, {{1, 0, 0}}}});
+  const auto ids = detector.segmenter.getActiveNodes();
+  ASSERT_EQ(ids.size(), 1u);
+  const auto old = *ids.begin();
+  detector.step({}, {1});
+  ASSERT_EQ(detector.segmenter.getActiveNodes().size(), 2u);
+  EXPECT_EQ(detector.attrs(old).mesh.numVertices(), 3u);
+  EXPECT_NEAR(detector.attrs(old).position.x(), 0.2, 1e-6);
 }
 
 TEST(MeshSegmenter, DeduplicatesArchivedSupport) {
@@ -374,6 +406,24 @@ TEST(MeshSegmenter, MatchesToleranceAcrossBlocks) {
   const auto across_id = *across.segmenter.getActiveNodes().begin();
   EXPECT_TRUE(
       local.attrs(local_id).position.isApprox(across.attrs(across_id).position));
+}
+
+TEST(MeshSegmenter, ReleasesGraphBeforeSinks) {
+  Detector detector(config());
+  bool graph_available = false;
+  detector.segmenter.addSink(
+      MeshSegmenter::Sink::fromCallback([&](uint64_t,
+                                            const spark_dsg::Mesh&,
+                                            const LabelIndices&,
+                                            const MeshSegmenter::LabelClusters&) {
+        auto access = std::async(std::launch::async, [&] {
+          std::unique_lock<std::mutex> lock(detector.dsg.mutex, std::try_to_lock);
+          return lock.owns_lock() && detector.dsg.graph->numNodes() == 1;
+        });
+        graph_available = access.get();
+      }));
+  detector.step({{0, {{0, 0, 0}}}});
+  EXPECT_TRUE(graph_available);
 }
 
 TEST(MeshSegmenter, PublishesCompleteActiveSnapshot) {
