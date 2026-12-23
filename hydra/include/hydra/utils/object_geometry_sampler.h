@@ -7,7 +7,7 @@ namespace hydra {
 class ObjectGeometrySampler {
  public:
   struct Config {
-    //! Voxel side length in metres; zero disables sampling.
+    //! Voxel side length in meters; zero disables sampling.
     double resolution = 0.0;
   };
 

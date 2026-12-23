@@ -8,7 +8,7 @@ frontend:
   objects: {cluster_tolerance: 0.25, min_cluster_size: 40, max_object_volume: 2.0}
 ```
 
-`cluster_tolerance` is in metres and `max_object_volume` is in cubic metres.
+`cluster_tolerance` is in meters and `max_object_volume` is in cubic meters.
 The volume limit is disabled when unset or `null`; there is no maximum vertex count.
 The configured bounding-box type determines the fitted volume, and objects at the limit are accepted.
 An oversized component can produce valid objects after a later split.
@@ -41,7 +41,7 @@ backend:
 ```
 
 Sampling is disabled by default (`resolution: 0`).
-A positive `resolution` enables sampling with that voxel side length in metres; negative or non-finite values are invalid.
+A positive `resolution` enables sampling with that voxel side length in meters; negative or non-finite values are invalid.
 The grid is anchored at the world origin, and each occupied voxel contributes its mean position while retaining the first vertex's color, label, and timestamps when present.
 Frontend clustering, size filtering, centroids, and bounding boxes continue to use full support; stored geometry and diagnostic sinks use the sampled points.
 Active block support and archived support remain at their original resolution for replacement and split handling.
