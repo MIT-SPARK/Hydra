@@ -46,12 +46,6 @@
 namespace hydra {
 namespace {
 
-const auto corrector_registration =
-    config::RegistrationWithConfig<CorrectionFunctor,
-                                   Update2dPlacesCorrector,
-                                   Update2dPlacesCorrector::Config>(
-        "Update2dPlacesCorrector");
-
 const auto registration = config::RegistrationWithConfig<UpdateFunctor,
                                                          Update2dPlacesFunctor,
                                                          Update2dPlacesFunctor::Config>(
@@ -72,53 +66,6 @@ std::vector<Eigen::Vector3f> pointsFromBoundary(const Place2dNodeAttributes& att
 }
 
 }  // namespace
-
-void declare_config(Update2dPlacesCorrector::Config& config) {
-  config::base<VerbosityConfig>(config);
-  config::field(config.connection_ellipse_scale_factor,
-                "connection_ellipse_scale_factor");
-  config::field(config.deformation_interpolator, "deformation_interpolator");
-  config::check(config.connection_ellipse_scale_factor,
-                config::GT,
-                0.0,
-                "connection_ellipse_scale_factor");
-}
-
-Update2dPlacesCorrector::Update2dPlacesCorrector(const Config& config)
-    : config(config::checkValid(config)),
-      deformation_interpolator(config.deformation_interpolator) {}
-
-NodeUpdates Update2dPlacesCorrector::call(const SceneGraph& odometric,
-                                          SceneGraph& optimized,
-                                          spark_dsg::LayerKey layer,
-                                          const UpdateInfo::ConstPtr& info) const {
-  const auto nodes = optimized.findLayer(layer.layer, layer.partition);
-  if (!nodes) {
-    return {};
-  }
-
-  active_tracker.clear();
-  std::set<NodeId> selected;
-  for (const auto& node : active_tracker.view(*nodes, false, info->full_update)) {
-    if (node.tryAttributes<Place2dNodeAttributes>()) {
-      selected.insert(node.id);
-    }
-  }
-
-  const spark_dsg::LayerView view(
-      *nodes, [&](const auto& node) { return selected.count(node.id); });
-  const auto updated =
-      deformation_interpolator.interpolate(odometric, optimized, info, view);
-  for (const auto id : updated) {
-    auto& attrs = optimized.getNode(id).attributes<Place2dNodeAttributes>();
-    fitSurfacePlace(pointsFromBoundary(attrs),
-                    config.connection_ellipse_scale_factor,
-                    attrs,
-                    false);
-  }
-
-  return updated;
-}
 
 void declare_config(Update2dPlacesFunctor::Config& config) {
   using namespace config;

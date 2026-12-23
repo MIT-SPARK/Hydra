@@ -37,31 +37,11 @@
 #include <config_utilities/virtual_config.h>
 
 #include "hydra/backend/association_strategies.h"
-#include "hydra/backend/deformation_interpolator.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
-
-struct Update2dPlacesCorrector : public CorrectionFunctor {
-  struct Config : VerbosityConfig {
-    double connection_ellipse_scale_factor = 1.0;
-    DeformationInterpolator::Config deformation_interpolator;
-  } const config;
-
-  explicit Update2dPlacesCorrector(const Config& config);
-
-  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
-                   spark_dsg::SceneGraph& optimized,
-                   spark_dsg::LayerKey layer,
-                   const UpdateInfo::ConstPtr& info) const override;
-
-  mutable ActiveWindowTracker active_tracker;
-  const DeformationInterpolator deformation_interpolator;
-};
-
-void declare_config(Update2dPlacesCorrector::Config& config);
 
 struct Update2dPlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {

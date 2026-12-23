@@ -98,40 +98,27 @@ TEST(Update2dPlacesFunctor, RejectsOversizedMergeGroup) {
   EXPECT_NEAR(surfacePlaceSize(result.boundary), 2.5, 1e-6);
 }
 
-TEST(Update2dPlacesCorrector, SkipsMissingDeformation) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, patch(0, 0, 0));
-  const auto original = dsg.graph->clone();
-  auto info = std::make_shared<UpdateInfo>();
-  info->full_update = true;
-  Update2dPlacesCorrector corrector(Update2dPlacesCorrector::Config{});
-  const auto layer = *original->getLayerKey(spark_dsg::DsgLayers::MESH_PLACES);
-  EXPECT_TRUE(corrector.call(*original, *dsg.graph, layer, info).empty());
-  EXPECT_EQ(dsg.graph->getNode(0).attributes(), original->getNode(0).attributes());
-}
-
-TEST(Update2dPlacesCorrector, DeformsOriginalBoundaryRepeatedly) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+TEST(DsgUpdater, CorrectsSurfaceGeometryRepeatedly) {
+  auto dsg = std::make_shared<SharedDsgInfo>(SharedDsgInfo::Config{});
   auto attrs = patch(0, 3, 1, 1);
   attrs->is_active = true;
   const auto original_boundary = attrs->boundary;
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(attrs));
-  const auto original = dsg.graph->clone();
+  dsg->graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(attrs));
+  const auto original = dsg->graph->clone();
   auto deformation =
       kimera_pgmo::DeformationGraph::load(test::get_resource_path() / "graph.json");
   auto info = std::make_shared<UpdateInfo>();
   info->deformation_graph = deformation.get();
   info->full_update = true;
-  Update2dPlacesCorrector corrector(Update2dPlacesCorrector::Config{});
-  const auto layer = *original->getLayerKey(spark_dsg::DsgLayers::MESH_PLACES);
-  corrector.call(*original, *dsg.graph, layer, info);
-  const auto first = dsg.graph->getNode(0).attributes<Place2dNodeAttributes>();
+  DsgUpdater updater(DsgUpdater::Config{}, original, dsg);
+  updater.callUpdateFunctions(10, info);
+  const auto first = dsg->graph->getNode(0).attributes<Place2dNodeAttributes>();
   EXPECT_TRUE(first.position.isApprox(Eigen::Vector3d(1, 2, 3), 1e-6));
   ASSERT_FALSE(first.boundary.empty());
   EXPECT_FALSE(first.boundary.front().isApprox(original_boundary.front()));
   for (size_t i = 0; i < 3; ++i) {
-    corrector.call(*original, *dsg.graph, layer, info);
-    const auto& result = dsg.graph->getNode(0).attributes<Place2dNodeAttributes>();
+    updater.callUpdateFunctions(10, info);
+    const auto& result = dsg->graph->getNode(0).attributes<Place2dNodeAttributes>();
     EXPECT_TRUE(result.position.isApprox(first.position));
     ASSERT_FALSE(result.points.empty());
     EXPECT_TRUE(result.points.front().isApprox(first.points.front()));
@@ -153,8 +140,6 @@ TEST(Update2dPlacesFunctor, RestoresOversizedGroupDuringUpdates) {
   source->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(active));
   source->getNewNodes(true);
   DsgUpdater::Config config;
-  config.correctors.emplace(spark_dsg::DsgLayers::MESH_PLACES,
-                            Update2dPlacesCorrector::Config{});
   config.update_functors.emplace_back("surface_places",
                                       Update2dPlacesFunctor::Config{});
   DsgUpdater updater(config, source, dsg);

@@ -19,7 +19,6 @@ backend:
   publish_mesh: false
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
     objects: {type: UpdateMeshObjectsFunctor}
     surface_places: {type: Update2dPlacesFunctor}
