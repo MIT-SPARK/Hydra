@@ -65,8 +65,8 @@ class SurfacePlaceExtractor : public GraphBuilderFunctor {
 
   void call(const ActiveWindowOutput& msg,
             SharedDsgInfo& dsg,
-            FrontendOutput& /* output */,
-            const VolumetricWindow* /* window */) override;
+            FrontendOutput& output,
+            const VolumetricWindow* window) override;
 
   size_t tilesRebuilt() const;
   size_t retainedVertices() const;
