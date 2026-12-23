@@ -36,7 +36,10 @@
 #include <spark_dsg/bounding_box.h>
 #include <spark_dsg/node_attributes.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 #include "hydra/reconstruction/voxel_types.h"
@@ -45,6 +48,22 @@ namespace hydra {
 
 using BoxType = spark_dsg::BoundingBox::Type;
 using ComponentIndices = std::vector<std::vector<size_t>>;
+
+// Exact position and label identify repeated mesh vertices.
+struct MeshVertexKey {
+  float x;
+  float y;
+  float z;
+  uint32_t label;
+
+  bool operator==(const MeshVertexKey& other) const;
+};
+
+struct MeshVertexKeyHash {
+  size_t operator()(const MeshVertexKey& key) const;
+};
+
+using MeshVertexSet = std::unordered_set<MeshVertexKey, MeshVertexKeyHash>;
 
 bool updateNodeCentroid(const spark_dsg::Mesh& mesh,
                         const std::vector<size_t>& indices,

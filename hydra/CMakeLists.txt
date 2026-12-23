@@ -22,6 +22,7 @@ option(HYDRA_ENABLE_PYTHON "Build Hydra python bindings" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
+find_package(Boost REQUIRED)
 find_package(config_utilities REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(GTSAM REQUIRED)
@@ -60,7 +61,7 @@ target_link_libraries(
          spatial_hash::spatial_hash
          teaserpp::teaser_registration
          ${OpenCV_LIBRARIES}
-  PRIVATE nanoflann::nanoflann ${PCL_LIBRARIES} PkgConfig::LIBZIP
+  PRIVATE Boost::headers nanoflann::nanoflann ${PCL_LIBRARIES} PkgConfig::LIBZIP
 )
 set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
 add_library(hydra::${PROJECT_NAME} ALIAS ${PROJECT_NAME})

@@ -11,6 +11,8 @@
   <license>BSD</license>
 
   <buildtool_depend>cmake</buildtool_depend>
+  <build_depend>libboost-dev</build_depend>
+  <build_export_depend>libboost-dev</build_export_depend>
   <depend>config_utilities</depend>
   <depend>cli11</depend>
   <depend>eigen</depend>

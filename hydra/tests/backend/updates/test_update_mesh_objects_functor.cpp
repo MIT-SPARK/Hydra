@@ -109,14 +109,16 @@ TEST(UpdateMeshObjectsFunctor, MergesStoredGeometry) {
   addObject(*dsg->graph, 1, 1);
   auto& first = dsg->graph->getNode(0).attributes<ObjectNodeAttributes>();
   first.bounding_box.type = BoundingBox::Type::OBB;
-  first.mesh = spark_dsg::Mesh(true, false, false, false);
+  first.mesh = spark_dsg::Mesh(true, false, true, false);
   first.mesh.points = {{-0.5, 0, 0}, {0.5, 0, 0}, {0, 0.5, 0}};
+  first.mesh.labels = {1, 1, 1};
   first.mesh.colors = {spark_dsg::Color(255, 0, 0),
                        spark_dsg::Color(0, 255, 0),
                        spark_dsg::Color(0, 0, 255)};
   auto& second = dsg->graph->getNode(1).attributes<ObjectNodeAttributes>();
-  second.mesh = spark_dsg::Mesh(true, false, false, false);
+  second.mesh = spark_dsg::Mesh(true, false, true, false);
   second.mesh.points = {{0, 0, 0}, {0.5, 0.5, 0.5}};
+  second.mesh.labels = {2, 2};
   second.mesh.colors = {spark_dsg::Color(255, 0, 255), spark_dsg::Color(255, 255, 255)};
   Eigen::Matrix3f rotation;
   rotation << 0, -1, 0, 1, 0, 0, 0, 0, 1;

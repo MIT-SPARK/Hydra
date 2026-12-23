@@ -1,31 +1,14 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <map>
 #include <set>
-#include <unordered_set>
 #include <vector>
 
-#include "hydra/reconstruction/voxel_types.h"
+#include "hydra/utils/mesh_utilities.h"
 
 namespace hydra {
 
-// Exact position and label identify repeated vertices at mesh block boundaries.
-struct MeshVertexKey {
-  float x;
-  float y;
-  float z;
-  uint32_t label;
-
-  bool operator==(const MeshVertexKey& other) const;
-};
-
-struct MeshVertexKeyHash {
-  size_t operator()(const MeshVertexKey& key) const;
-};
-
-using MeshVertexSet = std::unordered_set<MeshVertexKey, MeshVertexKeyHash>;
 using BlockLabelIndices = std::map<uint32_t, std::vector<size_t>>;
 
 MeshVertexKey meshVertexKey(const MeshBlock& block, size_t index);
