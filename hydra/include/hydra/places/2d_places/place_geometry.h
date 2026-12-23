@@ -5,7 +5,7 @@
 
 namespace hydra {
 
-//! Fit the XY hull and ellipse while preserving the 3D coordinates of hull vertices.
+//! Fit the XY footprint; preserve support points and leave attrs unchanged on failure.
 bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,
                      spark_dsg::Place2dNodeAttributes& attrs,

@@ -46,9 +46,9 @@ struct DynamicConfig;
 namespace hydra {
 
 /**
- * @brief Plugin to draw mesh points that comprise a node
+ * @brief Draw owned surface samples or mesh vertices referenced by objects
  *
- * Works for 2D places or objects
+ * Surface samples use node colors and do not require a graph mesh.
  */
 class MeshPointPlugin : public LayerPlugin {
  public:

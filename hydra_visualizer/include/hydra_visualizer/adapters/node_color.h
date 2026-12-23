@@ -152,11 +152,6 @@ struct IsActiveFunctor : StatusFunctor {
             const spark_dsg::SceneGraphNode& node) const override;
 };
 
-struct HasActiveMeshFunctor : StatusFunctor {
-  bool eval(const spark_dsg::SceneGraph& graph,
-            const spark_dsg::SceneGraphNode& node) const override;
-};
-
 struct HasFeatureFunctor : StatusFunctor {
   bool eval(const spark_dsg::SceneGraph& graph,
             const spark_dsg::SceneGraphNode& node) const override;

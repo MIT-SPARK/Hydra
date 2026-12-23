@@ -423,11 +423,11 @@ struct SurfacePlaceExtractor::Impl {
       candidate.attrs.max_extent = config.pure_final_place_size;
       candidate.attrs.last_update_time_ns = stamp;
       candidate.attrs.is_active = !tile.active.empty();
-      graph.addOrUpdateNode(config.layer, id, candidate.attrs.clone());
+      auto published = std::make_unique<Place2dNodeAttributes>(candidate.attrs);
+      published->points = std::move(candidate.points);
+      graph.addOrUpdateNode(config.layer, id, std::move(published));
       tile_nodes[key].insert(id);
       changed.insert(id);
-      candidate.points.clear();
-      candidate.points.shrink_to_fit();
       tile.patches.emplace(id, std::move(candidate));
     }
 

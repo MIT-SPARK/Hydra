@@ -6,6 +6,7 @@ enable_testing()
 add_executable(
   test_${PROJECT_NAME}
   main.cpp
+  test_backend_utils.cpp
   test_loop_closure_initial_align.cpp
   test_pose_graph_operator.cpp
   test_mesh_operator.cpp

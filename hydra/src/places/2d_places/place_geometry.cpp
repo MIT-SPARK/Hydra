@@ -24,10 +24,6 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,
                      spark_dsg::Place2dNodeAttributes& attrs,
                      bool compute_centroid) {
-  attrs.mesh_connections.clear();
-  attrs.boundary_connections.clear();
-  attrs.has_active_mesh_indices = false;
-  attrs.boundary.clear();
   if (points.size() < 3) {
     return false;
   }
@@ -49,14 +45,16 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
     return false;
   }
 
+  spark_dsg::Place2dNodeAttributes fitted;
+  fitted.position = attrs.position;
   std::vector<int> hull;
   cv::convexHull(projected, hull);
   for (const auto index : hull) {
-    attrs.boundary.push_back(points[index].cast<double>());
+    fitted.boundary.push_back(points[index].cast<double>());
   }
 
   if (compute_centroid) {
-    attrs.position = sum / points.size();
+    fitted.position = sum / points.size();
   }
 
   cv::Point2f corners[4];
@@ -64,16 +62,21 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
   const auto ray1 = corners[1] - corners[0];
   const auto ray2 = corners[3] - corners[0];
   const auto scale = ellipse_scale / std::sqrt(2.0);
-  auto& expand = attrs.ellipse_matrix_expand;
+  auto& expand = fitted.ellipse_matrix_expand;
   expand << scale * ray1.x, scale * ray2.x, scale * ray1.y, scale * ray2.y;
   const Eigen::Matrix2d inverse = expand.inverse();
-  attrs.ellipse_matrix_compress = inverse.transpose() * inverse;
-  attrs.ellipse_centroid =
-      Eigen::Vector3d(rect.center.x, rect.center.y, attrs.position.z());
-  if (!expand.allFinite() || !attrs.ellipse_matrix_compress.allFinite()) {
-    attrs.boundary.clear();
+  fitted.ellipse_matrix_compress = inverse.transpose() * inverse;
+  fitted.ellipse_centroid =
+      Eigen::Vector3d(rect.center.x, rect.center.y, fitted.position.z());
+  if (!expand.allFinite() || !fitted.ellipse_matrix_compress.allFinite()) {
     return false;
   }
+
+  attrs.position = fitted.position;
+  attrs.boundary = std::move(fitted.boundary);
+  attrs.ellipse_centroid = fitted.ellipse_centroid;
+  attrs.ellipse_matrix_compress = fitted.ellipse_matrix_compress;
+  attrs.ellipse_matrix_expand = fitted.ellipse_matrix_expand;
 
   return true;
 }
@@ -86,7 +89,6 @@ bool clipSurfacePlace(const Eigen::Vector2d& min,
   for (int axis = 0; axis < 2; ++axis) {
     for (const bool lower : {true, false}) {
       if (boundary.empty()) {
-        attrs.boundary.clear();
         return false;
       }
 

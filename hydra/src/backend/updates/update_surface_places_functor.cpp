@@ -71,31 +71,6 @@ std::vector<Eigen::Vector3f> pointsFromBoundary(const Place2dNodeAttributes& att
   return points;
 }
 
-void updateMeshPlace(const spark_dsg::Mesh& mesh,
-                     Place2dNodeAttributes& attrs,
-                     double ellipse_scale) {
-  std::vector<Eigen::Vector3f> points;
-  points.reserve(attrs.mesh_connections.size());
-  attrs.position.setZero();
-  for (const auto index : attrs.mesh_connections) {
-    points.push_back(mesh.pos(index));
-    attrs.position += mesh.pos(index).cast<double>();
-  }
-
-  attrs.position /= points.size();
-  for (size_t i = 0; i < attrs.boundary.size(); ++i) {
-    attrs.boundary[i] = mesh.pos(attrs.boundary_connections.at(i)).cast<double>();
-  }
-
-  Place2dNodeAttributes footprint;
-  footprint.position = attrs.position;
-  if (fitSurfacePlace(points, ellipse_scale, footprint, false)) {
-    attrs.ellipse_centroid = footprint.ellipse_centroid;
-    attrs.ellipse_matrix_compress = footprint.ellipse_matrix_compress;
-    attrs.ellipse_matrix_expand = footprint.ellipse_matrix_expand;
-  }
-}
-
 }  // namespace
 
 void declare_config(Update2dPlacesCorrector::Config& config) {
@@ -123,34 +98,23 @@ NodeUpdates Update2dPlacesCorrector::call(const SceneGraph& odometric,
   }
 
   active_tracker.clear();
-  const auto view = active_tracker.view(*nodes, false, info->full_update);
-  NodeUpdates updated;
-  std::set<NodeId> geometry_nodes;
-  for (const auto& node : view) {
-    auto attrs = node.tryAttributes<Place2dNodeAttributes>();
-    if (!attrs) {
-      continue;
+  std::set<NodeId> selected;
+  for (const auto& node : active_tracker.view(*nodes, false, info->full_update)) {
+    if (node.tryAttributes<Place2dNodeAttributes>()) {
+      selected.insert(node.id);
     }
-
-    if (attrs->mesh_connections.empty()) {
-      geometry_nodes.insert(node.id);
-      continue;
-    }
-
-    updateMeshPlace(*optimized.mesh(), *attrs, config.connection_ellipse_scale_factor);
-    updated.push_back(node.id);
   }
 
-  const spark_dsg::LayerView geometry_view(
-      *nodes, [&](const auto& node) { return geometry_nodes.count(node.id); });
-  deformation_interpolator.interpolate(odometric, optimized, info, geometry_view);
-  for (const auto id : geometry_nodes) {
+  const spark_dsg::LayerView view(
+      *nodes, [&](const auto& node) { return selected.count(node.id); });
+  const auto updated =
+      deformation_interpolator.interpolate(odometric, optimized, info, view);
+  for (const auto id : updated) {
     auto& attrs = optimized.getNode(id).attributes<Place2dNodeAttributes>();
     fitSurfacePlace(pointsFromBoundary(attrs),
                     config.connection_ellipse_scale_factor,
                     attrs,
                     false);
-    updated.push_back(id);
   }
 
   return updated;
@@ -282,6 +246,7 @@ spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
   // Preserve the target activity state when merging active sources.
   auto result = graph.getNode(nodes.front()).attributes().clone();
   auto& attrs = dynamic_cast<Place2dNodeAttributes&>(*result);
+  attrs.points.clear();
   std::vector<Eigen::Vector3f> points;
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   size_t count = 0;
@@ -300,6 +265,7 @@ spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
     sum += static_cast<double>(weight) * source.position;
     count += weight;
     limit = std::min(limit, source.max_extent.value_or(limit));
+    attrs.points.insert(attrs.points.end(), source.points.begin(), source.points.end());
     const auto boundary = pointsFromBoundary(source);
     points.insert(points.end(), boundary.begin(), boundary.end());
   }

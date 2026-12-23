@@ -28,6 +28,7 @@ std::unique_ptr<Place2dNodeAttributes> patch(double x,
                                             {center_x + dx, center_y + 0.5f, height},
                                             {center_x - dx, center_y + 0.5f, height}};
   EXPECT_TRUE(fitSurfacePlace(points, 1, *attrs));
+  attrs->points = points;
   attrs->semantic_label = 1;
   attrs->last_update_time_ns = 10;
   attrs->is_active = false;
@@ -52,6 +53,9 @@ TEST(Update2dPlacesFunctor, PreservesSupportAndSizeBound) {
   const auto& attrs = dynamic_cast<const Place2dNodeAttributes&>(*merged);
   EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(1, 0, 0)));
   EXPECT_EQ(attrs.num_support_points, 16u);
+  ASSERT_EQ(attrs.points.size(), 8u);
+  EXPECT_TRUE(attrs.points.front().isApprox(Eigen::Vector3f(0, -0.5, 0)));
+  EXPECT_TRUE(attrs.points.back().isApprox(Eigen::Vector3f(1, 0.5, 0)));
   EXPECT_EQ(attrs.max_extent, 2.5);
 }
 
@@ -92,8 +96,18 @@ TEST(Update2dPlacesFunctor, RejectsOversizedMergeGroup) {
   const auto& result = dsg.graph->getNode(0).attributes<Place2dNodeAttributes>();
   EXPECT_FALSE(result.is_active);
   EXPECT_NEAR(surfacePlaceSize(result.boundary), 2.5, 1e-6);
-  EXPECT_TRUE(result.mesh_connections.empty());
-  EXPECT_TRUE(result.boundary_connections.empty());
+}
+
+TEST(Update2dPlacesCorrector, SkipsMissingDeformation) {
+  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, patch(0, 0, 0));
+  const auto original = dsg.graph->clone();
+  auto info = std::make_shared<UpdateInfo>();
+  info->full_update = true;
+  Update2dPlacesCorrector corrector(Update2dPlacesCorrector::Config{});
+  const auto layer = *original->getLayerKey(spark_dsg::DsgLayers::MESH_PLACES);
+  EXPECT_TRUE(corrector.call(*original, *dsg.graph, layer, info).empty());
+  EXPECT_EQ(dsg.graph->getNode(0).attributes(), original->getNode(0).attributes());
 }
 
 TEST(Update2dPlacesCorrector, DeformsOriginalBoundaryRepeatedly) {
@@ -119,13 +133,14 @@ TEST(Update2dPlacesCorrector, DeformsOriginalBoundaryRepeatedly) {
     corrector.call(*original, *dsg.graph, layer, info);
     const auto& result = dsg.graph->getNode(0).attributes<Place2dNodeAttributes>();
     EXPECT_TRUE(result.position.isApprox(first.position));
+    ASSERT_FALSE(result.points.empty());
+    EXPECT_TRUE(result.points.front().isApprox(first.points.front()));
     ASSERT_EQ(result.boundary.size(), first.boundary.size());
     for (size_t j = 0; j < result.boundary.size(); ++j) {
       EXPECT_TRUE(result.boundary[j].isApprox(first.boundary[j], 1e-6));
     }
 
     EXPECT_TRUE(result.ellipse_matrix_compress.isApprox(first.ellipse_matrix_compress));
-    EXPECT_TRUE(result.mesh_connections.empty());
   }
 }
 

@@ -1,9 +1,9 @@
 #include "hydra_multi/backend/utils.h"
 
 #include <gtsam/inference/Symbol.h>
-#include <hydra/places/2d_places/index_remapping.h>
 #include <hydra/utils/logging.h>
 #include <kimera_pgmo/utils/common_functions.h>
+#include <spark_dsg/node_attributes.h>
 #include <spark_dsg/node_symbol.h>
 #include <spark_dsg/scene_graph.h>
 
@@ -13,7 +13,6 @@ using spark_dsg::AgentNodeAttributes;
 using spark_dsg::DsgLayers;
 using spark_dsg::NodeSymbol;
 using spark_dsg::ObjectNodeAttributes;
-using spark_dsg::Place2dNodeAttributes;
 using spark_dsg::SceneGraph;
 using spark_dsg::SceneGraphLayer;
 
@@ -22,11 +21,6 @@ namespace {
 inline void updateIndices(ObjectNodeAttributes& attrs,
                           const kimera_pgmo::MeshOffsetInfo& offsets) {
   offsets.remapVertexIndices(attrs.mesh_connections);
-}
-
-inline void updateIndices(Place2dNodeAttributes& attrs,
-                          const kimera_pgmo::MeshOffsetInfo& offsets) {
-  hydra::remap2dPlaceIndices(attrs, offsets);
 }
 
 template <typename Attrs>
@@ -103,11 +97,6 @@ void reindexMeshConnections(SceneGraph& graph,
   const auto objects = graph.findLayer(DsgLayers::OBJECTS);
   if (objects) {
     remapLayerConnections<ObjectNodeAttributes>(*objects, node_to_robot, mesh_offsets);
-  }
-
-  const auto places = graph.findLayer(DsgLayers::MESH_PLACES);
-  if (places) {
-    remapLayerConnections<Place2dNodeAttributes>(*places, node_to_robot, mesh_offsets);
   }
 }
 

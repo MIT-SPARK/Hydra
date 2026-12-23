@@ -102,8 +102,7 @@ void expectCoverage(const Detector& detector, const Points& points, double bound
   ASSERT_FALSE(places.empty());
   for (const auto& [id, attrs] : places) {
     EXPECT_LE(surfacePlaceSize(attrs.boundary), bound);
-    EXPECT_TRUE(attrs.mesh_connections.empty());
-    EXPECT_TRUE(attrs.boundary_connections.empty());
+    EXPECT_FALSE(attrs.points.empty());
     EXPECT_TRUE(attrs.ellipse_matrix_compress.allFinite());
   }
 
@@ -224,6 +223,7 @@ TEST(SurfacePlaceExtractor, TracksTileSupportLifecycle) {
   EXPECT_EQ(detector.extractor.retainedVertices(), 0u);
   for (const auto& [node_id, attrs] : detector.places()) {
     EXPECT_FALSE(attrs.is_active);
+    EXPECT_FALSE(attrs.points.empty());
   }
 
   detector.step({{0, cells(0, 3, 0, 4)}});
