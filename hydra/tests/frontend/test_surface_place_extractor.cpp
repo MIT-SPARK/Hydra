@@ -42,6 +42,21 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
 
   size_t tilesRebuilt() const { return impl_->tiles_rebuilt; }
 
+  size_t cachedPlaces() const {
+    size_t result = 0;
+    for (const auto& [key, places] : impl_->footprints) {
+      result += places.size();
+    }
+
+    return result;
+  }
+
+  bool stateEmpty() const {
+    return impl_->tiles.empty() && impl_->block_tiles.empty() &&
+           impl_->footprints.empty() && impl_->neighbors.empty() &&
+           impl_->dirty.empty();
+  }
+
   size_t retainedVertices() const {
     size_t result = 0;
     for (const auto& [key, tile] : impl_->tiles) {
@@ -250,6 +265,31 @@ TEST(SurfacePlaceExtractor, TracksTileSupportLifecycle) {
   detector.step({{0, cells(0, 3, 0, 4)}});
   EXPECT_TRUE(detector.places().count(id));
   EXPECT_GT(detector.places().size(), 2u);
+}
+
+TEST(SurfacePlaceExtractor, RetiresArchivedInterior) {
+  Detector detector;
+  detector.step(
+      {{0, cells(0, 7, 0, 5)}, {1, cells(8, 14, 0, 5)}, {2, cells(15, 21, 0, 5)}});
+  const auto places = detector.places();
+  ASSERT_EQ(places.size(), 3u);
+  ASSERT_EQ(detector.extractor.cachedPlaces(), 3u);
+  const auto left = places.begin()->first;
+  const auto middle = std::next(places.begin())->first;
+  const auto right = std::next(places.begin(), 2)->first;
+  ASSERT_TRUE(detector.dsg.graph->hasEdge(left, middle));
+  ASSERT_TRUE(detector.dsg.graph->hasEdge(middle, right));
+  ASSERT_FALSE(detector.dsg.graph->hasEdge(left, right));
+
+  detector.step({}, {0});
+  EXPECT_EQ(detector.extractor.cachedPlaces(), 3u);
+  detector.step({}, {1});
+  EXPECT_EQ(detector.extractor.cachedPlaces(), 2u);
+  detector.step({}, {2});
+  EXPECT_TRUE(detector.extractor.stateEmpty());
+  EXPECT_EQ(detector.places().size(), 3u);
+  EXPECT_TRUE(detector.dsg.graph->hasEdge(left, middle));
+  EXPECT_TRUE(detector.dsg.graph->hasEdge(middle, right));
 }
 
 TEST(SurfacePlaceExtractor, RebuildsChangedTilesOnly) {

@@ -258,18 +258,65 @@ struct SurfacePlaceExtractor::Impl {
     return result;
   }
 
-  void removeConnections(NodeId id, PlaceChanges& changes) {
-    const auto found = neighbors.find(id);
-    if (found == neighbors.end()) {
-      return;
+  std::set<NodeId> takeNeighbors(NodeId id) {
+    auto node = neighbors.extract(id);
+    if (node.empty()) {
+      return {};
     }
 
-    for (const auto other : found->second) {
-      neighbors.at(other).erase(id);
+    for (const auto other : node.mapped()) {
+      auto& adjacent = neighbors.at(other);
+      adjacent.erase(id);
+      if (adjacent.empty()) {
+        neighbors.erase(other);
+      }
+    }
+
+    return std::move(node.mapped());
+  }
+
+  void removeConnections(NodeId id, PlaceChanges& changes) {
+    const auto previous = takeNeighbors(id);
+    for (const auto other : previous) {
       changes.removed_edges.insert(std::minmax(id, other));
     }
+  }
 
-    neighbors.erase(found);
+  void retireArchived() {
+    std::set<NodeId> retained;
+    for (const auto& [key, places] : footprints) {
+      for (const auto& [id, attrs] : places) {
+        if (!attrs.is_active) {
+          continue;
+        }
+
+        retained.insert(id);
+        const auto adjacent = neighbors.find(id);
+        if (adjacent != neighbors.end()) {
+          retained.insert(adjacent->second.begin(), adjacent->second.end());
+        }
+      }
+    }
+
+    auto tile = footprints.begin();
+    while (tile != footprints.end()) {
+      auto place = tile->second.begin();
+      while (place != tile->second.end()) {
+        if (retained.count(place->first)) {
+          ++place;
+          continue;
+        }
+
+        takeNeighbors(place->first);
+        place = tile->second.erase(place);
+      }
+
+      if (tile->second.empty()) {
+        tile = footprints.erase(tile);
+      } else {
+        ++tile;
+      }
+    }
   }
 
   void reconcile(PlaceChanges& changes) {
@@ -455,6 +502,7 @@ struct SurfacePlaceExtractor::Impl {
 
     rebuild(msg.timestamp_ns, msg.map().config.voxel_size, changes);
     reconcile(changes);
+    retireArchived();
     return changes;
   }
 
