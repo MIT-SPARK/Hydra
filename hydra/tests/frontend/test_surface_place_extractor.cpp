@@ -4,6 +4,8 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "frontend/surface_place_extractor_impl.h"
+
 namespace hydra {
 namespace {
 
@@ -34,11 +36,30 @@ SurfacePlaceExtractor::Config settings(double bound = 1) {
   return config;
 }
 
+class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
+ public:
+  using SurfacePlaceExtractor::SurfacePlaceExtractor;
+
+  size_t tilesRebuilt() const { return impl_->tiles_rebuilt; }
+
+  size_t retainedVertices() const {
+    size_t result = 0;
+    for (const auto& [key, tile] : impl_->tiles) {
+      result += tile.archived.size();
+      for (const auto& [index, samples] : tile.active) {
+        result += samples.size();
+      }
+    }
+
+    return result;
+  }
+};
+
 struct Detector {
   explicit Detector(double bound = 1)
       : extractor(settings(bound), {1, 2}), dsg(SharedDsgInfo::Config{}) {}
 
-  SurfacePlaceExtractor extractor;
+  TestSurfacePlaceExtractor extractor;
   SharedDsgInfo dsg;
   uint64_t timestamp = 0;
 

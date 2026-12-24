@@ -89,6 +89,7 @@ add_executable(
 )
 target_include_directories(
   test_${PROJECT_NAME} PUBLIC include PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+                                             ${PROJECT_SOURCE_DIR}/src
 )
 target_link_libraries(
   test_${PROJECT_NAME} ${PROJECT_NAME} GTest::gtest_main
