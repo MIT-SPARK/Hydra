@@ -68,6 +68,9 @@ class SurfacePlaceExtractor : public GraphBuilderFunctor {
             FrontendOutput& output,
             const VolumetricWindow* window) override;
 
+  //! Publish graph sinks after concurrent frontend updates finish.
+  void callPostUpdate(SharedDsgInfo& dsg, FrontendOutput& output) override;
+
   size_t tilesRebuilt() const;
   size_t retainedVertices() const;
 

@@ -39,9 +39,9 @@
 #include <config_utilities/types/conversions.h>
 #include <config_utilities/validation.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
-#include <numeric>
 #include <optional>
 
 #include "hydra/places/2d_places/place_geometry.h"
@@ -67,6 +67,20 @@ struct Patch {
   std::set<CellKey> cells;
   Points points;
   Place2dNodeAttributes attrs;
+};
+
+using PlaceEdge = std::pair<NodeId, NodeId>;
+
+struct PlaceUpdate {
+  TileKey tile;
+  Place2dNodeAttributes::Ptr attrs;
+};
+
+struct PlaceChanges {
+  std::map<NodeId, PlaceUpdate> updated;
+  std::set<NodeId> removed;
+  std::set<PlaceEdge> removed_edges;
+  std::map<PlaceEdge, spark_dsg::EdgeAttributes::Ptr> edges;
 };
 
 struct Sample {
@@ -136,7 +150,8 @@ struct SurfacePlaceExtractor::Impl {
   size_t tiles_rebuilt = 0;
   std::map<TileKey, Tile> tiles;
   spatial_hash::IndexHashMap<std::set<TileKey>> block_tiles;
-  std::map<TileKey, std::set<NodeId>> tile_nodes;
+  std::map<TileKey, std::map<NodeId, Place2dNodeAttributes>> footprints;
+  std::map<NodeId, std::set<NodeId>> neighbors;
   std::set<TileKey> dirty;
 
   void remove(const BlockIndex& index, bool archive) {
@@ -280,42 +295,57 @@ struct SurfacePlaceExtractor::Impl {
     return result;
   }
 
-  void reconcile(const TileKey& key,
-                 const std::set<NodeId>& changed,
-                 spark_dsg::SceneGraph& graph) {
+  void removeConnections(NodeId id, PlaceChanges& changes) {
+    const auto found = neighbors.find(id);
+    if (found == neighbors.end()) {
+      return;
+    }
+
+    for (const auto other : found->second) {
+      neighbors.at(other).erase(id);
+      changes.removed_edges.insert(std::minmax(id, other));
+    }
+
+    neighbors.erase(found);
+  }
+
+  void reconcile(PlaceChanges& changes) {
+    for (const auto id : changes.removed) {
+      removeConnections(id, changes);
+    }
+
+    for (const auto& [id, update] : changes.updated) {
+      removeConnections(id, changes);
+    }
+
     const int radius =
         1 + std::ceil(std::sqrt(2.0) * config.connection_ellipse_scale_factor);
-    for (const auto id : changed) {
-      const auto& node = graph.getNode(id);
-      const auto siblings = node.siblings();
-      for (const auto other : siblings) {
-        graph.removeEdge(id, other);
-      }
-
-      const auto& attrs = node.attributes<Place2dNodeAttributes>();
+    for (const auto& [id, update] : changes.updated) {
       for (int x = -radius; x <= radius; ++x) {
         for (int y = -radius; y <= radius; ++y) {
-          const TileKey neighbor{key[0] + x, key[1] + y};
-          const auto found = tile_nodes.find(neighbor);
-          if (found == tile_nodes.end()) {
+          const TileKey neighbor{update.tile[0] + x, update.tile[1] + y};
+          const auto found = footprints.find(neighbor);
+          if (found == footprints.end()) {
             continue;
           }
 
-          for (const auto other : found->second) {
-            if (other == id || !graph.hasNode(other)) {
+          for (const auto& [other, attrs] : found->second) {
+            if (other == id || (changes.updated.count(other) && other < id)) {
               continue;
             }
 
-            const auto& target =
-                graph.getNode(other).attributes<Place2dNodeAttributes>();
             spark_dsg::EdgeAttributes edge;
-            if (shouldAddPlaceConnection(attrs,
-                                         target,
-                                         config.place_overlap_threshold,
-                                         config.place_max_neighbor_z_diff,
-                                         edge)) {
-              graph.insertEdge(id, other, edge.clone());
+            if (!shouldAddPlaceConnection(*update.attrs,
+                                          attrs,
+                                          config.place_overlap_threshold,
+                                          config.place_max_neighbor_z_diff,
+                                          edge)) {
+              continue;
             }
+
+            changes.edges.emplace(std::minmax(id, other), edge.clone());
+            neighbors[id].insert(other);
+            neighbors[other].insert(id);
           }
         }
       }
@@ -386,22 +416,22 @@ struct SurfacePlaceExtractor::Impl {
     return associations;
   }
 
-  std::set<NodeId> publish(const TileKey& key,
-                           Tile& tile,
-                           std::vector<Patch>& candidates,
-                           const std::map<size_t, NodeId>& associations,
-                           uint64_t stamp,
-                           spark_dsg::SceneGraph& graph) {
+  void collectUpdates(const TileKey& key,
+                      Tile& tile,
+                      std::vector<Patch>& candidates,
+                      const std::map<size_t, NodeId>& associations,
+                      uint64_t stamp,
+                      PlaceChanges& changes) {
     std::set<NodeId> assigned;
     for (const auto& [index, id] : associations) {
       assigned.insert(id);
     }
 
-    std::set<NodeId> changed;
     for (const auto& [id, old] : tile.patches) {
       if (!assigned.count(id)) {
-        graph.removeNode(id);
-        tile_nodes[key].erase(id);
+        changes.updated.erase(id);
+        changes.removed.insert(id);
+        footprints[key].erase(id);
       }
     }
 
@@ -425,31 +455,66 @@ struct SurfacePlaceExtractor::Impl {
       candidate.attrs.is_active = !tile.active.empty();
       auto published = std::make_unique<Place2dNodeAttributes>(candidate.attrs);
       published->points = std::move(candidate.points);
-      graph.addOrUpdateNode(config.layer, id, std::move(published));
-      tile_nodes[key].insert(id);
-      changed.insert(id);
+      changes.updated.insert_or_assign(id, PlaceUpdate{key, std::move(published)});
+      changes.removed.erase(id);
+      footprints[key].insert_or_assign(id, candidate.attrs);
       tile.patches.emplace(id, std::move(candidate));
     }
-
-    return changed;
   }
 
-  void rebuild(uint64_t stamp, double resolution, spark_dsg::SceneGraph& graph) {
-    std::map<TileKey, std::set<NodeId>> changed;
+  void rebuild(uint64_t stamp, double resolution, PlaceChanges& changes) {
     for (const auto& key : dirty) {
       ++tiles_rebuilt;
       auto& tile = tiles.at(key);
       auto candidates = fitCandidates(key, tile, resolution);
       const auto associations = associate(candidates, tile);
-      changed.emplace(key, publish(key, tile, candidates, associations, stamp, graph));
+      collectUpdates(key, tile, candidates, associations, stamp, changes);
       if (tile.active.empty()) {
         tiles.erase(key);
       }
     }
 
     dirty.clear();
-    for (const auto& [key, ids] : changed) {
-      reconcile(key, ids, graph);
+  }
+
+  PlaceChanges computeChanges(const ActiveWindowOutput& msg) {
+    tiles_rebuilt = 0;
+    for (const auto& block : msg.map().getMeshLayer()) {
+      replace(block, msg.map().config.voxel_size);
+    }
+
+    PlaceChanges changes;
+    rebuild(msg.timestamp_ns, msg.map().config.voxel_size, changes);
+
+    for (const auto& index : msg.archived) {
+      remove(index, true);
+    }
+
+    rebuild(msg.timestamp_ns, msg.map().config.voxel_size, changes);
+    reconcile(changes);
+    return changes;
+  }
+
+  void applyChanges(PlaceChanges& changes, SharedDsgInfo& dsg) const {
+    if (changes.updated.empty() && changes.removed.empty()) {
+      return;
+    }
+
+    std::lock_guard<std::mutex> lock(dsg.mutex);
+    for (const auto& [source, target] : changes.removed_edges) {
+      dsg.graph->removeEdge(source, target);
+    }
+
+    for (const auto id : changes.removed) {
+      dsg.graph->removeNode(id);
+    }
+
+    for (auto& [id, update] : changes.updated) {
+      dsg.graph->addOrUpdateNode(config.layer, id, std::move(update.attrs));
+    }
+
+    for (auto& [edge, attrs] : changes.edges) {
+      dsg.graph->insertEdge(edge.first, edge.second, std::move(attrs));
     }
   }
 };
@@ -466,20 +531,12 @@ void SurfacePlaceExtractor::call(const ActiveWindowOutput& msg,
                                  SharedDsgInfo& dsg,
                                  FrontendOutput&,
                                  const VolumetricWindow*) {
-  std::lock_guard<std::mutex> lock(dsg.mutex);
-  impl_->tiles_rebuilt = 0;
-  for (const auto& block : msg.map().getMeshLayer()) {
-    impl_->replace(block, msg.map().config.voxel_size);
-  }
+  auto changes = impl_->computeChanges(msg);
+  impl_->applyChanges(changes, dsg);
+}
 
-  impl_->rebuild(msg.timestamp_ns, msg.map().config.voxel_size, *dsg.graph);
-  for (const auto& index : msg.archived) {
-    impl_->remove(index, true);
-  }
-
-  impl_->rebuild(msg.timestamp_ns, msg.map().config.voxel_size, *dsg.graph);
-
-  Sink::callAll(impl_->sinks, msg.timestamp_ns, *dsg.graph);
+void SurfacePlaceExtractor::callPostUpdate(SharedDsgInfo& dsg, FrontendOutput& output) {
+  Sink::callAll(impl_->sinks, output.timestamp_ns, *dsg.graph);
 }
 
 size_t SurfacePlaceExtractor::tilesRebuilt() const { return impl_->tiles_rebuilt; }
