@@ -44,7 +44,7 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
 
   size_t cachedPlaces() const {
     size_t result = 0;
-    for (const auto& [key, places] : impl_->footprints) {
+    for (const auto& [key, places] : impl_->place_footprints) {
       result += places.size();
     }
 
@@ -52,16 +52,16 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
   }
 
   bool stateEmpty() const {
-    return impl_->tiles.empty() && impl_->block_tiles.empty() &&
-           impl_->footprints.empty() && impl_->neighbors.empty() &&
-           impl_->dirty.empty();
+    return impl_->active_tiles.empty() && impl_->block_tiles.empty() &&
+           impl_->place_footprints.empty() && impl_->place_neighbors.empty() &&
+           impl_->dirty_tiles.empty();
   }
 
   size_t retainedVertices() const {
     size_t result = 0;
-    for (const auto& [key, tile] : impl_->tiles) {
-      result += tile.archived.size();
-      for (const auto& [index, samples] : tile.active) {
+    for (const auto& [key, tile] : impl_->active_tiles) {
+      result += tile.archived_samples.size();
+      for (const auto& [index, samples] : tile.active_blocks) {
         result += samples.size();
       }
     }

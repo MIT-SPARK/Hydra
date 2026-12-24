@@ -35,12 +35,12 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
 #include <set>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "hydra/frontend/surface_place_extractor.h"
@@ -50,130 +50,181 @@
 namespace hydra {
 
 struct SurfacePlaceExtractor::Impl {
-  using TileKey = std::array<int64_t, 2>;
-  using CellKey = std::array<int64_t, 2>;  // row, column
   using Points = std::vector<Eigen::Vector3f>;
   using NodeId = spark_dsg::NodeId;
   using Place2dNodeAttributes = spark_dsg::Place2dNodeAttributes;
 
-  struct Patch {
+  //! Fixed XY ownership region on the tile grid, independent of the voxel grid.
+  struct TileIndex {
+    int64_t x;
+    int64_t y;
+
+    static TileIndex fromPoint(const Eigen::Vector2d& point, double width) {
+      return {static_cast<int64_t>(std::floor(point.x() / width)),
+              static_cast<int64_t>(std::floor(point.y() / width))};
+    }
+
+    bool operator<(const TileIndex& other) const {
+      return std::tie(x, y) < std::tie(other.x, other.y);
+    }
+  };
+
+  //! Global voxel-resolution XY bin: rows follow Y and columns follow X.
+  struct CellIndex {
+    int64_t row;
+    int64_t column;
+
+    static CellIndex fromPoint(const Eigen::Vector3f& point, double width) {
+      return {static_cast<int64_t>(std::floor(point.y() / width)),
+              static_cast<int64_t>(std::floor(point.x() / width))};
+    }
+
+    bool operator<(const CellIndex& other) const {
+      return std::tie(row, column) < std::tie(other.row, other.column);
+    }
+  };
+
+  //! Occupied cells for one label with Z spread bounded by the height threshold.
+  struct SurfaceBand {
     uint32_t label;
-    std::set<CellKey> cells;
-    Points points;
+    double min_height;
+    //! Global cell row -> column -> support points.
+    std::map<int64_t, std::map<int64_t, Points>> rows;
+  };
+
+  //! Rectangular occupied-cell support for one candidate surface place.
+  struct Patch {
+    explicit Patch(uint32_t label) : label(label) {}
+
+    uint32_t label;
+    std::set<CellIndex> support_cells;
+    Points support_points;
     Place2dNodeAttributes attrs;
   };
 
-  using PlaceEdge = std::pair<NodeId, NodeId>;
-
-  struct PlaceUpdate {
-    TileKey tile;
-    Place2dNodeAttributes::Ptr attrs;
+  //! Identity support for a published patch; its geometry is cached separately.
+  struct TrackedPatch {
+    uint32_t label;
+    double height;
+    std::set<CellIndex> support_cells;
   };
 
-  struct PlaceChanges {
-    std::map<NodeId, PlaceUpdate> updated;
-    std::set<NodeId> removed;
-    std::set<PlaceEdge> removed_edges;
-    std::map<PlaceEdge, spark_dsg::EdgeAttributes::Ptr> edges;
-  };
-
+  //! Semantically labeled mesh sample in the frontend graph coordinate frame.
   struct Sample {
     Eigen::Vector3f point;
     uint32_t label;
   };
-
   using Samples = std::vector<Sample>;
-  using RowCells = std::map<int64_t, std::map<int64_t, Points>>;
-  using SurfaceRows = std::map<std::pair<uint32_t, int64_t>, RowCells>;
 
+  //! Block provenance and patch identities survive until all tile blocks leave.
   struct Tile {
-    spatial_hash::IndexHashMap<Samples> active;
-    Samples archived;
-    std::map<NodeId, Patch> patches;
+    spatial_hash::IndexHashMap<Samples> active_blocks;
+    Samples archived_samples;
+    std::map<NodeId, TrackedPatch> tracked_patches;
   };
 
-  static bool fitPatch(Patch& patch, double ellipse_scale) {
-    auto& attrs = patch.attrs;
-    attrs.semantic_label = patch.label;
-    return fitSurfacePlace(patch.points, ellipse_scale, attrs);
-  }
+  enum class SupportRemoval { Discard, Archive };
+  using PlaceEdge = std::pair<NodeId, NodeId>;
+
+  struct PlaceUpdate {
+    TileIndex tile_index;
+    Place2dNodeAttributes::Ptr attrs;
+  };
+
+  //! Coalesce active observations and archival into one final mutation per node.
+  struct PlaceChanges {
+    std::map<NodeId, PlaceUpdate> node_updates;
+    std::set<NodeId> node_removals;
+    std::set<PlaceEdge> edge_removals;
+    std::map<PlaceEdge, spark_dsg::EdgeAttributes::Ptr> edge_updates;
+  };
+
+  //! Leave roundoff room when checking the clipped tile's maximum footprint size.
+  static constexpr double kTileExtentMargin = 1.000001;
 
   Impl(const Config& config, const std::set<uint32_t>& labels, const RobotConfig& robot)
       : config(config),
         labels(labels),
         next_id(config.prefix, 0),
         sinks(Sink::instantiate(config.sinks, robot)),
-        tile_size(config.pure_final_place_size / (std::sqrt(2.0) * 1.000001)) {}
+        tile_width(config.pure_final_place_size /
+                   (std::sqrt(2.0) * kTileExtentMargin)) {}
 
   const Config& config;
   std::set<uint32_t> labels;
   spark_dsg::NodeSymbol next_id;
   Sink::List sinks;
-  double tile_size;
+  //! Width in meters; the tile diagonal stays below the fitted-place size limit.
+  double tile_width;
   size_t tiles_rebuilt = 0;
-  std::map<TileKey, Tile> tiles;
-  spatial_hash::IndexHashMap<std::set<TileKey>> block_tiles;
-  std::map<TileKey, std::map<NodeId, Place2dNodeAttributes>> footprints;
-  std::map<NodeId, std::set<NodeId>> neighbors;
-  std::set<TileKey> dirty;
+  //! Raw support and patch identities for live tiles and pending final rebuilds.
+  std::map<TileIndex, Tile> active_tiles;
+  //! Reverse block provenance makes replacement and archival local to their tiles.
+  spatial_hash::IndexHashMap<std::set<TileIndex>> block_tiles;
+  //! Lightweight geometry for active places and their direct archived neighbors.
+  std::map<TileIndex, std::map<NodeId, Place2dNodeAttributes>> place_footprints;
+  //! Symmetric place adjacency, distinct from neighboring cells or tiles.
+  std::map<NodeId, std::set<NodeId>> place_neighbors;
+  std::set<TileIndex> dirty_tiles;
 
-  void remove(const BlockIndex& index, bool archive) {
+  void removeBlockSupport(const BlockIndex& index, SupportRemoval mode) {
     const auto found = block_tiles.find(index);
     if (found == block_tiles.end()) {
       return;
     }
 
-    for (const auto& key : found->second) {
-      auto& tile = tiles.at(key);
-      const auto iter = tile.active.find(index);
-      if (archive) {
-        tile.archived.insert(
-            tile.archived.end(), iter->second.begin(), iter->second.end());
+    for (const auto& tile_index : found->second) {
+      auto& tile = active_tiles.at(tile_index);
+      const auto block = tile.active_blocks.find(index);
+      if (mode == SupportRemoval::Archive) {
+        tile.archived_samples.insert(
+            tile.archived_samples.end(), block->second.begin(), block->second.end());
       }
 
-      tile.active.erase(iter);
-      dirty.insert(key);
+      tile.active_blocks.erase(block);
+      dirty_tiles.insert(tile_index);
     }
 
     block_tiles.erase(found);
   }
 
-  void replace(const MeshBlock& block, double resolution) {
-    remove(block.index, false);
-    MeshVertexSet seen;
-    seen.reserve(block.numVertices());
-    for (const auto& [label, indices] : selectMeshVertices(block, labels, seen)) {
-      for (const auto index : indices) {
-        const auto point = block.pos(index);
-        const Eigen::Vector2d cell_min =
-            (point.head<2>().cast<double>() / resolution).array().floor() * resolution;
-        const Eigen::Vector2d cell_max =
-            cell_min + Eigen::Vector2d::Constant(resolution);
-        const TileKey first{static_cast<int64_t>(std::floor(cell_min.x() / tile_size)),
-                            static_cast<int64_t>(std::floor(cell_min.y() / tile_size))};
-        const TileKey last{static_cast<int64_t>(std::floor(cell_max.x() / tile_size)),
-                           static_cast<int64_t>(std::floor(cell_max.y() / tile_size))};
-        // Share a cell's support across a seam, then clip its fitted geometry.
-        for (int64_t x = first[0]; x <= last[0]; ++x) {
-          for (int64_t y = first[1]; y <= last[1]; ++y) {
-            const TileKey key{x, y};
-            tiles[key].active[block.index].push_back({point, label});
-            block_tiles[block.index].insert(key);
-            dirty.insert(key);
-          }
-        }
+  void addSample(const BlockIndex& block, const Sample& sample, double cell_width) {
+    const auto cell = CellIndex::fromPoint(sample.point, cell_width);
+    const Eigen::Vector2d cell_min(cell.column * cell_width, cell.row * cell_width);
+    const Eigen::Vector2d cell_max = cell_min + Eigen::Vector2d::Constant(cell_width);
+    const auto first = TileIndex::fromPoint(cell_min, tile_width);
+    const auto last = TileIndex::fromPoint(cell_max, tile_width);
+
+    // The two grids need not align. Share a seam cell's support with every tile it
+    // touches; each tile will clip the fitted boundary to its own XY bounds.
+    for (int64_t x = first.x; x <= last.x; ++x) {
+      for (int64_t y = first.y; y <= last.y; ++y) {
+        const TileIndex tile_index{x, y};
+        active_tiles[tile_index].active_blocks[block].push_back(sample);
+        block_tiles[block].insert(tile_index);
+        dirty_tiles.insert(tile_index);
       }
     }
   }
 
-  SurfaceRows groupSamples(const Tile& tile, double resolution) const {
-    SurfaceRows rows;
-    std::map<uint32_t, Points> labeled;
-    auto sample_count = tile.archived.size();
-    for (const auto& [index, samples] : tile.active) {
+  void replaceBlock(const MeshBlock& block, double cell_width) {
+    removeBlockSupport(block.index, SupportRemoval::Discard);
+    MeshVertexSet seen;
+    seen.reserve(block.numVertices());
+    for (const auto& [label, indices] : selectMeshVertices(block, labels, seen)) {
+      for (const auto index : indices) {
+        addSample(block.index, {block.pos(index), label}, cell_width);
+      }
+    }
+  }
+
+  static std::map<uint32_t, Points> collectSamplesByLabel(const Tile& tile) {
+    auto sample_count = tile.archived_samples.size();
+    for (const auto& [index, samples] : tile.active_blocks) {
       sample_count += samples.size();
     }
 
+    std::map<uint32_t, Points> labeled;
     MeshVertexSet seen;
     seen.reserve(sample_count);
     const auto add = [&](const Samples& samples) {
@@ -184,228 +235,137 @@ struct SurfacePlaceExtractor::Impl {
         }
       }
     };
-    add(tile.archived);
-    for (const auto& [index, samples] : tile.active) {
+    add(tile.archived_samples);
+    for (const auto& [index, samples] : tile.active_blocks) {
       add(samples);
     }
 
+    return labeled;
+  }
+
+  std::vector<SurfaceBand> rasterizeTile(const Tile& tile, double cell_width) const {
+    auto labeled = collectSamplesByLabel(tile);
+    std::vector<SurfaceBand> bands;
     for (auto& [label, points] : labeled) {
       std::sort(points.begin(), points.end(), [](const auto& lhs, const auto& rhs) {
         return lhs.z() < rhs.z();
       });
-      std::optional<double> min_height;
-      int64_t band = 0;
       for (const auto& point : points) {
-        if (!min_height || point.z() - *min_height > config.place_max_neighbor_z_diff) {
-          min_height = point.z();
-          ++band;
+        // Bound the whole band's height spread, rather than chaining nearby Zs.
+        if (bands.empty() || bands.back().label != label ||
+            point.z() - bands.back().min_height > config.place_max_neighbor_z_diff) {
+          bands.push_back({label, point.z(), {}});
         }
 
-        const auto row = static_cast<int64_t>(std::floor(point.y() / resolution));
-        const auto column = static_cast<int64_t>(std::floor(point.x() / resolution));
-        rows[{label, band}][row][column].push_back(point);
+        const auto cell = CellIndex::fromPoint(point, cell_width);
+        bands.back().rows[cell.row][cell.column].push_back(point);
       }
     }
 
-    return rows;
+    return bands;
   }
 
-  // Equal runs in successive rows form convex patches without filling gaps.
-  std::vector<Patch> patches(const Tile& tile, double resolution) const {
-    const auto rows = groupSamples(tile, resolution);
-    std::vector<Patch> result;
-    for (const auto& [group, row_cells] : rows) {
-      std::map<std::pair<int64_t, int64_t>, size_t> previous;
+  static std::vector<Patch> buildCellPatches(const std::vector<SurfaceBand>& bands) {
+    // A patch extends only through consecutive rows with the same occupied column
+    // range. Its support cells therefore form a filled rectangle, preserving gaps
+    // and concavities by splitting them into separate place candidates.
+    using ColumnRange = std::pair<int64_t, int64_t>;  // inclusive first/last columns
+    std::vector<Patch> patches;
+    for (const auto& band : bands) {
+      std::map<ColumnRange, size_t> previous_runs;
       std::optional<int64_t> previous_row;
-      for (const auto& [row, columns] : row_cells) {
+      for (const auto& [row, columns] : band.rows) {
         if (!previous_row || row != *previous_row + 1) {
-          previous.clear();
+          previous_runs.clear();
         }
 
-        std::map<std::pair<int64_t, int64_t>, size_t> current;
-        auto iter = columns.begin();
-        while (iter != columns.end()) {
-          const auto begin = iter;
-          auto end_column = iter->first;
-          ++iter;
-          while (iter != columns.end() && iter->first == end_column + 1) {
-            end_column = iter->first;
-            ++iter;
+        std::map<ColumnRange, size_t> current_runs;
+        auto next_run = columns.begin();
+        while (next_run != columns.end()) {
+          const auto run_begin = next_run;
+          auto last_column = next_run->first;
+          ++next_run;
+          while (next_run != columns.end() && next_run->first == last_column + 1) {
+            last_column = next_run->first;
+            ++next_run;
           }
 
-          const auto extent = std::make_pair(begin->first, end_column);
-          const auto old = previous.find(extent);
-          const auto patch_index = old == previous.end() ? result.size() : old->second;
-          if (old == previous.end()) {
-            auto& patch = result.emplace_back();
-            patch.label = group.first;
+          const ColumnRange range{run_begin->first, last_column};
+          const auto continuation = previous_runs.find(range);
+          const auto patch_index = continuation == previous_runs.end()
+                                       ? patches.size()
+                                       : continuation->second;
+          if (continuation == previous_runs.end()) {
+            patches.emplace_back(band.label);
           }
 
-          current.emplace(extent, patch_index);
-          auto& patch = result[patch_index];
-          for (auto cell = begin; cell != iter; ++cell) {
-            patch.cells.insert({row, cell->first});
-            patch.points.insert(
-                patch.points.end(), cell->second.begin(), cell->second.end());
+          current_runs.emplace(range, patch_index);
+          auto& patch = patches[patch_index];
+          for (auto cell = run_begin; cell != next_run; ++cell) {
+            patch.support_cells.insert({row, cell->first});
+            patch.support_points.insert(
+                patch.support_points.end(), cell->second.begin(), cell->second.end());
           }
         }
 
-        previous = std::move(current);
+        previous_runs = std::move(current_runs);
         previous_row = row;
       }
     }
 
-    return result;
+    return patches;
   }
 
-  std::set<NodeId> takeNeighbors(NodeId id) {
-    auto node = neighbors.extract(id);
-    if (node.empty()) {
-      return {};
-    }
-
-    for (const auto other : node.mapped()) {
-      auto& adjacent = neighbors.at(other);
-      adjacent.erase(id);
-      if (adjacent.empty()) {
-        neighbors.erase(other);
-      }
-    }
-
-    return std::move(node.mapped());
-  }
-
-  void removeConnections(NodeId id, PlaceChanges& changes) {
-    const auto previous = takeNeighbors(id);
-    for (const auto other : previous) {
-      changes.removed_edges.insert(std::minmax(id, other));
-    }
-  }
-
-  void retireArchived() {
-    std::set<NodeId> retained;
-    for (const auto& [key, places] : footprints) {
-      for (const auto& [id, attrs] : places) {
-        if (!attrs.is_active) {
-          continue;
-        }
-
-        retained.insert(id);
-        const auto adjacent = neighbors.find(id);
-        if (adjacent != neighbors.end()) {
-          retained.insert(adjacent->second.begin(), adjacent->second.end());
-        }
-      }
-    }
-
-    auto tile = footprints.begin();
-    while (tile != footprints.end()) {
-      auto place = tile->second.begin();
-      while (place != tile->second.end()) {
-        if (retained.count(place->first)) {
-          ++place;
-          continue;
-        }
-
-        takeNeighbors(place->first);
-        place = tile->second.erase(place);
-      }
-
-      if (tile->second.empty()) {
-        tile = footprints.erase(tile);
-      } else {
-        ++tile;
-      }
-    }
-  }
-
-  void reconcile(PlaceChanges& changes) {
-    for (const auto id : changes.removed) {
-      removeConnections(id, changes);
-    }
-
-    for (const auto& [id, update] : changes.updated) {
-      removeConnections(id, changes);
-    }
-
-    const int radius =
-        1 + std::ceil(std::sqrt(2.0) * config.connection_ellipse_scale_factor);
-    for (const auto& [id, update] : changes.updated) {
-      for (int x = -radius; x <= radius; ++x) {
-        for (int y = -radius; y <= radius; ++y) {
-          const TileKey neighbor{update.tile[0] + x, update.tile[1] + y};
-          const auto found = footprints.find(neighbor);
-          if (found == footprints.end()) {
-            continue;
-          }
-
-          for (const auto& [other, attrs] : found->second) {
-            if (other == id || (changes.updated.count(other) && other < id)) {
-              continue;
-            }
-
-            spark_dsg::EdgeAttributes edge;
-            if (!shouldAddPlaceConnection(*update.attrs,
-                                          attrs,
-                                          config.place_overlap_threshold,
-                                          config.place_max_neighbor_z_diff,
-                                          edge)) {
-              continue;
-            }
-
-            changes.edges.emplace(std::minmax(id, other), edge.clone());
-            neighbors[id].insert(other);
-            neighbors[other].insert(id);
-          }
-        }
-      }
-    }
-  }
-
-  std::vector<Patch> fitCandidates(const TileKey& key,
-                                   const Tile& tile,
-                                   double resolution) const {
-    auto candidates = patches(tile, resolution);
-    for (auto& candidate : candidates) {
-      if (candidate.points.size() < config.min_final_place_points) {
+  //! Return only valid footprints clipped to the owning tile and within size limits.
+  std::vector<Patch> fitTilePatches(const TileIndex& tile_index,
+                                    const Tile& tile,
+                                    double cell_width) const {
+    const auto bands = rasterizeTile(tile, cell_width);
+    auto patches = buildCellPatches(bands);
+    const Eigen::Vector2d tile_min(tile_index.x * tile_width,
+                                   tile_index.y * tile_width);
+    const Eigen::Vector2d tile_max = tile_min + Eigen::Vector2d::Constant(tile_width);
+    std::vector<Patch> fitted;
+    fitted.reserve(patches.size());
+    for (auto& patch : patches) {
+      if (patch.support_points.size() < config.min_final_place_points) {
         continue;
       }
 
-      const Eigen::Vector2d tile_min(key[0] * tile_size, key[1] * tile_size);
-      const Eigen::Vector2d tile_max = tile_min + Eigen::Vector2d::Constant(tile_size);
-      if (!fitPatch(candidate, config.connection_ellipse_scale_factor) ||
+      // Borrowed seam support remains intact; only the footprint is tile-clipped.
+      patch.attrs.semantic_label = patch.label;
+      if (!fitSurfacePlace(patch.support_points,
+                           config.connection_ellipse_scale_factor,
+                           patch.attrs) ||
           !clipSurfacePlace(tile_min,
                             tile_max,
                             config.connection_ellipse_scale_factor,
-                            candidate.attrs) ||
-          surfacePlaceSize(candidate.attrs.boundary) > config.pure_final_place_size) {
-        candidate.attrs.boundary.clear();
+                            patch.attrs) ||
+          surfacePlaceSize(patch.attrs.boundary) > config.pure_final_place_size) {
         continue;
       }
+
+      fitted.push_back(std::move(patch));
     }
 
-    return candidates;
+    return fitted;
   }
 
-  std::map<size_t, NodeId> associate(const std::vector<Patch>& candidates,
-                                     const Tile& tile) const {
+  std::map<size_t, NodeId> matchPatches(const std::vector<Patch>& candidates,
+                                        const Tile& tile) const {
     std::vector<std::tuple<size_t, size_t, NodeId>> matches;
     for (size_t i = 0; i < candidates.size(); ++i) {
       const auto& candidate = candidates[i];
-      if (candidate.attrs.boundary.size() < 3) {
-        continue;
-      }
-
-      for (const auto& [id, old] : tile.patches) {
-        if (old.label != candidate.label ||
-            std::abs(old.attrs.position.z() - candidate.attrs.position.z()) >
+      for (const auto& [id, previous_patch] : tile.tracked_patches) {
+        if (previous_patch.label != candidate.label ||
+            std::abs(previous_patch.height - candidate.attrs.position.z()) >
                 config.place_max_neighbor_z_diff) {
           continue;
         }
 
         size_t overlap = 0;
-        for (const auto& cell : candidate.cells) {
-          overlap += old.cells.count(cell);
+        for (const auto& cell : candidate.support_cells) {
+          overlap += previous_patch.support_cells.count(cell);
         }
 
         if (overlap) {
@@ -414,6 +374,8 @@ struct SurfacePlaceExtractor::Impl {
       }
     }
 
+    // Greedy one-to-one matching preserves IDs for the strongest shared-cell
+    // support, independently of point count or changing hull vertices.
     std::sort(matches.rbegin(), matches.rend());
     std::map<size_t, NodeId> associations;
     std::set<NodeId> assigned;
@@ -426,32 +388,28 @@ struct SurfacePlaceExtractor::Impl {
     return associations;
   }
 
-  void collectUpdates(const TileKey& key,
-                      Tile& tile,
-                      std::vector<Patch>& candidates,
-                      const std::map<size_t, NodeId>& associations,
-                      uint64_t stamp,
-                      PlaceChanges& changes) {
+  void queueTileUpdates(const TileIndex& tile_index,
+                        Tile& tile,
+                        std::vector<Patch>& candidates,
+                        const std::map<size_t, NodeId>& associations,
+                        uint64_t stamp,
+                        PlaceChanges& changes) {
     std::set<NodeId> assigned;
     for (const auto& [index, id] : associations) {
       assigned.insert(id);
     }
 
-    for (const auto& [id, old] : tile.patches) {
+    for (const auto& [id, old] : tile.tracked_patches) {
       if (!assigned.count(id)) {
-        changes.updated.erase(id);
-        changes.removed.insert(id);
-        footprints[key].erase(id);
+        changes.node_updates.erase(id);
+        changes.node_removals.insert(id);
+        place_footprints[tile_index].erase(id);
       }
     }
 
-    tile.patches.clear();
+    tile.tracked_patches.clear();
     for (size_t i = 0; i < candidates.size(); ++i) {
       auto& candidate = candidates[i];
-      if (candidate.attrs.boundary.size() < 3) {
-        continue;
-      }
-
       const auto association = associations.find(i);
       const NodeId id = association == associations.end() ? static_cast<NodeId>(next_id)
                                                           : association->second;
@@ -459,72 +417,193 @@ struct SurfacePlaceExtractor::Impl {
         ++next_id;
       }
 
-      candidate.attrs.num_support_points = candidate.points.size();
+      candidate.attrs.num_support_points = candidate.support_points.size();
       candidate.attrs.max_extent = config.pure_final_place_size;
       candidate.attrs.last_update_time_ns = stamp;
-      candidate.attrs.is_active = !tile.active.empty();
+      // All patches in a tile share its activity flag, even when an individual
+      // patch has only archived support.
+      candidate.attrs.is_active = !tile.active_blocks.empty();
       auto published = std::make_unique<Place2dNodeAttributes>(candidate.attrs);
-      published->points = std::move(candidate.points);
-      changes.updated.insert_or_assign(id, PlaceUpdate{key, std::move(published)});
-      changes.removed.erase(id);
-      footprints[key].insert_or_assign(id, candidate.attrs);
-      tile.patches.emplace(id, std::move(candidate));
+      published->points = std::move(candidate.support_points);
+      changes.node_updates.insert_or_assign(
+          id, PlaceUpdate{tile_index, std::move(published)});
+      changes.node_removals.erase(id);
+      place_footprints[tile_index].insert_or_assign(id, candidate.attrs);
+      tile.tracked_patches.emplace(id,
+                                   TrackedPatch{candidate.label,
+                                                candidate.attrs.position.z(),
+                                                std::move(candidate.support_cells)});
     }
   }
 
-  void rebuild(uint64_t stamp, double resolution, PlaceChanges& changes) {
-    for (const auto& key : dirty) {
+  void rebuildDirtyTiles(uint64_t stamp, double cell_width, PlaceChanges& changes) {
+    for (const auto& tile_index : dirty_tiles) {
       ++tiles_rebuilt;
-      auto& tile = tiles.at(key);
-      auto candidates = fitCandidates(key, tile, resolution);
-      const auto associations = associate(candidates, tile);
-      collectUpdates(key, tile, candidates, associations, stamp, changes);
-      if (tile.active.empty()) {
-        tiles.erase(key);
+      auto& tile = active_tiles.at(tile_index);
+      auto candidates = fitTilePatches(tile_index, tile, cell_width);
+      const auto associations = matchPatches(candidates, tile);
+      queueTileUpdates(tile_index, tile, candidates, associations, stamp, changes);
+      if (tile.active_blocks.empty()) {
+        // The batch owns any final geometry; release raw support and matching
+        // state once every block contributing to this tile has left.
+        active_tiles.erase(tile_index);
       }
     }
 
-    dirty.clear();
+    dirty_tiles.clear();
+  }
+
+  std::set<NodeId> takePlaceNeighbors(NodeId id) {
+    auto node = place_neighbors.extract(id);
+    if (node.empty()) {
+      return {};
+    }
+
+    for (const auto other : node.mapped()) {
+      auto& adjacent = place_neighbors.at(other);
+      adjacent.erase(id);
+      if (adjacent.empty()) {
+        place_neighbors.erase(other);
+      }
+    }
+
+    return std::move(node.mapped());
+  }
+
+  void queueEdgeRemovals(NodeId id, PlaceChanges& changes) {
+    const auto previous = takePlaceNeighbors(id);
+    for (const auto other : previous) {
+      changes.edge_removals.insert(std::minmax(id, other));
+    }
+  }
+
+  void retireArchivedPlaces() {
+    // Retain active places and exactly one graph hop of archived neighbors.
+    std::set<NodeId> retained;
+    for (const auto& [key, places] : place_footprints) {
+      for (const auto& [id, attrs] : places) {
+        if (!attrs.is_active) {
+          continue;
+        }
+
+        retained.insert(id);
+        const auto adjacent = place_neighbors.find(id);
+        if (adjacent != place_neighbors.end()) {
+          retained.insert(adjacent->second.begin(), adjacent->second.end());
+        }
+      }
+    }
+
+    auto tile = place_footprints.begin();
+    while (tile != place_footprints.end()) {
+      auto place = tile->second.begin();
+      while (place != tile->second.end()) {
+        if (retained.count(place->first)) {
+          ++place;
+          continue;
+        }
+
+        // Retirement only releases local state; published graph history remains.
+        takePlaceNeighbors(place->first);
+        place = tile->second.erase(place);
+      }
+
+      if (tile->second.empty()) {
+        tile = place_footprints.erase(tile);
+      } else {
+        ++tile;
+      }
+    }
+  }
+
+  void updatePlaceConnections(PlaceChanges& changes) {
+    for (const auto id : changes.node_removals) {
+      queueEdgeRemovals(id, changes);
+    }
+
+    for (const auto& [id, update] : changes.node_updates) {
+      queueEdgeRemovals(id, changes);
+    }
+
+    // Only changed places need new incident edges; each updated pair is checked
+    // once. Tile lookup limits the search to nearby cached place footprints.
+    const int radius =
+        1 + std::ceil(std::sqrt(2.0) * config.connection_ellipse_scale_factor);
+    for (const auto& [id, update] : changes.node_updates) {
+      for (int x = -radius; x <= radius; ++x) {
+        for (int y = -radius; y <= radius; ++y) {
+          const TileIndex neighbor_tile{update.tile_index.x + x,
+                                        update.tile_index.y + y};
+          const auto found = place_footprints.find(neighbor_tile);
+          if (found == place_footprints.end()) {
+            continue;
+          }
+
+          for (const auto& [other_id, other_attrs] : found->second) {
+            if (other_id == id ||
+                (changes.node_updates.count(other_id) && other_id < id)) {
+              continue;
+            }
+
+            spark_dsg::EdgeAttributes edge;
+            if (!shouldAddPlaceConnection(*update.attrs,
+                                          other_attrs,
+                                          config.place_overlap_threshold,
+                                          config.place_max_neighbor_z_diff,
+                                          edge)) {
+              continue;
+            }
+
+            changes.edge_updates.emplace(std::minmax(id, other_id), edge.clone());
+            place_neighbors[id].insert(other_id);
+            place_neighbors[other_id].insert(id);
+          }
+        }
+      }
+    }
   }
 
   PlaceChanges computeChanges(const ActiveWindowOutput& msg) {
     tiles_rebuilt = 0;
+    const auto cell_width = msg.map().config.voxel_size;
     for (const auto& block : msg.map().getMeshLayer()) {
-      replace(block, msg.map().config.voxel_size);
+      replaceBlock(block, cell_width);
     }
 
+    // Match final observations while their blocks are still active, before
+    // archival can release a tile's identity support.
     PlaceChanges changes;
-    rebuild(msg.timestamp_ns, msg.map().config.voxel_size, changes);
-
+    rebuildDirtyTiles(msg.timestamp_ns, cell_width, changes);
     for (const auto& index : msg.archived) {
-      remove(index, true);
+      removeBlockSupport(index, SupportRemoval::Archive);
     }
 
-    rebuild(msg.timestamp_ns, msg.map().config.voxel_size, changes);
-    reconcile(changes);
-    retireArchived();
+    rebuildDirtyTiles(msg.timestamp_ns, cell_width, changes);
+    updatePlaceConnections(changes);
+    retireArchivedPlaces();
     return changes;
   }
 
+  //! Graph access is confined to applying the already computed mutation batch.
   void applyChanges(PlaceChanges& changes, SharedDsgInfo& dsg) const {
-    if (changes.updated.empty() && changes.removed.empty()) {
+    if (changes.node_updates.empty() && changes.node_removals.empty()) {
       return;
     }
 
     std::lock_guard<std::mutex> lock(dsg.mutex);
-    for (const auto& [source, target] : changes.removed_edges) {
+    for (const auto& [source, target] : changes.edge_removals) {
       dsg.graph->removeEdge(source, target);
     }
 
-    for (const auto id : changes.removed) {
+    for (const auto id : changes.node_removals) {
       dsg.graph->removeNode(id);
     }
 
-    for (auto& [id, update] : changes.updated) {
+    for (auto& [id, update] : changes.node_updates) {
       dsg.graph->addOrUpdateNode(config.layer, id, std::move(update.attrs));
     }
 
-    for (auto& [edge, attrs] : changes.edges) {
+    for (auto& [edge, attrs] : changes.edge_updates) {
       dsg.graph->insertEdge(edge.first, edge.second, std::move(attrs));
     }
   }
