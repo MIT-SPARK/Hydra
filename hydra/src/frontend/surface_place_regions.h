@@ -380,8 +380,6 @@ class SurfaceRegionGrowing {
     SurfaceRegionPatch patch;
     patch.attrs.position = candidate.point_sum / candidate.point_count;
     patch.attrs.semantic_label = candidate.label;
-    patch.attrs.num_support_points = candidate.point_count;
-    patch.attrs.max_extent = config_.pure_final_place_size;
     patch.attrs.is_active = candidate.active;
     if (!candidate.geometry->footprint.fillAttributes(
             config_.connection_ellipse_scale_factor, patch.attrs)) {

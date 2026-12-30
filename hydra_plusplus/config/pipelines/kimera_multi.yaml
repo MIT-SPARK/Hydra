@@ -21,7 +21,7 @@ backend:
     AGENTS: {type: UpdateAgentsCorrector}
   update_functors:
     objects: {type: UpdateMeshObjectsFunctor}
-    surface_places: {type: Update2dPlacesFunctor}
+    surface_places: {type: Update2dPlacesFunctor, pure_final_place_size: 5.0}
   pgmo:
     optimizer: {type: KimeraRpgoOptimizer, gnc: {inlier_probability: 0.9, mu_step: 1.6, max_iterations: 100}}
     covariance:

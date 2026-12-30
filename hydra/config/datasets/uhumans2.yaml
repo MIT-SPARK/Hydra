@@ -72,6 +72,7 @@ backend:
       type: UpdateMeshObjectsFunctor
     surface_places:
       type: Update2dPlacesFunctor
+      pure_final_place_size: 1
     places:
       type: UpdatePlacesFunctor
     traversability:

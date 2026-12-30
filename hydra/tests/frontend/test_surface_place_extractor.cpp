@@ -181,9 +181,7 @@ TEST(SurfacePlaceExtractor, DefaultDetectsRoomFloor) {
   for (const auto& node : layer->nodes()) {
     const auto& attrs = node.attributes<Place2dNodeAttributes>();
     EXPECT_LE(surfacePlaceSize(attrs.boundary), 3.0);
-    ASSERT_TRUE(attrs.num_support_points.has_value());
-    support += *attrs.num_support_points;
-    EXPECT_EQ(attrs.max_extent, 3.0);
+    support += attrs.points.size();
   }
 
   EXPECT_EQ(support, points.size());
@@ -204,7 +202,6 @@ TEST(SurfacePlaceExtractor, ArchivesWithoutRefitting) {
   EXPECT_TRUE(archived.at(id).semantic_feature.isApprox(Eigen::Vector2f(1, 2)));
   EXPECT_EQ(archived.at(id).boundary, initial.at(id).boundary);
   EXPECT_EQ(archived.at(id).points, initial.at(id).points);
-  EXPECT_EQ(archived.at(id).num_support_points, initial.at(id).num_support_points);
   EXPECT_EQ(detector.extractor.regionsRebuilt(), 0u);
   EXPECT_EQ(detector.extractor.retainedVertices(), 0u);
 }
@@ -567,14 +564,14 @@ TEST(SurfacePlaceExtractor, UpdatesWeightedCentroid) {
   const auto id = places.begin()->first;
   EXPECT_TRUE(
       places.at(id).position.isApprox(Eigen::Vector3d(0.084, 0.05, 0.0084), 1e-6));
-  EXPECT_EQ(places.at(id).num_support_points, 10u);
+  EXPECT_EQ(places.at(id).points.size(), 10u);
   detector.step({{0, {{0.05f, 0.05f, 0.005f}}}});
   places = detector.places();
   ASSERT_EQ(places.size(), 1u);
   ASSERT_TRUE(places.count(id));
   EXPECT_TRUE(
       places.at(id).position.isApprox(Eigen::Vector3d(0.15, 0.05, 0.015), 1e-6));
-  EXPECT_EQ(places.at(id).num_support_points, 3u);
+  EXPECT_EQ(places.at(id).points.size(), 3u);
 }
 
 }  // namespace hydra

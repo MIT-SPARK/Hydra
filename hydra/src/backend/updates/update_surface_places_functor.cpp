@@ -70,7 +70,6 @@ bool fitMergedGeometry(const SceneGraph& graph,
     return false;
   }
 
-  auto limit = first->max_extent.value_or(config.pure_final_place_size);
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   size_t count = 0;
   std::vector<Eigen::Vector3d> boundary;
@@ -80,16 +79,14 @@ bool fitMergedGeometry(const SceneGraph& graph,
       return false;
     }
 
-    const auto weight = source->num_support_points.value_or(1);
-    const auto bound = source->max_extent.value_or(config.pure_final_place_size);
-    if (!std::isfinite(bound) || bound <= 0 || !source->position.allFinite() ||
-        !weight || weight > std::numeric_limits<size_t>::max() - count) {
+    const auto weight = source->points.size();
+    if (!source->position.allFinite() || !weight ||
+        weight > std::numeric_limits<size_t>::max() - count) {
       return false;
     }
 
     sum += static_cast<double>(weight) * source->position;
     count += weight;
-    limit = std::min(limit, bound);
     boundary.insert(boundary.end(), source->boundary.begin(), source->boundary.end());
   }
 
@@ -97,12 +94,11 @@ bool fitMergedGeometry(const SceneGraph& graph,
   if (!attrs.position.allFinite() ||
       !fitSurfacePlaceBoundary(
           boundary, config.connection_ellipse_scale_factor, attrs) ||
-      surfacePlaceSize(attrs.boundary) > static_cast<float>(limit)) {
+      surfacePlaceSize(attrs.boundary) >
+          static_cast<float>(config.pure_final_place_size)) {
     return false;
   }
 
-  attrs.num_support_points = count;
-  attrs.max_extent = limit;
   return true;
 }
 
@@ -120,6 +116,7 @@ void declare_config(Update2dPlacesFunctor::Config& config) {
   field(config.pure_final_place_size, "pure_final_place_size", "m");
   field(config.merge_proposer, "merge_proposer");
   check(config.pure_final_place_size, GT, 0.0, "pure_final_place_size");
+  checkCondition(std::isfinite(config.pure_final_place_size), "finite place size");
   check(config.connection_ellipse_scale_factor,
         GT,
         0.0,
@@ -225,9 +222,7 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from,
 
   auto boundary = from.boundary;
   boundary.insert(boundary.end(), to.boundary.begin(), to.boundary.end());
-  const auto limit = std::min(from.max_extent.value_or(config.pure_final_place_size),
-                              to.max_extent.value_or(config.pure_final_place_size));
-  return surfacePlaceSize(boundary) <= static_cast<float>(limit);
+  return surfacePlaceSize(boundary) <= static_cast<float>(config.pure_final_place_size);
 }
 
 spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
