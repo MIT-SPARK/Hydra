@@ -40,8 +40,9 @@ bool fitEllipse(const cv::RotatedRect& rect,
 cv::RotatedRect rectangle(const std::vector<Eigen::Vector3d>& boundary) {
   std::vector<cv::Point2f> points;
   points.reserve(boundary.size());
+  const auto& origin = boundary.front();
   for (const auto& point : boundary) {
-    points.emplace_back(point.x(), point.y());
+    points.emplace_back(point.x() - origin.x(), point.y() - origin.y());
   }
 
   return cv::minAreaRect(points);
@@ -57,6 +58,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
     return false;
   }
 
+  const Eigen::Vector2d origin = points.front().head<2>().cast<double>();
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   std::vector<cv::Point2f> projected;
   projected.reserve(points.size());
@@ -65,7 +67,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
       return false;
     }
 
-    projected.emplace_back(point.x(), point.y());
+    projected.emplace_back(point.x() - origin.x(), point.y() - origin.y());
     sum += point.cast<double>();
   }
 
@@ -90,6 +92,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
     return false;
   }
 
+  fitted.ellipse_centroid.head<2>() += origin;
   attrs.position = fitted.position;
   attrs.boundary = std::move(fitted.boundary);
   attrs.ellipse_centroid = fitted.ellipse_centroid;
@@ -97,52 +100,6 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
   attrs.ellipse_matrix_expand = fitted.ellipse_matrix_expand;
 
   return true;
-}
-
-bool clipSurfacePlace(const Eigen::Vector2d& min,
-                      const Eigen::Vector2d& max,
-                      double ellipse_scale,
-                      spark_dsg::Place2dNodeAttributes& attrs) {
-  auto boundary = attrs.boundary;
-  for (int axis = 0; axis < 2; ++axis) {
-    for (const bool lower : {true, false}) {
-      if (boundary.empty()) {
-        return false;
-      }
-
-      const auto limit = lower ? min[axis] : max[axis];
-      const auto inside = [&](const auto& point) {
-        return lower ? point[axis] >= limit : point[axis] <= limit;
-      };
-      std::vector<Eigen::Vector3d> clipped;
-      auto previous = boundary.back();
-      for (const auto& current : boundary) {
-        if (inside(previous) != inside(current)) {
-          const auto fraction =
-              (limit - previous[axis]) / (current[axis] - previous[axis]);
-          Eigen::Vector3d intersection = previous + fraction * (current - previous);
-          intersection[axis] = limit;
-          clipped.push_back(intersection);
-        }
-
-        if (inside(current)) {
-          clipped.push_back(current);
-        }
-
-        previous = current;
-      }
-
-      boundary = std::move(clipped);
-    }
-  }
-
-  std::vector<Eigen::Vector3f> points;
-  points.reserve(boundary.size());
-  for (const auto& point : boundary) {
-    points.push_back(point.cast<float>());
-  }
-
-  return fitSurfacePlace(points, ellipse_scale, attrs);
 }
 
 double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary) {
@@ -159,6 +116,18 @@ bool shouldAddPlaceConnection(const spark_dsg::Place2dNodeAttributes& lhs,
                               double overlap_threshold,
                               double max_height_difference,
                               spark_dsg::EdgeAttributes& edge) {
+  if (std::abs(lhs.position.z() - rhs.position.z()) >= max_height_difference) {
+    return false;
+  }
+
+  const Eigen::Vector2d distance =
+      (lhs.ellipse_centroid - rhs.ellipse_centroid).head<2>().cwiseAbs();
+  const Eigen::Vector2d reach = lhs.ellipse_matrix_expand.rowwise().norm() +
+                                rhs.ellipse_matrix_expand.rowwise().norm();
+  if (overlap_threshold >= 0 && (distance.array() > reach.array()).any()) {
+    return false;
+  }
+
   const auto overlap =
       ellipse::getEllipsoidTransverseOverlapDistance(lhs.ellipse_matrix_compress,
                                                      lhs.ellipse_centroid.head(2),
@@ -166,8 +135,7 @@ bool shouldAddPlaceConnection(const spark_dsg::Place2dNodeAttributes& lhs,
                                                      rhs.ellipse_centroid.head(2));
   edge.weight = overlap;
   edge.weighted = true;
-  return overlap > overlap_threshold &&
-         std::abs(lhs.position.z() - rhs.position.z()) < max_height_difference;
+  return overlap > overlap_threshold;
 }
 
 }  // namespace hydra

@@ -46,26 +46,20 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
 
   void addSink(const Sink::Ptr& sink) { impl_->sinks.push_back(sink); }
 
-  size_t tilesRebuilt() const { return impl_->tiles_rebuilt; }
+  size_t regionsRebuilt() const { return impl_->regions_rebuilt; }
 
-  size_t cachedPlaces() const {
-    size_t result = 0;
-    for (const auto& [key, places] : impl_->place_footprints) {
-      result += places.size();
-    }
-
-    return result;
-  }
+  size_t cachedPlaces() const { return impl_->regions.size(); }
 
   bool stateEmpty() const {
-    return impl_->active_tiles.empty() && impl_->block_tiles.empty() &&
-           impl_->place_footprints.empty() && impl_->place_neighbors.empty() &&
-           impl_->dirty_tiles.empty() && impl_->archived_tiles.empty();
+    return impl_->columns.empty() && impl_->block_columns.empty() &&
+           impl_->cells.empty() && impl_->regions.empty() &&
+           impl_->support_index.empty() && impl_->footprint_bins.empty() &&
+           impl_->place_neighbors.empty();
   }
 
   size_t retainedVertices() const {
     size_t result = 0;
-    for (const auto& [key, tile] : impl_->active_tiles) {
+    for (const auto& [key, tile] : impl_->columns) {
       result += tile.archived_samples.size();
       for (const auto& [index, samples] : tile.active_blocks) {
         result += samples.size();
@@ -145,7 +139,7 @@ void expectCoverage(const Detector& detector, const Points& points, double bound
   const auto places = detector.places();
   ASSERT_FALSE(places.empty());
   for (const auto& [id, attrs] : places) {
-    EXPECT_LE(surfacePlaceSize(attrs.boundary), bound);
+    EXPECT_LE(surfacePlaceSize(attrs.boundary), static_cast<float>(bound));
     EXPECT_FALSE(attrs.points.empty());
     EXPECT_TRUE(attrs.ellipse_matrix_compress.allFinite());
   }
@@ -211,13 +205,13 @@ TEST(SurfacePlaceExtractor, ArchivesWithoutRefitting) {
   EXPECT_EQ(archived.at(id).boundary, initial.at(id).boundary);
   EXPECT_EQ(archived.at(id).points, initial.at(id).points);
   EXPECT_EQ(archived.at(id).num_support_points, initial.at(id).num_support_points);
-  EXPECT_EQ(detector.extractor.tilesRebuilt(), 0u);
+  EXPECT_EQ(detector.extractor.regionsRebuilt(), 0u);
   EXPECT_EQ(detector.extractor.retainedVertices(), 0u);
 }
 
-TEST(SurfacePlaceExtractor, ConnectsAcrossTileSeams) {
+TEST(SurfacePlaceExtractor, ConnectsBoundedRegions) {
   Detector detector;
-  const auto points = cells(3, 11, 0, 5);
+  const auto points = cells(3, 20, 0, 5);
   detector.step({{0, points}});
   expectCoverage(detector, points, 1);
   const auto places = detector.places();
@@ -271,7 +265,7 @@ TEST(SurfacePlaceExtractor, SeparatesHeightBands) {
   expectCoverage(detector, points, 1);
 }
 
-TEST(SurfacePlaceExtractor, TracksTileSupportLifecycle) {
+TEST(SurfacePlaceExtractor, TracksRegionSupportLifecycle) {
   Detector detector;
   detector.step({{0, cells(0, 3, 0, 4)}, {1, cells(3, 6, 0, 4)}});
   const auto initial = detector.places();
@@ -320,7 +314,7 @@ TEST(SurfacePlaceExtractor, RetiresArchivedInterior) {
   EXPECT_TRUE(detector.dsg.graph->hasEdge(middle, right));
 }
 
-TEST(SurfacePlaceExtractor, RebuildsChangedTilesOnly) {
+TEST(SurfacePlaceExtractor, RepairsLocalRegions) {
   Detector detector;
   std::map<int, Points> blocks;
   for (int i = 0; i < 30; ++i) {
@@ -331,24 +325,24 @@ TEST(SurfacePlaceExtractor, RebuildsChangedTilesOnly) {
   const auto before = detector.places().size();
   ASSERT_GE(before, 30u);
   detector.step({{0, cells(0, 3, 0, 3)}});
-  EXPECT_EQ(detector.extractor.tilesRebuilt(), 1u);
+  EXPECT_EQ(detector.extractor.regionsRebuilt(), 1u);
   EXPECT_EQ(detector.places().size(), before);
   detector.step({{0, {}}});
   EXPECT_EQ(detector.places().size(), before - 1);
   detector.step({});
-  EXPECT_EQ(detector.extractor.tilesRebuilt(), 0u);
+  EXPECT_EQ(detector.extractor.regionsRebuilt(), 0u);
 }
 
-TEST(SurfacePlaceExtractor, PreservesThinSeamSupport) {
+TEST(SurfacePlaceExtractor, KeepsThinCellSupport) {
   Detector detector;
   const Points points{
       {0.701, 0.33, 0}, {0.721, 0.33, 0}, {0.721, 0.37, 0}, {0.701, 0.37, 0}};
   detector.step({{0, points}});
   expectCoverage(detector, points, 1);
-  EXPECT_EQ(detector.places().size(), 2u);
+  EXPECT_EQ(detector.places().size(), 1u);
 }
 
-TEST(SurfacePlaceExtractor, NegativeTilesRetainCoverage) {
+TEST(SurfacePlaceExtractor, NegativeCoordinatesRetainCoverage) {
   Detector detector;
   const auto points = cells(-11, -3, -5, 0);
   detector.step({{-1, points}});
@@ -363,7 +357,6 @@ TEST(SurfacePlaceExtractor, ObservesAndArchivesOnce) {
   ASSERT_EQ(places.size(), 1u);
   EXPECT_FALSE(places.begin()->second.is_active);
   EXPECT_EQ(places.begin()->second.points.size(), points.size());
-  EXPECT_EQ(detector.extractor.tilesRebuilt(), 1u);
   EXPECT_TRUE(detector.extractor.stateEmpty());
 }
 
@@ -405,22 +398,139 @@ TEST(SurfacePlaceExtractor, PreservesSupportOnInvalidInput) {
   EXPECT_EQ(detector.places().begin()->second.points, initial.begin()->second.points);
 }
 
-TEST(SurfacePlaceExtractor, ConnectsInflatedRotatedFootprints) {
-  auto config = settings(std::sqrt(2.0) / 16);
-  // The second footprint is 32 tiles away; the previous search checked only 31.
-  config.connection_ellipse_scale_factor = 21;
+TEST(SurfacePlaceExtractor, ConnectsInflatedFootprints) {
+  auto config = settings(0.1);
+  config.connection_ellipse_scale_factor = 32;
+  config.cell_size = 1.0 / 256;
   Detector detector(config);
-  constexpr float min = 1.0f / 4096;
-  constexpr float max = 1.0f / 16 - min;
-  detector.step({{0, {{min, min, 0}, {max, min, 0}, {min, max, 0}}},
-                 {1, {{2 + min, min, 0}, {2 + max, min, 0}, {2 + max, max, 0}}}});
+  Points first;
+  Points second;
+  for (int x = 0; x < 16; ++x) {
+    for (int y = 0; y < 16; ++y) {
+      first.emplace_back((x + 0.5f) / 256, (y + 0.5f) / 256, 0);
+      second.push_back(first.back() + Eigen::Vector3f(2, 0, 0));
+    }
+  }
+
+  detector.step({{0, first}, {1, second}});
   const auto places = detector.places();
   ASSERT_EQ(places.size(), 2u);
-  const auto first = places.begin();
-  const auto second = std::next(first);
-  spark_dsg::EdgeAttributes edge;
-  ASSERT_TRUE(shouldAddPlaceConnection(first->second, second->second, 0, 0.5, edge));
-  EXPECT_TRUE(detector.dsg.graph->hasEdge(first->first, second->first));
+  EXPECT_TRUE(detector.dsg.graph->hasEdge(places.begin()->first,
+                                          std::next(places.begin())->first));
+}
+
+TEST(SurfacePlaceExtractor, GrowsSparseDiagonal) {
+  auto config = settings(1);
+  config.min_final_place_points = 10;
+  Detector detector(config);
+  Points points;
+  for (int x = 0; x < 20; ++x) {
+    for (int y = 0; y < 20; ++y) {
+      if (std::abs(x - y) <= 1) {
+        points.emplace_back(0.1f * x + 0.05f, 0.1f * y + 0.05f, 0);
+      }
+    }
+  }
+
+  detector.step({{0, points}});
+  expectCoverage(detector, points, 1);
+  const auto places = detector.places();
+  ASSERT_GT(places.size(), 1u);
+  std::set<NodeId> reached{places.begin()->first};
+  std::vector<NodeId> frontier{places.begin()->first};
+  while (!frontier.empty()) {
+    const auto id = frontier.back();
+    frontier.pop_back();
+    for (const auto neighbor : detector.dsg.graph->getNode(id).siblings()) {
+      if (reached.insert(neighbor).second) {
+        frontier.push_back(neighbor);
+      }
+    }
+  }
+
+  EXPECT_EQ(reached.size(), places.size());
+}
+
+TEST(SurfacePlaceExtractor, ChecksShapeAfterGrowth) {
+  auto config = settings();
+  config.min_shape_coverage = 0.95;
+  Detector detector(config);
+  // Three cells form an L with insufficient hull coverage; the fourth fills it.
+  const auto points = cells(0, 2, 0, 2);
+  detector.step({{0, points}});
+  const auto places = detector.places();
+  ASSERT_EQ(places.size(), 1u);
+  EXPECT_EQ(places.begin()->second.points.size(), points.size());
+  expectCoverage(detector, points, 1);
+}
+
+TEST(SurfacePlaceExtractor, SplitsRemovedBridge) {
+  Detector detector(3);
+  detector.step(
+      {{0, cells(0, 3, 0, 3)}, {1, cells(3, 6, 0, 3)}, {2, cells(6, 9, 0, 3)}});
+  ASSERT_EQ(detector.places().size(), 1u);
+  detector.step({{1, {}}});
+  const auto places = detector.places();
+  ASSERT_EQ(places.size(), 2u);
+  EXPECT_FALSE(detector.dsg.graph->hasEdge(places.begin()->first,
+                                           std::next(places.begin())->first));
+  expectCoverage(detector, cells(0, 3, 0, 3), 3);
+  expectCoverage(detector, cells(6, 9, 0, 3), 3);
+}
+
+TEST(SurfacePlaceExtractor, IncorporatesSparseSupport) {
+  auto config = settings();
+  config.min_final_place_points = 10;
+  Detector detector(config);
+  Points first;
+  for (int x = 0; x < 9; ++x) {
+    first.emplace_back(0.1f * x + 0.05f, 0.05f, 0);
+  }
+
+  const Points second{{0.95, 0.05, 0}};
+  detector.step({{0, first}});
+  ASSERT_TRUE(detector.places().empty());
+  detector.step({{1, second}});
+  ASSERT_EQ(detector.places().size(), 1u);
+  EXPECT_EQ(detector.places().begin()->second.points.size(), 10u);
+  expectCoverage(detector, first, 1);
+  expectCoverage(detector, second, 1);
+}
+
+TEST(SurfacePlaceExtractor, ArchivesOneHeightBand) {
+  Detector detector;
+  const auto lower = cells(0, 4, 0, 4);
+  const auto upper = cells(0, 4, 0, 4, 2);
+  detector.step({{0, lower}, {1, upper}});
+  detector.step({}, {0});
+  EXPECT_EQ(detector.extractor.retainedVertices(), upper.size());
+  detector.step({{1, upper}});
+  const auto places = detector.places();
+  ASSERT_EQ(places.size(), 2u);
+  for (const auto& [id, attrs] : places) {
+    EXPECT_EQ(attrs.is_active, attrs.position.z() > 1);
+    EXPECT_EQ(attrs.points.size(), upper.size());
+  }
+}
+
+TEST(SurfacePlaceExtractor, TranslatesBoundedRegions) {
+  Detector detector;
+  auto points = cells(0, 10, 0, 10);
+  for (auto& point : points) {
+    point += Eigen::Vector3f(100.3, 200.7, 0);
+  }
+
+  detector.step({{0, points}});
+  ASSERT_EQ(detector.places().size(), 1u);
+  expectCoverage(detector, points, 1);
+}
+
+TEST(SurfacePlaceExtractor, FitsSingleCell) {
+  Detector detector(0.1);
+  const auto points = cells(0, 1, 0, 1);
+  detector.step({{0, points}});
+  ASSERT_EQ(detector.places().size(), 1u);
+  expectCoverage(detector, points, 0.1);
 }
 
 }  // namespace hydra

@@ -5,25 +5,29 @@
 #include <hydra/places/2d_places/place_geometry.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <cmath>
+
 namespace hydra {
 namespace {
 
 using spark_dsg::NodeId;
 using spark_dsg::Place2dNodeAttributes;
 
-std::unique_ptr<Place2dNodeAttributes> patch(double x,
-                                             double y,
-                                             double z,
-                                             double width = 1.5) {
+std::unique_ptr<Place2dNodeAttributes> patch(
+    double x, double y, double z, double width = 1.5, double depth = 1) {
   auto attrs = std::make_unique<Place2dNodeAttributes>();
   const float dx = width / 2;
   const float center_x = x;
   const float center_y = y;
   const float height = z;
-  const std::vector<Eigen::Vector3f> points{{center_x - dx, center_y - 0.5f, height},
-                                            {center_x + dx, center_y - 0.5f, height},
-                                            {center_x + dx, center_y + 0.5f, height},
-                                            {center_x - dx, center_y + 0.5f, height}};
+  std::vector<Eigen::Vector3f> points;
+  for (int i = 0; i <= std::lround(width / 0.05); ++i) {
+    for (int j = 0; j <= std::lround(depth / 0.05); ++j) {
+      points.emplace_back(
+          center_x - dx + 0.05f * i, center_y - depth / 2 + 0.05f * j, height);
+    }
+  }
+
   EXPECT_TRUE(fitSurfacePlace(points, 1, *attrs));
   attrs->points = points;
   attrs->semantic_label = 1;
@@ -48,11 +52,11 @@ TEST(Update2dPlacesFunctor, PreservesSupportAndSizeBound) {
   const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
   ASSERT_NE(merged, nullptr);
   const auto& attrs = dynamic_cast<const Place2dNodeAttributes&>(*merged);
-  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(1, 0, 0)));
+  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(1, 0, 0), 1e-6));
   EXPECT_EQ(attrs.num_support_points, 16u);
-  ASSERT_EQ(attrs.points.size(), 8u);
+  EXPECT_EQ(attrs.points.size(), 2 * 31 * 21);
   EXPECT_TRUE(attrs.points.front().isApprox(Eigen::Vector3f(0, -0.5, 0)));
-  EXPECT_TRUE(attrs.points.back().isApprox(Eigen::Vector3f(1, 0.5, 0)));
+  EXPECT_TRUE(attrs.points.back().isApprox(Eigen::Vector3f(2.5, 0.5, 0)));
   EXPECT_EQ(attrs.max_extent, 2.5);
 }
 
@@ -179,6 +183,42 @@ TEST(Update2dPlacesFunctor, UsesFallbackForMissingBound) {
   Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
   EXPECT_FALSE(functor.canMerge(*dsg.graph, {0, 1}));
   EXPECT_FALSE(functor.canMerge(*dsg.graph, {1, 0}));
+}
+
+TEST(Update2dPlacesFunctor, RejectsUnsupportedMergedHull) {
+  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+  auto first = patch(0.5, 0.1, 0, 1, 0.2);
+  auto second = patch(0.1, 0.5, 0, 0.2, 1);
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(first));
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(second));
+  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
+  EXPECT_FALSE(functor.canMerge(*dsg.graph, {0, 1}));
+  EXPECT_EQ(functor.mergeAttributes(*dsg.graph, {0, 1}), nullptr);
+}
+
+TEST(Update2dPlacesFunctor, RejectsDisconnectedSupport) {
+  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+  auto first = patch(0, 0, 0);
+  auto second = patch(1.7, 0, 0);
+  first->max_extent = 4;
+  second->max_extent = 4;
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(first));
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(second));
+  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
+  EXPECT_FALSE(functor.canMerge(*dsg.graph, {0, 1}));
+  EXPECT_EQ(functor.mergeAttributes(*dsg.graph, {0, 1}), nullptr);
+}
+
+TEST(Update2dPlacesFunctor, PreservesCellAdjacency) {
+  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, patch(0.05, 0, 0, 0.1));
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, patch(0.15, 0, 0, 0.1));
+  dsg.graph->insertEdge(0, 1);
+  Update2dPlacesFunctor::Config config;
+  config.connection_overlap_threshold = 1;
+  Update2dPlacesFunctor functor(config);
+  functor.cleanup(nullptr, dsg);
+  EXPECT_TRUE(dsg.graph->hasEdge(0, 1));
 }
 
 }  // namespace hydra

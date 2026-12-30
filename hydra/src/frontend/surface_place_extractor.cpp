@@ -62,6 +62,8 @@ void declare_config(SurfacePlaceExtractor::Config& config) {
   field(config.layer, "layer");
   field<CharConversion>(config.prefix, "prefix");
   field(config.pure_final_place_size, "pure_final_place_size", "m");
+  field(config.cell_size, "cell_size", "m");
+  field(config.min_shape_coverage, "min_shape_coverage");
   field(config.min_final_place_points, "min_final_place_points");
   field(config.place_overlap_threshold, "place_overlap_threshold");
   field(config.place_max_neighbor_z_diff, "place_max_neighbor_z_diff", "m");
@@ -73,14 +75,20 @@ void declare_config(SurfacePlaceExtractor::Config& config) {
         GT,
         0.0,
         "connection_ellipse_scale_factor");
+  check(config.cell_size, GT, 0.0, "cell_size");
+  check(config.cell_size, LE, config.pure_final_place_size, "cell_size");
+  check(config.min_shape_coverage, GT, 0.0, "min_shape_coverage");
+  check(config.min_shape_coverage, LE, 1.0, "min_shape_coverage");
+  checkCondition(std::isfinite(config.cell_size), "finite cell size");
   check(config.min_final_place_points, GE, 3, "min_final_place_points");
   checkCondition(std::isfinite(config.pure_final_place_size), "finite place size");
   checkCondition(std::isfinite(config.place_max_neighbor_z_diff),
                  "finite height threshold");
   checkCondition(std::isfinite(config.connection_ellipse_scale_factor),
                  "finite ellipse scale");
-  const auto radius = 1 + std::ceil(2 * config.connection_ellipse_scale_factor);
-  checkCondition(radius <= std::numeric_limits<int>::max(),
+  const auto radius =
+      1 + std::ceil(std::sqrt(2.0) * (1 + config.connection_ellipse_scale_factor));
+  checkCondition(radius < std::numeric_limits<int>::max(),
                  "connection search radius fits an integer");
 }
 

@@ -11,12 +11,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      spark_dsg::Place2dNodeAttributes& attrs,
                      bool compute_centroid = true);
 
-bool clipSurfacePlace(const Eigen::Vector2d& min,
-                      const Eigen::Vector2d& max,
-                      double ellipse_scale,
-                      spark_dsg::Place2dNodeAttributes& attrs);
-
-//! Longest side of the minimum-area XY rectangle; zero for an empty boundary.
+//! Longest XY rectangle side at float precision; zero for an empty boundary.
 double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary);
 
 bool shouldAddPlaceConnection(const spark_dsg::Place2dNodeAttributes& lhs,

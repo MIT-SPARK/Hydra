@@ -55,6 +55,10 @@ class SurfacePlaceExtractor : public GraphBuilderFunctor {
     std::string layer = spark_dsg::DsgLayers::MESH_PLACES;
     char prefix = 'Q';
     double pure_final_place_size = 3;
+    //! Support cell width in meters; match the backend surface updater.
+    double cell_size = 0.1;
+    //! Minimum occupied-cell fraction of a completed region's convex hull.
+    double min_shape_coverage = 0.75;
     size_t min_final_place_points = 10;
     double place_overlap_threshold = 0.1;
     double place_max_neighbor_z_diff = 0.5;
