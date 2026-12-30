@@ -616,23 +616,24 @@ struct SurfacePlaceExtractor::Impl {
         }
 
         const auto& other = regions.at(other_id);
-        auto edge = std::make_unique<spark_dsg::EdgeAttributes>();
+        spark_dsg::EdgeAttributes edge;
         if (!shouldAddPlaceConnection(region.attrs,
                                       other.attrs,
                                       config.place_overlap_threshold,
                                       config.place_max_neighbor_z_diff,
-                                      *edge)) {
+                                      edge)) {
           if (!candidates.adjacent.count(other_id) ||
               !adjacentSurfaceSupport(
                   region.support, other.support, config.place_max_neighbor_z_diff)) {
             continue;
           }
 
-          edge->weighted = true;
-          edge->weight = config.cell_size;
+          edge.weighted = true;
+          edge.weight = config.cell_size;
         }
 
-        changes.edge_updates.emplace(PlaceEdge(id, other_id), std::move(edge));
+        changes.edge_updates.emplace(PlaceEdge(id, other_id),
+                                     std::make_unique<spark_dsg::EdgeAttributes>(edge));
         place_neighbors[id].insert(other_id);
         place_neighbors[other_id].insert(id);
       }
