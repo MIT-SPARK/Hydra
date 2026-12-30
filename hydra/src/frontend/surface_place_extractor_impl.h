@@ -609,8 +609,8 @@ struct SurfacePlaceExtractor::Impl {
 
     // Only changed places need new incident edges; each updated pair is checked
     // once. Tile lookup limits the search to nearby cached place footprints.
-    const int radius =
-        1 + std::ceil(std::sqrt(2.0) * config.connection_ellipse_scale_factor);
+    // Each ellipse reaches at most scale * tile_width from its center.
+    const int radius = 1 + std::ceil(2 * config.connection_ellipse_scale_factor);
     for (const auto& [id, update] : changes.node_updates) {
       if (!update.geometry_changed) {
         continue;

@@ -77,8 +77,10 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
 };
 
 struct Detector {
-  explicit Detector(double bound = 1)
-      : extractor(settings(bound), {1, 2}), dsg(SharedDsgInfo::Config{}) {}
+  explicit Detector(double bound = 1) : Detector(settings(bound)) {}
+
+  explicit Detector(const SurfacePlaceExtractor::Config& config)
+      : extractor(config, {1, 2}), dsg(SharedDsgInfo::Config{}) {}
 
   TestSurfacePlaceExtractor extractor;
   SharedDsgInfo dsg;
@@ -401,6 +403,24 @@ TEST(SurfacePlaceExtractor, PreservesSupportOnInvalidInput) {
   EXPECT_EQ(detector.extractor.retainedVertices(), retained);
   EXPECT_EQ(detector.places().begin()->first, initial.begin()->first);
   EXPECT_EQ(detector.places().begin()->second.points, initial.begin()->second.points);
+}
+
+TEST(SurfacePlaceExtractor, ConnectsInflatedRotatedFootprints) {
+  auto config = settings(std::sqrt(2.0) / 16);
+  // The second footprint is 32 tiles away; the previous search checked only 31.
+  config.connection_ellipse_scale_factor = 21;
+  Detector detector(config);
+  constexpr float min = 1.0f / 4096;
+  constexpr float max = 1.0f / 16 - min;
+  detector.step({{0, {{min, min, 0}, {max, min, 0}, {min, max, 0}}},
+                 {1, {{2 + min, min, 0}, {2 + max, min, 0}, {2 + max, max, 0}}}});
+  const auto places = detector.places();
+  ASSERT_EQ(places.size(), 2u);
+  const auto first = places.begin();
+  const auto second = std::next(first);
+  spark_dsg::EdgeAttributes edge;
+  ASSERT_TRUE(shouldAddPlaceConnection(first->second, second->second, 0, 0.5, edge));
+  EXPECT_TRUE(detector.dsg.graph->hasEdge(first->first, second->first));
 }
 
 }  // namespace hydra
