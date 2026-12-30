@@ -41,10 +41,6 @@ bool fitSurfaceSupport(const SurfaceSupport& support,
 //! Occupied cell area divided by convex hull area; zero for empty support.
 double surfaceSupportCoverage(const SurfaceSupport& support);
 
-//! Check connected support whose complete observed Z spread is bounded.
-bool connectedSurfaceSupport(const SurfaceSupport& support,
-                             double max_height_difference);
-
 //! Check shared or edge-adjacent support with compatible observed heights.
 bool adjacentSurfaceSupport(const SurfaceSupport& lhs,
                             const SurfaceSupport& rhs,

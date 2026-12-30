@@ -62,10 +62,6 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
     double connection_ellipse_scale_factor = 1.0;
     //! Longest side allowed for the complete merged footprint in meters.
     double pure_final_place_size = 3.0;
-    //! Support cell width in meters; match the frontend surface extractor.
-    double cell_size = 0.1;
-    //! Minimum occupied-cell fraction of the merged region's convex hull.
-    double min_shape_coverage = 0.75;
     //! Association strategy for finding matches to active nodes
     MergeProposer::Config merge_proposer = {AssociationConfig{SemanticAssociation{}}};
   } const config;

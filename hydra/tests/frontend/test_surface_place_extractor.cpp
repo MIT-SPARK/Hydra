@@ -59,9 +59,9 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
 
   size_t retainedVertices() const {
     size_t result = 0;
-    for (const auto& [key, tile] : impl_->columns) {
-      result += tile.archived_samples.size();
-      for (const auto& [index, samples] : tile.active_blocks) {
+    for (const auto& [key, column] : impl_->columns) {
+      result += column.archived_samples.size();
+      for (const auto& [index, samples] : column.active_blocks) {
         result += samples.size();
       }
     }
@@ -221,7 +221,10 @@ TEST(SurfacePlaceExtractor, ConnectsBoundedRegions) {
   ASSERT_TRUE(detector.dsg.graph->hasEdge(first->first, second->first));
   const auto& edge = *detector.dsg.graph->getEdge(first->first, second->first).info;
   EXPECT_TRUE(edge.weighted);
-  EXPECT_GT(edge.weight, 0);
+  spark_dsg::EdgeAttributes expected;
+  ASSERT_TRUE(
+      shouldAddPlaceConnection(first->second, second->second, 0, 0.5, expected));
+  EXPECT_DOUBLE_EQ(edge.weight, expected.weight);
   EXPECT_FALSE(detector.dsg.graph->hasMesh());
 }
 
@@ -531,6 +534,24 @@ TEST(SurfacePlaceExtractor, FitsSingleCell) {
   detector.step({{0, points}});
   ASSERT_EQ(detector.places().size(), 1u);
   expectCoverage(detector, points, 0.1);
+}
+
+TEST(SurfacePlaceExtractor, ReleasesRejectedArchive) {
+  auto config = settings();
+  config.min_final_place_points = 10;
+  Detector detector(config);
+  Points archived;
+  for (int x = 0; x < 9; ++x) {
+    archived.emplace_back(0.1f * x + 0.05f, 0.05f, 0);
+  }
+
+  detector.step({{0, archived}, {1, {{0.95f, 0.05f, 0}}}});
+  ASSERT_EQ(detector.places().size(), 1u);
+  detector.step({}, {0});
+  detector.step({{1, {}}});
+  EXPECT_TRUE(detector.places().empty());
+  EXPECT_EQ(detector.extractor.retainedVertices(), 0u);
+  EXPECT_TRUE(detector.extractor.stateEmpty());
 }
 
 }  // namespace hydra

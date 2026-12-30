@@ -1,6 +1,10 @@
 #include "hydra/places/2d_places/place_geometry.h"
 
 #include <algorithm>
+#include <boost/geometry/algorithms/correct.hpp>
+#include <boost/geometry/algorithms/intersects.hpp>
+#include <boost/geometry/geometries/point_xy.hpp>
+#include <boost/geometry/geometries/polygon.hpp>
 #include <cmath>
 #include <opencv2/imgproc.hpp>
 
@@ -8,6 +12,21 @@
 
 namespace hydra {
 namespace {
+
+using FootprintPolygon =
+    boost::geometry::model::polygon<boost::geometry::model::d2::point_xy<double>>;
+
+FootprintPolygon footprintPolygon(const std::vector<Eigen::Vector3d>& boundary,
+                                  const Eigen::Vector3d& origin) {
+  FootprintPolygon polygon;
+  polygon.outer().reserve(boundary.size() + 1);
+  for (const auto& point : boundary) {
+    polygon.outer().emplace_back(point.x() - origin.x(), point.y() - origin.y());
+  }
+
+  boost::geometry::correct(polygon);
+  return polygon;
+}
 
 bool fitEllipse(const cv::RotatedRect& rect,
                 double ellipse_scale,
@@ -48,17 +67,16 @@ cv::RotatedRect rectangle(const std::vector<Eigen::Vector3d>& boundary) {
   return cv::minAreaRect(points);
 }
 
-}  // namespace
-
-bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
-                     double ellipse_scale,
-                     spark_dsg::Place2dNodeAttributes& attrs,
-                     bool compute_centroid) {
+template <typename Point>
+bool fitSurfaceGeometry(const std::vector<Point>& points,
+                        double ellipse_scale,
+                        spark_dsg::Place2dNodeAttributes& attrs,
+                        bool compute_centroid) {
   if (points.size() < 3 || !std::isfinite(ellipse_scale) || ellipse_scale <= 0) {
     return false;
   }
 
-  const Eigen::Vector2d origin = points.front().head<2>().cast<double>();
+  const Eigen::Vector2d origin(points.front().x(), points.front().y());
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   std::vector<cv::Point2f> projected;
   projected.reserve(points.size());
@@ -68,7 +86,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
     }
 
     projected.emplace_back(point.x() - origin.x(), point.y() - origin.y());
-    sum += point.cast<double>();
+    sum += point.template cast<double>();
   }
 
   const auto rect = cv::minAreaRect(projected);
@@ -81,7 +99,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
   std::vector<int> hull;
   cv::convexHull(projected, hull);
   for (const auto index : hull) {
-    fitted.boundary.push_back(points[index].cast<double>());
+    fitted.boundary.push_back(points[index].template cast<double>());
   }
 
   if (compute_centroid) {
@@ -102,6 +120,21 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
   return true;
 }
 
+}  // namespace
+
+bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
+                     double ellipse_scale,
+                     spark_dsg::Place2dNodeAttributes& attrs,
+                     bool compute_centroid) {
+  return fitSurfaceGeometry(points, ellipse_scale, attrs, compute_centroid);
+}
+
+bool fitSurfacePlaceBoundary(const std::vector<Eigen::Vector3d>& boundary,
+                             double ellipse_scale,
+                             spark_dsg::Place2dNodeAttributes& attrs) {
+  return fitSurfaceGeometry(boundary, ellipse_scale, attrs, false);
+}
+
 double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary) {
   if (boundary.empty()) {
     return 0;
@@ -109,6 +142,19 @@ double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary) {
 
   const auto rect = rectangle(boundary);
   return std::max(rect.size.width, rect.size.height);
+}
+
+bool surfacePlaceBoundariesIntersect(const spark_dsg::Place2dNodeAttributes& lhs,
+                                     const spark_dsg::Place2dNodeAttributes& rhs,
+                                     double max_height_difference) {
+  if (lhs.boundary.size() < 3 || rhs.boundary.size() < 3 ||
+      std::abs(lhs.position.z() - rhs.position.z()) >= max_height_difference) {
+    return false;
+  }
+
+  const auto& origin = lhs.boundary.front();
+  return boost::geometry::intersects(footprintPolygon(lhs.boundary, origin),
+                                     footprintPolygon(rhs.boundary, origin));
 }
 
 bool shouldAddPlaceConnection(const spark_dsg::Place2dNodeAttributes& lhs,

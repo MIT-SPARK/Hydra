@@ -428,7 +428,11 @@ struct SurfacePlaceExtractor::Impl {
 
     includeSparseSupport(candidates);
     for (const auto id : candidates) {
-      cells.at(id).owner.reset();
+      auto& cell = cells.at(id);
+      cell.owner.reset();
+      if (!cell.active) {
+        activity_columns.insert(cell.index);
+      }
     }
 
     regions_rebuilt = affected.size();
@@ -612,17 +616,19 @@ struct SurfacePlaceExtractor::Impl {
 
         const auto& other = regions.at(other_id);
         auto edge = std::make_unique<spark_dsg::EdgeAttributes>();
-        if (candidates.adjacent.count(other_id) &&
-            adjacentSurfaceSupport(
-                region.support, other.support, config.place_max_neighbor_z_diff)) {
+        if (!shouldAddPlaceConnection(region.attrs,
+                                      other.attrs,
+                                      config.place_overlap_threshold,
+                                      config.place_max_neighbor_z_diff,
+                                      *edge)) {
+          if (!candidates.adjacent.count(other_id) ||
+              !adjacentSurfaceSupport(
+                  region.support, other.support, config.place_max_neighbor_z_diff)) {
+            continue;
+          }
+
           edge->weighted = true;
           edge->weight = config.cell_size;
-        } else if (!shouldAddPlaceConnection(region.attrs,
-                                             other.attrs,
-                                             config.place_overlap_threshold,
-                                             config.place_max_neighbor_z_diff,
-                                             *edge)) {
-          continue;
         }
 
         changes.edge_updates.emplace(PlaceEdge(id, other_id), std::move(edge));

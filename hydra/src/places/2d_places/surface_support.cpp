@@ -4,7 +4,6 @@
 #include <cmath>
 #include <limits>
 #include <opencv2/imgproc.hpp>
-#include <set>
 #include <stdexcept>
 
 #include "hydra/places/2d_places/place_geometry.h"
@@ -119,38 +118,6 @@ double surfaceSupportCoverage(const SurfaceSupport& support) {
   cv::convexHull(corners, hull);
   const auto area = cv::contourArea(hull);
   return area > 0 ? std::min(1.0, support.size() / area) : 0;
-}
-
-bool connectedSurfaceSupport(const SurfaceSupport& support,
-                             double max_height_difference) {
-  if (support.empty()) {
-    return false;
-  }
-
-  auto height = support.begin()->second;
-  for (const auto& [index, range] : support) {
-    height.min = std::min(height.min, range.min);
-    height.max = std::max(height.max, range.max);
-  }
-
-  if (height.max - height.min > max_height_difference) {
-    return false;
-  }
-
-  std::set<SurfaceCellIndex> reached{support.begin()->first};
-  std::vector<SurfaceCellIndex> frontier{support.begin()->first};
-  while (!frontier.empty()) {
-    const auto index = frontier.back();
-    frontier.pop_back();
-    for (const auto delta : {SurfaceCellIndex{0, 1}, {0, -1}, {1, 0}, {-1, 0}}) {
-      const auto neighbor = index.offset(delta.row, delta.column);
-      if (neighbor && support.count(*neighbor) && reached.insert(*neighbor).second) {
-        frontier.push_back(*neighbor);
-      }
-    }
-  }
-
-  return reached.size() == support.size();
 }
 
 bool adjacentSurfaceSupport(const SurfaceSupport& lhs,

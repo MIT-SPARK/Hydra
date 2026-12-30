@@ -43,7 +43,6 @@
 
 #include "hydra/places/2d_places/ellipsoid_math.h"
 #include "hydra/places/2d_places/place_geometry.h"
-#include "hydra/places/2d_places/surface_support.h"
 
 namespace hydra {
 namespace {
@@ -56,30 +55,6 @@ const auto registration = config::RegistrationWithConfig<UpdateFunctor,
 using spark_dsg::NodeId;
 using spark_dsg::Place2dNodeAttributes;
 using spark_dsg::SceneGraph;
-
-bool validMergedSupport(const SceneGraph& graph,
-                        const std::vector<NodeId>& nodes,
-                        const Update2dPlacesFunctor::Config& config) {
-  SurfaceSupport support;
-  for (const auto id : nodes) {
-    const auto& points = graph.getNode(id).attributes<Place2dNodeAttributes>().points;
-    if (points.empty()) {
-      return false;
-    }
-
-    const auto raster = rasterizeSurfaceSupport(points, config.cell_size);
-    for (const auto& [index, height] : raster) {
-      auto [cell, inserted] = support.try_emplace(index, height);
-      if (!inserted) {
-        cell->second.min = std::min(cell->second.min, height.min);
-        cell->second.max = std::max(cell->second.max, height.max);
-      }
-    }
-  }
-
-  return surfaceSupportCoverage(support) >= config.min_shape_coverage &&
-         connectedSurfaceSupport(support, config.merge_max_delta_z);
-}
 
 bool fitMergedGeometry(const SceneGraph& graph,
                        const std::vector<NodeId>& nodes,
@@ -98,7 +73,7 @@ bool fitMergedGeometry(const SceneGraph& graph,
   auto limit = first->max_extent.value_or(config.pure_final_place_size);
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   size_t count = 0;
-  std::vector<Eigen::Vector3f> boundary;
+  std::vector<Eigen::Vector3d> boundary;
   for (const auto id : nodes) {
     const auto source = graph.getNode(id).tryAttributes<Place2dNodeAttributes>();
     if (!source || source->semantic_label != first->semantic_label) {
@@ -115,17 +90,14 @@ bool fitMergedGeometry(const SceneGraph& graph,
     sum += static_cast<double>(weight) * source->position;
     count += weight;
     limit = std::min(limit, bound);
-    for (const auto& point : source->boundary) {
-      boundary.push_back(point.cast<float>());
-    }
+    boundary.insert(boundary.end(), source->boundary.begin(), source->boundary.end());
   }
 
   attrs.position = sum / count;
   if (!attrs.position.allFinite() ||
-      !fitSurfacePlace(
-          boundary, config.connection_ellipse_scale_factor, attrs, false) ||
-      surfacePlaceSize(attrs.boundary) > static_cast<float>(limit) ||
-      !validMergedSupport(graph, nodes, config)) {
+      !fitSurfacePlaceBoundary(
+          boundary, config.connection_ellipse_scale_factor, attrs) ||
+      surfacePlaceSize(attrs.boundary) > static_cast<float>(limit)) {
     return false;
   }
 
@@ -146,13 +118,7 @@ void declare_config(Update2dPlacesFunctor::Config& config) {
   field(config.connection_max_delta_z, "connection_max_delta_z");
   field(config.connection_ellipse_scale_factor, "connection_ellipse_scale_factor");
   field(config.pure_final_place_size, "pure_final_place_size", "m");
-  field(config.cell_size, "cell_size", "m");
-  field(config.min_shape_coverage, "min_shape_coverage");
   field(config.merge_proposer, "merge_proposer");
-  check(config.cell_size, GT, 0.0, "cell_size");
-  checkCondition(std::isfinite(config.cell_size), "finite cell size");
-  check(config.min_shape_coverage, GT, 0.0, "min_shape_coverage");
-  check(config.min_shape_coverage, LE, 1.0, "min_shape_coverage");
   check(config.pure_final_place_size, GT, 0.0, "pure_final_place_size");
   check(config.connection_ellipse_scale_factor,
         GT,
@@ -182,7 +148,7 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
     return;
   }
 
-  std::vector<std::pair<NodeId, NodeId>> removed;
+  std::vector<spark_dsg::EdgeKey> removed;
   for (const auto& edge : layer->edges()) {
     const auto from = graph.getNode(edge.source).tryAttributes<Place2dNodeAttributes>();
     const auto to = graph.getNode(edge.target).tryAttributes<Place2dNodeAttributes>();
@@ -196,11 +162,7 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
                                   config.connection_overlap_threshold,
                                   config.connection_max_delta_z,
                                   attrs)) {
-      const auto lhs = rasterizeSurfaceSupport(from->points, config.cell_size);
-      const auto rhs = rasterizeSurfaceSupport(to->points, config.cell_size);
-      if (adjacentSurfaceSupport(lhs, rhs, config.connection_max_delta_z)) {
-        edge.info->weighted = true;
-        edge.info->weight = config.cell_size;
+      if (surfacePlaceBoundariesIntersect(*from, *to, config.connection_max_delta_z)) {
         continue;
       }
 
@@ -212,8 +174,8 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
     edge.info->weight = attrs.weight;
   }
 
-  for (const auto& [source, target] : removed) {
-    graph.removeEdge(source, target);
+  for (const auto& edge : removed) {
+    graph.removeEdge(edge.k1, edge.k2);
   }
 }
 
@@ -281,9 +243,9 @@ spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
     return nullptr;
   }
 
-  attrs.points.clear();
-  for (const auto id : nodes) {
-    const auto& points = graph.getNode(id).attributes<Place2dNodeAttributes>().points;
+  for (size_t i = 1; i < nodes.size(); ++i) {
+    const auto& points =
+        graph.getNode(nodes[i]).attributes<Place2dNodeAttributes>().points;
     attrs.points.insert(attrs.points.end(), points.begin(), points.end());
   }
 
