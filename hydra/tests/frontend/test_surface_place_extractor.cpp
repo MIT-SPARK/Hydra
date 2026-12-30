@@ -2,7 +2,11 @@
 #include <hydra/frontend/surface_place_extractor.h>
 #include <hydra/places/2d_places/place_geometry.h>
 
+#include <future>
+#include <limits>
+#include <mutex>
 #include <opencv2/imgproc.hpp>
+#include <stdexcept>
 
 #include "frontend/surface_place_extractor_impl.h"
 
@@ -40,6 +44,8 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
  public:
   using SurfacePlaceExtractor::SurfacePlaceExtractor;
 
+  void addSink(const Sink::Ptr& sink) { impl_->sinks.push_back(sink); }
+
   size_t tilesRebuilt() const { return impl_->tiles_rebuilt; }
 
   size_t cachedPlaces() const {
@@ -54,7 +60,7 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
   bool stateEmpty() const {
     return impl_->active_tiles.empty() && impl_->block_tiles.empty() &&
            impl_->place_footprints.empty() && impl_->place_neighbors.empty() &&
-           impl_->dirty_tiles.empty();
+           impl_->dirty_tiles.empty() && impl_->archived_tiles.empty();
   }
 
   size_t retainedVertices() const {
@@ -185,6 +191,26 @@ TEST(SurfacePlaceExtractor, DefaultDetectsRoomFloor) {
   }
 
   EXPECT_EQ(support, points.size());
+}
+
+TEST(SurfacePlaceExtractor, ArchivesWithoutRefitting) {
+  Detector detector;
+  detector.step({{0, cells(0, 3, 0, 4)}});
+  const auto initial = detector.places();
+  ASSERT_EQ(initial.size(), 1u);
+  const auto id = initial.begin()->first;
+  auto& annotated = detector.dsg.graph->getNode(id).attributes<Place2dNodeAttributes>();
+  annotated.semantic_feature = Eigen::Vector2f(1, 2);
+  detector.step({}, {0});
+  const auto archived = detector.places();
+  ASSERT_EQ(archived.size(), 1u);
+  EXPECT_FALSE(archived.at(id).is_active);
+  EXPECT_TRUE(archived.at(id).semantic_feature.isApprox(Eigen::Vector2f(1, 2)));
+  EXPECT_EQ(archived.at(id).boundary, initial.at(id).boundary);
+  EXPECT_EQ(archived.at(id).points, initial.at(id).points);
+  EXPECT_EQ(archived.at(id).num_support_points, initial.at(id).num_support_points);
+  EXPECT_EQ(detector.extractor.tilesRebuilt(), 0u);
+  EXPECT_EQ(detector.extractor.retainedVertices(), 0u);
 }
 
 TEST(SurfacePlaceExtractor, ConnectsAcrossTileSeams) {
@@ -325,6 +351,56 @@ TEST(SurfacePlaceExtractor, NegativeTilesRetainCoverage) {
   const auto points = cells(-11, -3, -5, 0);
   detector.step({{-1, points}});
   expectCoverage(detector, points, 1);
+}
+
+TEST(SurfacePlaceExtractor, ObservesAndArchivesOnce) {
+  Detector detector;
+  const auto points = cells(0, 3, 0, 4);
+  detector.step({{0, points}}, {0});
+  const auto places = detector.places();
+  ASSERT_EQ(places.size(), 1u);
+  EXPECT_FALSE(places.begin()->second.is_active);
+  EXPECT_EQ(places.begin()->second.points.size(), points.size());
+  EXPECT_EQ(detector.extractor.tilesRebuilt(), 1u);
+  EXPECT_TRUE(detector.extractor.stateEmpty());
+}
+
+TEST(SurfacePlaceExtractor, PublishesAfterGraphUpdates) {
+  Detector detector;
+  size_t calls = 0;
+  detector.extractor.addSink(SurfacePlaceExtractor::Sink::fromCallback(
+      [&](uint64_t stamp, const spark_dsg::SceneGraph& graph) {
+        ++calls;
+        EXPECT_EQ(stamp, detector.timestamp);
+        EXPECT_TRUE(graph.hasNode(1000));
+        EXPECT_GT(graph.getLayer(spark_dsg::DsgLayers::MESH_PLACES).numNodes(), 0u);
+        EXPECT_TRUE(std::async(std::launch::async, [&] {
+                      std::unique_lock lock(detector.dsg.mutex, std::try_to_lock);
+                      return lock.owns_lock();
+                    }).get());
+      }));
+  detector.step({{0, cells(0, 3, 0, 4)}});
+  EXPECT_EQ(calls, 0u);
+  detector.dsg.graph->emplaceNode(spark_dsg::DsgLayers::PLACES,
+                                  1000,
+                                  std::make_unique<spark_dsg::PlaceNodeAttributes>());
+  FrontendOutput output(detector.timestamp, detector.timestamp);
+  detector.extractor.callPostUpdate(detector.dsg, output);
+  EXPECT_EQ(calls, 1u);
+}
+
+TEST(SurfacePlaceExtractor, PreservesSupportOnInvalidInput) {
+  Detector detector;
+  detector.step({{0, cells(0, 3, 0, 4)}});
+  const auto initial = detector.places();
+  ASSERT_EQ(initial.size(), 1u);
+  const auto retained = detector.extractor.retainedVertices();
+  const Points invalid{{std::numeric_limits<float>::max(), 0, 0}};
+  EXPECT_THROW(detector.step({{0, invalid}}), std::invalid_argument);
+  detector.step({});
+  EXPECT_EQ(detector.extractor.retainedVertices(), retained);
+  EXPECT_EQ(detector.places().begin()->first, initial.begin()->first);
+  EXPECT_EQ(detector.places().begin()->second.points, initial.begin()->second.points);
 }
 
 }  // namespace hydra

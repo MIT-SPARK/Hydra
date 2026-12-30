@@ -1,12 +1,41 @@
 #include "hydra/places/2d_places/place_geometry.h"
 
 #include <algorithm>
+#include <cmath>
 #include <opencv2/imgproc.hpp>
 
 #include "hydra/places/2d_places/ellipsoid_math.h"
 
 namespace hydra {
 namespace {
+
+bool fitEllipse(const cv::RotatedRect& rect,
+                double ellipse_scale,
+                spark_dsg::Place2dNodeAttributes& attrs) {
+  cv::Point2f corners[4];
+  rect.points(corners);
+  const auto ray1 = corners[1] - corners[0];
+  const auto ray2 = corners[3] - corners[0];
+  const auto scale = ellipse_scale / std::sqrt(2.0);
+  auto& expand = attrs.ellipse_matrix_expand;
+  expand << scale * ray1.x, scale * ray2.x, scale * ray1.y, scale * ray2.y;
+  const auto determinant = expand.determinant();
+  if (!expand.allFinite() || !std::isfinite(determinant) || determinant == 0) {
+    return false;
+  }
+
+  const Eigen::Matrix2d inverse = expand.inverse();
+  attrs.ellipse_matrix_compress = inverse.transpose() * inverse;
+  attrs.ellipse_centroid =
+      Eigen::Vector3d(rect.center.x, rect.center.y, attrs.position.z());
+  const auto compress_determinant = attrs.ellipse_matrix_compress.determinant();
+  if (!attrs.position.allFinite() || !attrs.ellipse_matrix_compress.allFinite() ||
+      !std::isfinite(compress_determinant) || compress_determinant <= 0) {
+    return false;
+  }
+
+  return true;
+}
 
 cv::RotatedRect rectangle(const std::vector<Eigen::Vector3d>& boundary) {
   std::vector<cv::Point2f> points;
@@ -24,7 +53,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,
                      spark_dsg::Place2dNodeAttributes& attrs,
                      bool compute_centroid) {
-  if (points.size() < 3) {
+  if (points.size() < 3 || !std::isfinite(ellipse_scale) || ellipse_scale <= 0) {
     return false;
   }
 
@@ -57,18 +86,7 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
     fitted.position = sum / points.size();
   }
 
-  cv::Point2f corners[4];
-  rect.points(corners);
-  const auto ray1 = corners[1] - corners[0];
-  const auto ray2 = corners[3] - corners[0];
-  const auto scale = ellipse_scale / std::sqrt(2.0);
-  auto& expand = fitted.ellipse_matrix_expand;
-  expand << scale * ray1.x, scale * ray2.x, scale * ray1.y, scale * ray2.y;
-  const Eigen::Matrix2d inverse = expand.inverse();
-  fitted.ellipse_matrix_compress = inverse.transpose() * inverse;
-  fitted.ellipse_centroid =
-      Eigen::Vector3d(rect.center.x, rect.center.y, fitted.position.z());
-  if (!expand.allFinite() || !fitted.ellipse_matrix_compress.allFinite()) {
+  if (!fitEllipse(rect, ellipse_scale, fitted)) {
     return false;
   }
 

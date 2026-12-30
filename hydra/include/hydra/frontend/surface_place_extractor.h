@@ -35,10 +35,14 @@
 #pragma once
 #include <spark_dsg/node_symbol.h>
 
+#include <memory>
+#include <set>
+#include <vector>
+
 #include "hydra/common/output_sink.h"
 #include "hydra/common/robot_config.h"
 #include "hydra/frontend/graph_builder_functor.h"
-#include "hydra/utils/logging.h"
+#include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
 

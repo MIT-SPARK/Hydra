@@ -38,6 +38,7 @@
 #include <config_utilities/validation.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <cmath>
 #include <limits>
 
 #include "hydra/places/2d_places/ellipsoid_math.h"
@@ -55,14 +56,56 @@ using spark_dsg::NodeId;
 using spark_dsg::Place2dNodeAttributes;
 using spark_dsg::SceneGraph;
 
-std::vector<Eigen::Vector3f> pointsFromBoundary(const Place2dNodeAttributes& attrs) {
-  std::vector<Eigen::Vector3f> points;
-  points.reserve(attrs.boundary.size());
-  for (const auto& point : attrs.boundary) {
-    points.push_back(point.cast<float>());
+bool fitMergedGeometry(const SceneGraph& graph,
+                       const std::vector<NodeId>& nodes,
+                       const Update2dPlacesFunctor::Config& config,
+                       Place2dNodeAttributes& attrs) {
+  if (nodes.empty()) {
+    return false;
   }
 
-  return points;
+  const auto& target = graph.getNode(nodes.front());
+  const auto first = target.tryAttributes<Place2dNodeAttributes>();
+  if (!first) {
+    return false;
+  }
+
+  auto limit = first->max_extent.value_or(config.pure_final_place_size);
+  Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+  size_t count = 0;
+  std::vector<Eigen::Vector3f> boundary;
+  for (const auto id : nodes) {
+    const auto source = graph.getNode(id).tryAttributes<Place2dNodeAttributes>();
+    if (!source || source->semantic_label != first->semantic_label) {
+      return false;
+    }
+
+    const auto weight = source->num_support_points.value_or(1);
+    const auto bound = source->max_extent.value_or(config.pure_final_place_size);
+    if (!std::isfinite(bound) || bound <= 0 || !source->position.allFinite() ||
+        !weight || weight > std::numeric_limits<size_t>::max() - count) {
+      return false;
+    }
+
+    sum += static_cast<double>(weight) * source->position;
+    count += weight;
+    limit = std::min(limit, bound);
+    for (const auto& point : source->boundary) {
+      boundary.push_back(point.cast<float>());
+    }
+  }
+
+  attrs.position = sum / count;
+  if (!attrs.position.allFinite() ||
+      !fitSurfacePlace(
+          boundary, config.connection_ellipse_scale_factor, attrs, false) ||
+      surfacePlaceSize(attrs.boundary) > limit) {
+    return false;
+  }
+
+  attrs.num_support_points = count;
+  attrs.max_extent = limit;
+  return true;
 }
 
 }  // namespace
@@ -136,7 +179,8 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
 
 bool Update2dPlacesFunctor::canMerge(const Graph& unmerged,
                                      const MergeIds& nodes) const {
-  return mergeAttributes(unmerged, nodes) != nullptr;
+  Place2dNodeAttributes attrs;
+  return fitMergedGeometry(unmerged, nodes, config, attrs);
 }
 
 MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
@@ -173,7 +217,7 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from,
                                                      from.ellipse_centroid.head(2),
                                                      to.ellipse_matrix_compress,
                                                      to.ellipse_centroid.head(2));
-  if (overlap <= 0) {
+  if (!(overlap > 0)) {
     return false;
   }
 
@@ -193,38 +237,16 @@ spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
   // Preserve the target activity state when merging active sources.
   auto result = graph.getNode(nodes.front()).attributes().clone();
   auto& attrs = dynamic_cast<Place2dNodeAttributes&>(*result);
-  attrs.points.clear();
-  std::vector<Eigen::Vector3f> points;
-  Eigen::Vector3d sum = Eigen::Vector3d::Zero();
-  size_t count = 0;
-  double limit = config.pure_final_place_size;
-  for (const auto id : nodes) {
-    const auto& source = graph.getNode(id).attributes<Place2dNodeAttributes>();
-    if (source.semantic_label != attrs.semantic_label) {
-      return nullptr;
-    }
-
-    const auto weight = source.num_support_points.value_or(1);
-    if (!weight || weight > std::numeric_limits<size_t>::max() - count) {
-      return nullptr;
-    }
-
-    sum += static_cast<double>(weight) * source.position;
-    count += weight;
-    limit = std::min(limit, source.max_extent.value_or(limit));
-    attrs.points.insert(attrs.points.end(), source.points.begin(), source.points.end());
-    const auto boundary = pointsFromBoundary(source);
-    points.insert(points.end(), boundary.begin(), boundary.end());
-  }
-
-  attrs.position = sum / count;
-  if (!fitSurfacePlace(points, config.connection_ellipse_scale_factor, attrs, false) ||
-      surfacePlaceSize(attrs.boundary) > limit) {
+  if (!fitMergedGeometry(graph, nodes, config, attrs)) {
     return nullptr;
   }
 
-  attrs.num_support_points = count;
-  attrs.max_extent = limit;
+  attrs.points.clear();
+  for (const auto id : nodes) {
+    const auto& points = graph.getNode(id).attributes<Place2dNodeAttributes>().points;
+    attrs.points.insert(attrs.points.end(), points.begin(), points.end());
+  }
+
   return result;
 }
 

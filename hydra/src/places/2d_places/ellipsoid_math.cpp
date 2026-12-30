@@ -202,6 +202,23 @@ double getEllipsoidTransverseOverlapDistance(const Eigen::Matrix2d& A,
                                              const Eigen::Vector2d& a,
                                              const Eigen::Matrix2d& B,
                                              const Eigen::Vector2d& b) {
+  if ((a - b).isZero(0)) {
+    if (!A.allFinite() || !B.allFinite()) {
+      return 0;
+    }
+
+    // Concentric ellipses share their centers; use their minimum common diameter.
+    const auto eigenvalues_a = A.selfadjointView<Eigen::Upper>().eigenvalues().eval();
+    const auto eigenvalues_b = B.selfadjointView<Eigen::Upper>().eigenvalues().eval();
+    if (!(eigenvalues_a.minCoeff() > 0) || !(eigenvalues_b.minCoeff() > 0)) {
+      return 0;
+    }
+
+    const auto max_eigenvalue =
+        std::max(eigenvalues_a.maxCoeff(), eigenvalues_b.maxCoeff());
+    return 2 / std::sqrt(max_eigenvalue);
+  }
+
   IntersectionCenters centers = findIntersectionCenterPoints(A, a, B, b);
   if (centers.certified) {
     Eigen::Vector2d m =

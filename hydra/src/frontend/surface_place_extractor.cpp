@@ -40,6 +40,7 @@
 #include <config_utilities/validation.h>
 
 #include <cmath>
+#include <limits>
 
 #include "surface_place_extractor_impl.h"
 
@@ -78,6 +79,10 @@ void declare_config(SurfacePlaceExtractor::Config& config) {
                  "finite height threshold");
   checkCondition(std::isfinite(config.connection_ellipse_scale_factor),
                  "finite ellipse scale");
+  const auto radius =
+      1 + std::ceil(std::sqrt(2.0) * config.connection_ellipse_scale_factor);
+  checkCondition(radius <= std::numeric_limits<int>::max(),
+                 "connection search radius fits an integer");
 }
 
 SurfacePlaceExtractor::Config::Config() : VerbosityConfig("surface_places") {}

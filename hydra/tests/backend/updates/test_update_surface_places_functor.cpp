@@ -56,6 +56,23 @@ TEST(Update2dPlacesFunctor, PreservesSupportAndSizeBound) {
   EXPECT_EQ(attrs.max_extent, 2.5);
 }
 
+TEST(Update2dPlacesFunctor, HonorsNodeExtentBounds) {
+  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+  auto first = patch(0, 0, 0, 2);
+  first->max_extent = 5;
+  auto second = patch(2, 0, 0, 2);
+  second->max_extent = 5;
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(first));
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(second));
+  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
+  EXPECT_TRUE(functor.canMerge(*dsg.graph, {0, 1}));
+  const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
+  ASSERT_NE(merged, nullptr);
+  const auto& attrs = dynamic_cast<const Place2dNodeAttributes&>(*merged);
+  EXPECT_EQ(attrs.max_extent, 5);
+  EXPECT_NEAR(surfacePlaceSize(attrs.boundary), 4, 1e-6);
+}
+
 TEST(Update2dPlacesFunctor, RejectsZeroSupport) {
   SharedDsgInfo dsg(SharedDsgInfo::Config{});
   auto attrs = patch(0, 0, 0);
@@ -149,6 +166,19 @@ TEST(Update2dPlacesFunctor, ReconcilesCorrectedArchivedEdges) {
   info->updated_nodes.clear();
   reconciler.update(*source, *output, info);
   EXPECT_FALSE(output->graph->hasEdge(0, 1));
+}
+
+TEST(Update2dPlacesFunctor, UsesFallbackForMissingBound) {
+  SharedDsgInfo dsg(SharedDsgInfo::Config{});
+  auto first = patch(0, 0, 0, 2);
+  first->max_extent = 5;
+  auto second = patch(2, 0, 0, 2);
+  second->max_extent.reset();
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(first));
+  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(second));
+  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
+  EXPECT_FALSE(functor.canMerge(*dsg.graph, {0, 1}));
+  EXPECT_FALSE(functor.canMerge(*dsg.graph, {1, 0}));
 }
 
 }  // namespace hydra
