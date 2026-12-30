@@ -62,15 +62,13 @@ SurfaceSupport rasterizeSurfaceSupport(const std::vector<Eigen::Vector3f>& point
   return support;
 }
 
-bool fitSurfaceSupport(const SurfaceSupport& support,
-                       double cell_size,
-                       double ellipse_scale,
-                       spark_dsg::Place2dNodeAttributes& attrs) {
+std::optional<SurfaceSupportGeometry> measureSurfaceSupport(
+    std::span<const SurfaceSupportCell> support, double cell_size) {
   if (support.empty() || !std::isfinite(cell_size) || cell_size <= 0) {
-    return false;
+    return std::nullopt;
   }
 
-  const auto first = support.begin()->first;
+  const auto first = support.front().index;
   const Eigen::Vector3d origin(first.column * cell_size, first.row * cell_size, 0);
   std::vector<Eigen::Vector3f> corners;
   corners.reserve(4 * support.size());
@@ -84,40 +82,45 @@ bool fitSurfaceSupport(const SurfaceSupport& support,
     corners.emplace_back(x, y + cell_size, z);
   }
 
-  if (!fitSurfacePlace(corners, ellipse_scale, attrs, false)) {
-    return false;
+  auto geometry = measureSurfacePlace(corners, origin.head<2>());
+  if (!geometry) {
+    return std::nullopt;
   }
 
-  for (auto& point : attrs.boundary) {
-    point += origin;
+  // Recover grid coordinates through hull indices, preserving integer-cell areas.
+  constexpr SurfaceCellIndex offsets[]{{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+  std::vector<cv::Point2f> hull;
+  hull.reserve(geometry->hull_indices.size());
+  for (const auto index : geometry->hull_indices) {
+    const auto& cell = support[index / 4].index;
+    const auto offset = offsets[index % 4];
+    hull.emplace_back(double(cell.column) - double(first.column) + offset.column,
+                      double(cell.row) - double(first.row) + offset.row);
   }
 
-  attrs.ellipse_centroid += origin;
-  return true;
+  const auto area = cv::contourArea(hull);
+  if (area <= 0) {
+    return std::nullopt;
+  }
+
+  // Boundary-frame sizing preserves decisions at the configured size limit.
+  const auto extent = surfacePlaceSize(geometry->boundary);
+  return SurfaceSupportGeometry{
+      std::move(*geometry), extent, std::min(1.0, support.size() / area)};
 }
 
-double surfaceSupportCoverage(const SurfaceSupport& support) {
-  if (support.empty()) {
-    return 0;
-  }
-
-  // Use cell coordinates relative to a nearby origin to retain float precision.
-  const auto origin = support.begin()->first;
-  std::vector<cv::Point2f> corners;
-  corners.reserve(4 * support.size());
+bool fitSurfaceSupport(const SurfaceSupport& support,
+                       double cell_size,
+                       double ellipse_scale,
+                       spark_dsg::Place2dNodeAttributes& attrs) {
+  std::vector<SurfaceSupportCell> cells;
+  cells.reserve(support.size());
   for (const auto& [index, height] : support) {
-    const auto x = double(index.column) - double(origin.column);
-    const auto y = double(index.row) - double(origin.row);
-    corners.emplace_back(x, y);
-    corners.emplace_back(x + 1, y);
-    corners.emplace_back(x + 1, y + 1);
-    corners.emplace_back(x, y + 1);
+    cells.push_back({index, height});
   }
 
-  std::vector<cv::Point2f> hull;
-  cv::convexHull(corners, hull);
-  const auto area = cv::contourArea(hull);
-  return area > 0 ? std::min(1.0, support.size() / area) : 0;
+  const auto geometry = measureSurfaceSupport(cells, cell_size);
+  return geometry && geometry->footprint.fillAttributes(ellipse_scale, attrs);
 }
 
 bool adjacentSurfaceSupport(const SurfaceSupport& lhs,

@@ -554,4 +554,27 @@ TEST(SurfacePlaceExtractor, ReleasesRejectedArchive) {
   EXPECT_TRUE(detector.extractor.stateEmpty());
 }
 
+TEST(SurfacePlaceExtractor, UpdatesWeightedCentroid) {
+  Detector detector;
+  Points dense;
+  for (int i = 2; i < 10; ++i) {
+    dense.emplace_back(0.01f * i, 0.05f, 0.001f * i);
+  }
+
+  detector.step({{0, dense}, {1, {{0.15f, 0.05f, 0.015f}, {0.25f, 0.05f, 0.025f}}}});
+  auto places = detector.places();
+  ASSERT_EQ(places.size(), 1u);
+  const auto id = places.begin()->first;
+  EXPECT_TRUE(
+      places.at(id).position.isApprox(Eigen::Vector3d(0.084, 0.05, 0.0084), 1e-6));
+  EXPECT_EQ(places.at(id).num_support_points, 10u);
+  detector.step({{0, {{0.05f, 0.05f, 0.005f}}}});
+  places = detector.places();
+  ASSERT_EQ(places.size(), 1u);
+  ASSERT_TRUE(places.count(id));
+  EXPECT_TRUE(
+      places.at(id).position.isApprox(Eigen::Vector3d(0.15, 0.05, 0.015), 1e-6));
+  EXPECT_EQ(places.at(id).num_support_points, 3u);
+}
+
 }  // namespace hydra

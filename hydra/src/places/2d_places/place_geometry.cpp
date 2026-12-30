@@ -28,34 +28,6 @@ FootprintPolygon footprintPolygon(const std::vector<Eigen::Vector3d>& boundary,
   return polygon;
 }
 
-bool fitEllipse(const cv::RotatedRect& rect,
-                double ellipse_scale,
-                spark_dsg::Place2dNodeAttributes& attrs) {
-  cv::Point2f corners[4];
-  rect.points(corners);
-  const auto ray1 = corners[1] - corners[0];
-  const auto ray2 = corners[3] - corners[0];
-  const auto scale = ellipse_scale / std::sqrt(2.0);
-  auto& expand = attrs.ellipse_matrix_expand;
-  expand << scale * ray1.x, scale * ray2.x, scale * ray1.y, scale * ray2.y;
-  const auto determinant = expand.determinant();
-  if (!expand.allFinite() || !std::isfinite(determinant) || determinant == 0) {
-    return false;
-  }
-
-  const Eigen::Matrix2d inverse = expand.inverse();
-  attrs.ellipse_matrix_compress = inverse.transpose() * inverse;
-  attrs.ellipse_centroid =
-      Eigen::Vector3d(rect.center.x, rect.center.y, attrs.position.z());
-  const auto compress_determinant = attrs.ellipse_matrix_compress.determinant();
-  if (!attrs.position.allFinite() || !attrs.ellipse_matrix_compress.allFinite() ||
-      !std::isfinite(compress_determinant) || compress_determinant <= 0) {
-    return false;
-  }
-
-  return true;
-}
-
 cv::RotatedRect rectangle(const std::vector<Eigen::Vector3d>& boundary) {
   std::vector<cv::Point2f> points;
   points.reserve(boundary.size());
@@ -68,59 +40,126 @@ cv::RotatedRect rectangle(const std::vector<Eigen::Vector3d>& boundary) {
 }
 
 template <typename Point>
-bool fitSurfaceGeometry(const std::vector<Point>& points,
-                        double ellipse_scale,
-                        spark_dsg::Place2dNodeAttributes& attrs,
-                        bool compute_centroid) {
-  if (points.size() < 3 || !std::isfinite(ellipse_scale) || ellipse_scale <= 0) {
-    return false;
+std::optional<SurfacePlaceGeometry> measureGeometry(
+    const std::vector<Point>& points,
+    const Eigen::Vector2d& frame_origin = Eigen::Vector2d::Zero()) {
+  if (points.size() < 3) {
+    return std::nullopt;
   }
 
-  const Eigen::Vector2d origin(points.front().x(), points.front().y());
-  Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+  SurfacePlaceGeometry geometry;
+  geometry.origin = Eigen::Vector2d(points.front().x(), points.front().y());
   std::vector<cv::Point2f> projected;
   projected.reserve(points.size());
   for (const auto& point : points) {
     if (!point.allFinite()) {
-      return false;
+      return std::nullopt;
     }
 
-    projected.emplace_back(point.x() - origin.x(), point.y() - origin.y());
-    sum += point.template cast<double>();
+    projected.emplace_back(point.x() - geometry.origin.x(),
+                           point.y() - geometry.origin.y());
   }
 
-  const auto rect = cv::minAreaRect(projected);
-  if (rect.size.width <= 0 || rect.size.height <= 0) {
+  geometry.rectangle = cv::minAreaRect(projected);
+  if (geometry.rectangle.size.width <= 0 || geometry.rectangle.size.height <= 0) {
+    return std::nullopt;
+  }
+
+  std::vector<int> hull;
+  cv::convexHull(projected, hull);
+  geometry.boundary.reserve(hull.size());
+  geometry.hull_indices.reserve(hull.size());
+  for (const auto index : hull) {
+    Eigen::Vector3d point = points[index].template cast<double>();
+    point.head<2>() += frame_origin;
+    geometry.boundary.push_back(point);
+    geometry.hull_indices.push_back(index);
+  }
+
+  geometry.origin += frame_origin;
+  return geometry;
+}
+
+template <typename Point>
+bool fitSurfaceGeometry(const std::vector<Point>& points,
+                        double ellipse_scale,
+                        spark_dsg::Place2dNodeAttributes& attrs,
+                        bool compute_centroid) {
+  const auto geometry = measureGeometry(points);
+  if (!geometry) {
     return false;
   }
 
   spark_dsg::Place2dNodeAttributes fitted;
   fitted.position = attrs.position;
-  std::vector<int> hull;
-  cv::convexHull(projected, hull);
-  for (const auto index : hull) {
-    fitted.boundary.push_back(points[index].template cast<double>());
-  }
-
   if (compute_centroid) {
-    fitted.position = sum / points.size();
+    fitted.position.setZero();
+    for (const auto& point : points) {
+      fitted.position += point.template cast<double>();
+    }
+
+    fitted.position /= points.size();
   }
 
-  if (!fitEllipse(rect, ellipse_scale, fitted)) {
+  if (!geometry->fillAttributes(ellipse_scale, fitted)) {
     return false;
   }
 
-  fitted.ellipse_centroid.head<2>() += origin;
   attrs.position = fitted.position;
   attrs.boundary = std::move(fitted.boundary);
   attrs.ellipse_centroid = fitted.ellipse_centroid;
   attrs.ellipse_matrix_compress = fitted.ellipse_matrix_compress;
   attrs.ellipse_matrix_expand = fitted.ellipse_matrix_expand;
-
   return true;
 }
 
 }  // namespace
+
+Eigen::Matrix2d SurfacePlaceGeometry::ellipseAxes(double ellipse_scale) const {
+  cv::Point2f corners[4];
+  rectangle.points(corners);
+  const auto first = corners[1] - corners[0];
+  const auto second = corners[3] - corners[0];
+  const auto scale = ellipse_scale / std::sqrt(2.0);
+  Eigen::Matrix2d axes;
+  axes << scale * first.x, scale * second.x, scale * first.y, scale * second.y;
+  return axes;
+}
+
+bool SurfacePlaceGeometry::fillAttributes(
+    double ellipse_scale, spark_dsg::Place2dNodeAttributes& attrs) const {
+  if (!std::isfinite(ellipse_scale) || ellipse_scale <= 0 ||
+      !attrs.position.allFinite()) {
+    return false;
+  }
+
+  const auto expand = ellipseAxes(ellipse_scale);
+  const auto determinant = expand.determinant();
+  if (!expand.allFinite() || !std::isfinite(determinant) || determinant == 0) {
+    return false;
+  }
+
+  const Eigen::Matrix2d inverse = expand.inverse();
+  const Eigen::Matrix2d compress = inverse.transpose() * inverse;
+  const auto compress_determinant = compress.determinant();
+  if (!compress.allFinite() || !std::isfinite(compress_determinant) ||
+      compress_determinant <= 0) {
+    return false;
+  }
+
+  attrs.boundary = boundary;
+  attrs.ellipse_matrix_expand = expand;
+  attrs.ellipse_matrix_compress = compress;
+  attrs.ellipse_centroid = Eigen::Vector3d(rectangle.center.x + origin.x(),
+                                           rectangle.center.y + origin.y(),
+                                           attrs.position.z());
+  return true;
+}
+
+std::optional<SurfacePlaceGeometry> measureSurfacePlace(
+    const std::vector<Eigen::Vector3f>& points, const Eigen::Vector2d& frame_origin) {
+  return measureGeometry(points, frame_origin);
+}
 
 bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,

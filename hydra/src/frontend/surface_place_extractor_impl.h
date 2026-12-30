@@ -236,6 +236,7 @@ struct SurfacePlaceExtractor::Impl {
       cell.points.reserve(std::distance(begin, end));
       for (auto sample = begin; sample != end; ++sample) {
         cell.points.push_back(sample->point);
+        cell.point_sum += sample->point.cast<double>();
       }
 
       cell.active = cellActive(column, cell);

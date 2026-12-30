@@ -1,14 +1,14 @@
 #pragma once
 
 #include <algorithm>
-#include <deque>
-#include <map>
+#include <iterator>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include <vector>
 
 #include "hydra/frontend/surface_place_extractor.h"
-#include "hydra/places/2d_places/place_geometry.h"
 #include "hydra/places/2d_places/surface_support.h"
 
 namespace hydra {
@@ -20,182 +20,276 @@ struct SurfaceRegionCell {
   std::vector<Eigen::Vector3f> points;
   bool active;
   std::optional<spark_dsg::NodeId> owner;
+  //! Full-resolution coordinate sum, independent of cell occupancy.
+  Eigen::Vector3d point_sum = Eigen::Vector3d::Zero();
 };
 
 struct SurfaceRegionPatch {
   std::set<size_t> cells;
   SurfaceSupport support;
-  SurfaceHeightRange height;
   spark_dsg::Place2dNodeAttributes attrs;
 };
 
 //! Grow connected regions under size/height limits, then split unsupported hulls.
 class SurfaceRegionGrowing {
- public:
-  SurfaceRegionGrowing(const SurfacePlaceExtractor::Config& config,
-                       const std::unordered_map<size_t, SurfaceRegionCell>& cells,
-                       const std::set<size_t>& candidates)
-      : config_(config), cells_(cells), remaining_(candidates) {
-    std::map<SurfaceCellIndex, std::vector<size_t>> columns;
-    for (const auto id : candidates) {
-      columns[cells.at(id).index].push_back(id);
-    }
+  using Config = SurfacePlaceExtractor::Config;
+  using CellList = std::vector<size_t>;
 
-    for (const auto id : candidates) {
-      const auto& cell = cells.at(id);
-      auto& adjacent = neighbors_[id];
-      for (const auto delta : {SurfaceCellIndex{0, 1}, {0, -1}, {1, 0}, {-1, 0}}) {
-        const auto index = cell.index.offset(delta.row, delta.column);
-        if (!index || !columns.count(*index)) {
-          continue;
-        }
+  struct WorkingCell {
+    size_t id;
+    SurfaceCellIndex index;
+    SurfaceHeightRange height;
+    Eigen::Vector3d point_sum;
+    size_t point_count;
+    uint32_t label;
+    bool active;
+    size_t neighbors_begin = 0;
+    size_t neighbors_end = 0;
+  };
 
-        for (const auto other : columns.at(*index)) {
-          const auto& candidate = cells.at(other);
-          const auto spread = std::max(cell.height.max, candidate.height.max) -
-                              std::min(cell.height.min, candidate.height.min);
-          if (candidate.label == cell.label &&
-              spread <= config.place_max_neighbor_z_diff) {
-            adjacent.push_back(other);
-          }
-        }
-      }
-    }
-  }
+  struct GrowthBounds {
+    explicit GrowthBounds(const WorkingCell& seed)
+        : min(seed.index.column, seed.index.row), max(min), height(seed.height) {}
 
-  std::vector<SurfaceRegionPatch> extract() {
-    while (!remaining_.empty()) {
-      partition(grow(*remaining_.begin(), true));
-    }
+    Eigen::Vector2d min;
+    Eigen::Vector2d max;
+    SurfaceHeightRange height;
 
-    repairSmallPatches();
-    std::erase_if(patches_, [&](const auto& patch) {
-      return patch.cells.empty() ||
-             *patch.attrs.num_support_points < config_.min_final_place_points;
-    });
-    return std::move(patches_);
-  }
-
- private:
-  const SurfacePlaceExtractor::Config& config_;
-  const std::unordered_map<size_t, SurfaceRegionCell>& cells_;
-  std::set<size_t> remaining_;
-  std::unordered_map<size_t, std::vector<size_t>> neighbors_;
-  std::vector<SurfaceRegionPatch> patches_;
-
-  std::set<size_t> grow(size_t seed, bool bounded) {
-    const auto& first = cells_.at(seed);
-    auto height = first.height;
-    Eigen::Vector2d min(first.index.column, first.index.row);
-    Eigen::Vector2d max = min;
-    std::set<size_t> region;
-    std::deque<size_t> frontier{seed};
-    while (!frontier.empty()) {
-      const auto id = frontier.front();
-      frontier.pop_front();
-      if (!remaining_.count(id)) {
-        continue;
-      }
-
-      const auto& cell = cells_.at(id);
+    bool include(const WorkingCell& cell, const Config& config) {
       const Eigen::Vector2d position(cell.index.column, cell.index.row);
       const Eigen::Vector2d next_min = min.cwiseMin(position);
       const Eigen::Vector2d next_max = max.cwiseMax(position);
       const auto low = std::min(height.min, cell.height.min);
       const auto high = std::max(height.max, cell.height.max);
-      if (bounded && id != seed &&
-          (((next_max - next_min).maxCoeff() + 1) * config_.cell_size >
-               config_.pure_final_place_size ||
-           high - low > config_.place_max_neighbor_z_diff)) {
-        continue;
+      const auto extent = ((next_max - next_min).maxCoeff() + 1) * config.cell_size;
+      if (extent > config.pure_final_place_size ||
+          high - low > config.place_max_neighbor_z_diff) {
+        return false;
       }
 
-      remaining_.erase(id);
-      region.insert(id);
       min = next_min;
       max = next_max;
       height = {low, high};
-      const auto& adjacent = neighbors_.at(id);
-      frontier.insert(frontier.end(), adjacent.begin(), adjacent.end());
+      return true;
+    }
+  };
+
+  struct Candidate {
+    CellList cells;
+    std::vector<SurfaceSupportCell> support;
+    SurfaceHeightRange height;
+    Eigen::Vector3d point_sum = Eigen::Vector3d::Zero();
+    size_t point_count = 0;
+    uint32_t label;
+    bool active = false;
+    std::optional<SurfaceSupportGeometry> geometry;
+  };
+
+ public:
+  SurfaceRegionGrowing(const Config& config,
+                       const std::unordered_map<size_t, SurfaceRegionCell>& cells,
+                       const std::set<size_t>& candidates)
+      : config_(config),
+        remaining_(candidates.size(), true),
+        component_remaining_(candidates.size(), false),
+        queued_(candidates.size(), false) {
+    cells_.reserve(candidates.size());
+    for (const auto id : candidates) {
+      const auto& cell = cells.at(id);
+      cells_.push_back({id,
+                        cell.index,
+                        cell.height,
+                        cell.point_sum,
+                        cell.points.size(),
+                        cell.label,
+                        cell.active});
     }
 
-    return region;
+    connectCells();
   }
 
-  SurfaceRegionPatch fit(const std::set<size_t>& ids) const {
-    SurfaceRegionPatch patch;
-    patch.cells = ids;
-    patch.height = cells_.at(*ids.begin()).height;
-    patch.attrs.is_active = false;
-    Eigen::Vector3d sum = Eigen::Vector3d::Zero();
-    size_t count = 0;
-    for (const auto id : ids) {
-      const auto& cell = cells_.at(id);
-      patch.support.emplace(cell.index, cell.height);
-      patch.height.min = std::min(patch.height.min, cell.height.min);
-      patch.height.max = std::max(patch.height.max, cell.height.max);
-      for (const auto& point : cell.points) {
-        sum += point.cast<double>();
+  std::vector<SurfaceRegionPatch> extract() {
+    for (size_t seed = 0; seed < cells_.size(); ++seed) {
+      if (remaining_[seed]) {
+        partition(grow(seed, remaining_, true));
+      }
+    }
+
+    repairSmallPatches();
+    std::vector<SurfaceRegionPatch> result;
+    for (const auto& candidate : patches_) {
+      if (candidate.cells.empty() ||
+          candidate.point_count < config_.min_final_place_points) {
+        continue;
       }
 
-      count += cell.points.size();
-      patch.attrs.is_active = patch.attrs.is_active || cell.active;
-    }
-
-    patch.attrs.position = sum / count;
-    patch.attrs.semantic_label = cells_.at(*ids.begin()).label;
-    patch.attrs.num_support_points = count;
-    patch.attrs.max_extent = config_.pure_final_place_size;
-    fitSurfaceSupport(patch.support,
-                      config_.cell_size,
-                      config_.connection_ellipse_scale_factor,
-                      patch.attrs);
-    return patch;
-  }
-
-  bool valid(const SurfaceRegionPatch& patch) const {
-    // Match the precision of the fitted rectangle when comparing its size.
-    const auto limit = static_cast<float>(config_.pure_final_place_size);
-    return patch.height.max - patch.height.min <= config_.place_max_neighbor_z_diff &&
-           !patch.attrs.boundary.empty() &&
-           surfacePlaceSize(patch.attrs.boundary) <= limit &&
-           surfaceSupportCoverage(patch.support) >= config_.min_shape_coverage;
-  }
-
-  void partition(const std::set<size_t>& ids) {
-    auto patch = fit(ids);
-    if (valid(patch)) {
-      patches_.push_back(std::move(patch));
-      return;
-    }
-
-    if (ids.size() == 1) {
-      return;
-    }
-
-    split(ids, patch.attrs);
-  }
-
-  std::set<size_t> neighboringPatches(const SurfaceRegionPatch& patch,
-                                      const std::map<size_t, size_t>& owners) const {
-    std::set<size_t> result;
-    for (const auto id : patch.cells) {
-      for (const auto neighbor : neighbors_.at(id)) {
-        const auto found = owners.find(neighbor);
-        if (found != owners.end()) {
-          result.insert(found->second);
-        }
+      auto patch = finalize(candidate);
+      if (patch) {
+        result.push_back(std::move(*patch));
       }
     }
 
     return result;
   }
 
+ private:
+  const Config& config_;
+  std::vector<WorkingCell> cells_;
+  CellList neighbors_;
+  std::vector<bool> remaining_;
+  std::vector<bool> component_remaining_;
+  std::vector<bool> queued_;
+  CellList frontier_;
+  std::vector<Candidate> patches_;
+
+  void connectCells() {
+    CellList by_column(cells_.size());
+    std::iota(by_column.begin(), by_column.end(), size_t{0});
+    std::sort(by_column.begin(), by_column.end(), [&](auto lhs, auto rhs) {
+      if (cells_[lhs].index != cells_[rhs].index) {
+        return cells_[lhs].index < cells_[rhs].index;
+      }
+
+      return lhs < rhs;
+    });
+    const auto before = [&](size_t id, const SurfaceCellIndex& key) {
+      return cells_[id].index < key;
+    };
+    neighbors_.reserve(4 * cells_.size());
+    for (auto& cell : cells_) {
+      cell.neighbors_begin = neighbors_.size();
+      for (const auto delta : {SurfaceCellIndex{0, 1}, {0, -1}, {1, 0}, {-1, 0}}) {
+        const auto index = cell.index.offset(delta.row, delta.column);
+        if (!index) {
+          continue;
+        }
+
+        auto next =
+            std::lower_bound(by_column.begin(), by_column.end(), *index, before);
+        for (; next != by_column.end() && cells_[*next].index == *index; ++next) {
+          const auto& other = cells_[*next];
+          const auto spread = std::max(cell.height.max, other.height.max) -
+                              std::min(cell.height.min, other.height.min);
+          if (other.label == cell.label &&
+              spread <= config_.place_max_neighbor_z_diff) {
+            neighbors_.push_back(*next);
+          }
+        }
+      }
+
+      cell.neighbors_end = neighbors_.size();
+    }
+  }
+
+  CellList grow(size_t seed, std::vector<bool>& available, bool bounded) {
+    GrowthBounds bounds(cells_[seed]);
+    CellList region;
+    frontier_.clear();
+    frontier_.push_back(seed);
+    queued_[seed] = true;
+    for (size_t cursor = 0; cursor < frontier_.size(); ++cursor) {
+      const auto id = frontier_[cursor];
+      const auto& cell = cells_[id];
+      if (bounded && id != seed && !bounds.include(cell, config_)) {
+        continue;
+      }
+
+      available[id] = false;
+      region.push_back(id);
+      // Rejected cells stay available to later seeds, but need no retries here.
+      for (size_t i = cell.neighbors_begin; i < cell.neighbors_end; ++i) {
+        const auto other = neighbors_[i];
+        if (available[other] && !queued_[other]) {
+          queued_[other] = true;
+          frontier_.push_back(other);
+        }
+      }
+    }
+
+    for (const auto id : frontier_) {
+      queued_[id] = false;
+    }
+
+    // Preserve the global-ID order used by fitting and deterministic tie breaks.
+    std::sort(region.begin(), region.end());
+    return region;
+  }
+
+  Candidate fit(CellList ids) const {
+    Candidate candidate;
+    candidate.cells = std::move(ids);
+    candidate.height = cells_[candidate.cells.front()].height;
+    candidate.label = cells_[candidate.cells.front()].label;
+    candidate.support.reserve(candidate.cells.size());
+    for (const auto id : candidate.cells) {
+      const auto& cell = cells_[id];
+      candidate.support.push_back({cell.index, cell.height});
+      candidate.height.min = std::min(candidate.height.min, cell.height.min);
+      candidate.height.max = std::max(candidate.height.max, cell.height.max);
+      candidate.point_sum += cell.point_sum;
+      candidate.point_count += cell.point_count;
+      candidate.active = candidate.active || cell.active;
+    }
+
+    if (candidate.height.max - candidate.height.min >
+        config_.place_max_neighbor_z_diff) {
+      return candidate;
+    }
+
+    std::sort(candidate.support.begin(),
+              candidate.support.end(),
+              [](const auto& lhs, const auto& rhs) { return lhs.index < rhs.index; });
+    candidate.geometry = measureSurfaceSupport(candidate.support, config_.cell_size);
+    return candidate;
+  }
+
+  bool valid(const Candidate& candidate) const {
+    if (!candidate.geometry) {
+      return false;
+    }
+
+    return candidate.geometry->extent <=
+               static_cast<float>(config_.pure_final_place_size) &&
+           candidate.geometry->coverage >= config_.min_shape_coverage;
+  }
+
+  void partition(CellList ids) {
+    auto candidate = fit(std::move(ids));
+    if (valid(candidate)) {
+      patches_.push_back(std::move(candidate));
+      return;
+    }
+
+    if (candidate.cells.size() == 1) {
+      return;
+    }
+
+    split(candidate);
+  }
+
+  std::vector<size_t> neighboringPatches(
+      const Candidate& patch, const std::vector<std::optional<size_t>>& owners) const {
+    std::vector<size_t> result;
+    for (const auto id : patch.cells) {
+      const auto& cell = cells_[id];
+      for (size_t i = cell.neighbors_begin; i < cell.neighbors_end; ++i) {
+        const auto owner = owners[neighbors_[i]];
+        if (owner) {
+          result.push_back(*owner);
+        }
+      }
+    }
+
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+  }
+
   void repairSmallPatches() {
-    std::map<size_t, size_t> owners;
+    std::vector<std::optional<size_t>> owners(cells_.size());
     for (size_t i = 0; i < patches_.size(); ++i) {
       for (const auto id : patches_[i].cells) {
-        owners.emplace(id, i);
+        owners[id] = i;
       }
     }
 
@@ -205,7 +299,7 @@ class SurfaceRegionGrowing {
       for (size_t i = 0; i < patches_.size(); ++i) {
         auto& patch = patches_[i];
         if (patch.cells.empty() ||
-            *patch.attrs.num_support_points >= config_.min_final_place_points) {
+            patch.point_count >= config_.min_final_place_points) {
           continue;
         }
 
@@ -214,9 +308,14 @@ class SurfaceRegionGrowing {
             continue;
           }
 
-          auto joined = patch.cells;
-          joined.insert(patches_[other].cells.begin(), patches_[other].cells.end());
-          auto candidate = fit(joined);
+          CellList joined;
+          joined.reserve(patch.cells.size() + patches_[other].cells.size());
+          std::set_union(patch.cells.begin(),
+                         patch.cells.end(),
+                         patches_[other].cells.begin(),
+                         patches_[other].cells.end(),
+                         std::back_inserter(joined));
+          auto candidate = fit(std::move(joined));
           if (!valid(candidate)) {
             continue;
           }
@@ -234,18 +333,18 @@ class SurfaceRegionGrowing {
     }
   }
 
-  void split(const std::set<size_t>& ids,
-             const spark_dsg::Place2dNodeAttributes& attrs) {
+  void split(const Candidate& candidate) {
     Eigen::Vector2d direction = Eigen::Vector2d::UnitX();
-    if (!attrs.boundary.empty()) {
-      const auto& expand = attrs.ellipse_matrix_expand;
+    if (candidate.geometry) {
+      const auto expand = candidate.geometry->footprint.ellipseAxes(
+          config_.connection_ellipse_scale_factor);
       direction =
           expand.col(expand.col(0).squaredNorm() > expand.col(1).squaredNorm() ? 0 : 1);
     }
 
-    std::vector<size_t> ordered(ids.begin(), ids.end());
+    auto ordered = candidate.cells;
     const auto projection = [&](size_t id) {
-      const auto& index = cells_.at(id).index;
+      const auto& index = cells_[id].index;
       return direction.dot(Eigen::Vector2d(index.column, index.row));
     };
     std::sort(ordered.begin(), ordered.end(), [&](auto lhs, auto rhs) {
@@ -258,20 +357,46 @@ class SurfaceRegionGrowing {
     partitionConnected({middle, ordered.end()});
   }
 
-  void partitionConnected(std::set<size_t> half) {
-    // Splitting a concave region can disconnect either half. Keep each resulting
-    // component separate, even when its convex hull would otherwise pass.
-    auto pending = std::move(remaining_);
-    remaining_ = std::move(half);
-    std::vector<std::set<size_t>> components;
-    while (!remaining_.empty()) {
-      components.push_back(grow(*remaining_.begin(), false));
+  void partitionConnected(CellList half) {
+    for (const auto id : half) {
+      component_remaining_[id] = true;
     }
 
-    remaining_ = std::move(pending);
-    for (const auto& component : components) {
-      partition(component);
+    std::sort(half.begin(), half.end());
+    std::vector<CellList> components;
+    for (const auto seed : half) {
+      if (component_remaining_[seed]) {
+        components.push_back(grow(seed, component_remaining_, false));
+      }
     }
+
+    // Each component has consumed its flags before recursive splitting reuses them.
+    for (auto& component : components) {
+      partition(std::move(component));
+    }
+  }
+
+  std::optional<SurfaceRegionPatch> finalize(const Candidate& candidate) const {
+    SurfaceRegionPatch patch;
+    patch.attrs.position = candidate.point_sum / candidate.point_count;
+    patch.attrs.semantic_label = candidate.label;
+    patch.attrs.num_support_points = candidate.point_count;
+    patch.attrs.max_extent = config_.pure_final_place_size;
+    patch.attrs.is_active = candidate.active;
+    if (!candidate.geometry->footprint.fillAttributes(
+            config_.connection_ellipse_scale_factor, patch.attrs)) {
+      return std::nullopt;
+    }
+
+    for (const auto id : candidate.cells) {
+      patch.cells.insert(patch.cells.end(), cells_[id].id);
+    }
+
+    for (const auto& cell : candidate.support) {
+      patch.support.emplace_hint(patch.support.end(), cell.index, cell.height);
+    }
+
+    return patch;
   }
 };
 
