@@ -14,6 +14,8 @@
 #include <opencv2/imgproc.hpp>
 #include <optional>
 
+#include "frontend/surface_place_extractor_impl.h"
+
 namespace hydra {
 namespace {
 
@@ -125,13 +127,19 @@ SurfacePlaceExtractor::Config placeConfig() {
   return result;
 }
 
+class ProfiledSurfacePlaces : public SurfacePlaceExtractor {
+ public:
+  using SurfacePlaceExtractor::SurfacePlaceExtractor;
+  size_t tilesRebuilt() const { return impl_->tiles_rebuilt; }
+};
+
 struct Detectors {
   Detectors()
       : objects(objectConfig(), {1}),
         places(placeConfig(), {2}),
         dsg(SharedDsgInfo::Config{}) {}
   MeshObjectDetector objects;
-  SurfacePlaceExtractor places;
+  ProfiledSurfacePlaces places;
   SharedDsgInfo dsg;
 
   double update(const ActiveWindowOutput::Ptr& input) {
@@ -280,14 +288,24 @@ Result bridge(size_t blocks) {
 
 class Frontend : public GraphBuilder {
  public:
-  using GraphBuilder::GraphBuilder;
+  Frontend(const Config& config,
+           const RunContext::ConstPtr& context,
+           const SharedDsgInfo::Ptr& dsg,
+           const std::shared_ptr<SharedModuleState>& state)
+      : GraphBuilder(config, context, dsg, state, nullptr) {
+    functors_.at("surface_places") = std::make_unique<ProfiledSurfacePlaces>(
+        placeConfig(),
+        context->labelspace().surface_places_labels,
+        context->config.robot);
+  }
+
   using GraphBuilder::spinOnce;
   const MeshObjectDetector& objects() const {
     return dynamic_cast<const MeshObjectDetector&>(*functors_.at("mesh_objects"));
   }
 
-  const SurfacePlaceExtractor& places() const {
-    return dynamic_cast<const SurfacePlaceExtractor&>(*functors_.at("surface_places"));
+  const ProfiledSurfacePlaces& places() const {
+    return dynamic_cast<const ProfiledSurfacePlaces&>(*functors_.at("surface_places"));
   }
 };
 
@@ -305,7 +323,7 @@ Result traversal(size_t window, size_t steps, const RunContext::ConstPtr& contex
   auto state = std::make_shared<SharedModuleState>();
   state->backend_graph = std::make_shared<SharedDsgInfo>(context->config.graph);
   state->lcd_graph = std::make_shared<SharedDsgInfo>(context->config.graph);
-  Frontend frontend(config, context, dsg, state, nullptr);
+  Frontend frontend(config, context, dsg, state);
   auto queue = std::make_shared<GraphBuilder::OutputQueue>();
   frontend.setBackendQueue(queue);
   std::vector<double> times;
