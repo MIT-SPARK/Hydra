@@ -44,9 +44,7 @@ backend:
   update_functors:
     objects:
       type: UpdateMeshObjectsFunctor
-    surface_places:
-      type: Update2dPlacesFunctor
-      pure_final_place_size: 2
+    surface_places: {type: Update2dPlacesFunctor}
     places:
       type: UpdatePlacesFunctor
       pos_threshold_m: 0.35

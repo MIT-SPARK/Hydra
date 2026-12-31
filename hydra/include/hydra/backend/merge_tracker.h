@@ -46,17 +46,11 @@ struct MergeTracker {
   using MergeIds = UpdateFunctor::MergeIds;
   using MergeFunc =
       std::function<UpdateFunctor::AttrPtr(const Graph&, const MergeIds&)>;
-  using CanMergeFunc = std::function<bool(const Graph&, const MergeIds&)>;
 
   size_t applyMerges(const Graph& unmerged,
                      const MergeList& proposals,
                      SharedDsgInfo& dsg,
-                     const MergeFunc& merge_attrs = MergeFunc(),
-                     const CanMergeFunc& can_merge = CanMergeFunc());
-
-  void validateMerges(const Graph& unmerged,
-                      SharedDsgInfo& dsg,
-                      const CanMergeFunc& can_merge);
+                     const MergeFunc& merge_attrs = MergeFunc());
 
   void updateAllMergeAttributes(const Graph& unmerged,
                                 Graph& merged,

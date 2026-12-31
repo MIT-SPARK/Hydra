@@ -31,13 +31,7 @@ std::optional<SurfacePlaceGeometry> measureSurfacePlace(
 //! Fit the XY footprint; preserve support points and leave attrs unchanged on failure.
 bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,
-                     spark_dsg::Place2dNodeAttributes& attrs,
-                     bool compute_centroid = true);
-
-//! Fit a double-precision boundary while preserving the support centroid.
-bool fitSurfacePlaceBoundary(const std::vector<Eigen::Vector3d>& boundary,
-                             double ellipse_scale,
-                             spark_dsg::Place2dNodeAttributes& attrs);
+                     spark_dsg::Place2dNodeAttributes& attrs);
 
 //! Longest XY rectangle side at float precision; zero for an empty boundary.
 double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary);

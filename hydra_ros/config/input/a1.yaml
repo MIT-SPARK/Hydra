@@ -53,7 +53,7 @@ backend:
     AGENTS: {type: UpdateAgentsCorrector}
   update_functors:
     objects: {type: UpdateMeshObjectsFunctor}
-    surface_places: {type: Update2dPlacesFunctor, pure_final_place_size: 3}
+    surface_places: {type: Update2dPlacesFunctor}
   pgmo:
     run_mode: FULL
     num_interp_pts: 3

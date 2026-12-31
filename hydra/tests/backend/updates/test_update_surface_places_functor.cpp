@@ -1,9 +1,7 @@
 #include <gtest/gtest.h>
 #include <hydra/backend/dsg_updater.h>
-#include <hydra/backend/merge_tracker.h>
 #include <hydra/backend/updates/update_surface_places_functor.h>
 #include <hydra/places/2d_places/place_geometry.h>
-#include <hydra/places/2d_places/surface_support.h>
 #include <spark_dsg/scene_graph.h>
 
 namespace hydra {
@@ -30,113 +28,159 @@ PlaceAttrs::Ptr patch(double x, double y, double z, double width = 1.5) {
   return attrs;
 }
 
-}  // namespace
-
-TEST(Update2dPlacesFunctor, WeightsCentroidBySupport) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto first = patch(0.75, 0, 0);
-  const auto samples = first->points;
-  first->points.insert(first->points.end(), samples.begin(), samples.end());
-  first->points.insert(first->points.end(), samples.begin(), samples.end());
-  auto second = patch(1.75, 0, 0);
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(first));
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(second));
-  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
-  const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
-  ASSERT_NE(merged, nullptr);
-  const auto& attrs = dynamic_cast<const PlaceAttrs&>(*merged);
-  EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(1, 0, 0)));
-  ASSERT_EQ(attrs.points.size(), 16u);
-  EXPECT_TRUE(attrs.points.front().isApprox(Eigen::Vector3f(0, -0.5, 0)));
-  EXPECT_TRUE(attrs.points.back().isApprox(Eigen::Vector3f(1, 0.5, 0)));
-}
-
-TEST(Update2dPlacesFunctor, HonorsConfiguredSizeBound) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto first = patch(0, 0, 0, 2);
-  auto second = patch(2, 0, 0, 2);
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(first));
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(second));
-  Update2dPlacesFunctor defaults(Update2dPlacesFunctor::Config{});
-  EXPECT_FALSE(defaults.canMerge(*dsg.graph, {0, 1}));
-
-  Update2dPlacesFunctor::Config config;
-  config.pure_final_place_size = 5;
-  Update2dPlacesFunctor functor(config);
-  EXPECT_TRUE(functor.canMerge(*dsg.graph, {0, 1}));
-  const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
-  ASSERT_NE(merged, nullptr);
-  const auto& attrs = dynamic_cast<const PlaceAttrs&>(*merged);
-  EXPECT_NEAR(surfacePlaceSize(attrs.boundary), 4, 1e-6);
-}
-
-TEST(Update2dPlacesFunctor, RejectsZeroSupport) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto attrs = patch(0, 0, 0);
-  attrs->points.clear();
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, std::move(attrs));
-  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
-  EXPECT_EQ(functor.mergeAttributes(*dsg.graph, {0}), nullptr);
-}
-
-TEST(Update2dPlacesFunctor, RejectsOversizedMergeGroup) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  for (NodeId i = 0; i < 3; ++i) {
-    dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, i, patch(0.75 + i, 0, 0));
-  }
-
-  dsg.graph->getNode(1).attributes().is_active = true;
-  const auto unmerged = dsg.graph->clone();
-  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
-  MergeTracker tracker;
-  EXPECT_EQ(tracker.applyMerges(
-                *unmerged,
-                {{1, 0}, {2, 1}},
-                dsg,
-                [&](const auto& graph, const auto& nodes) {
-                  return functor.mergeAttributes(graph, nodes);
-                },
-                [&](const auto& graph, const auto& nodes) {
-                  return functor.canMerge(graph, nodes);
-                }),
-            1u);
-  ASSERT_EQ(dsg.graph->numNodes(), 2u);
-  EXPECT_TRUE(dsg.graph->hasNode(2));
-  EXPECT_EQ(dsg.merges.at(1), 0u);
-  EXPECT_FALSE(dsg.merges.count(2));
-  const auto& result = dsg.graph->getNode(0).attributes<PlaceAttrs>();
-  EXPECT_FALSE(result.is_active);
-  EXPECT_NEAR(surfacePlaceSize(result.boundary), 2.5, 1e-6);
-}
-
-TEST(Update2dPlacesFunctor, RestoresOversizedGroupDuringUpdates) {
-  auto dsg = std::make_shared<SharedDsgInfo>(SharedDsgInfo::Config{});
-  auto source = dsg->graph->clone();
-  source->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, patch(0.75, 0, 0));
-  auto active = patch(1.75, 0, 0);
-  active->is_active = true;
-  source->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(active));
-  source->getNewNodes(true);
+DsgUpdater::Config updaterConfig() {
   DsgUpdater::Config config;
   config.update_functors.emplace_back("surface_places",
                                       Update2dPlacesFunctor::Config{});
-  DsgUpdater updater(config, source, dsg);
-  auto info = std::make_shared<UpdateInfo>();
-  updater.callUpdateFunctions(10, info);
-  ASSERT_EQ(dsg->merges.size(), 1u);
-  ASSERT_EQ(dsg->merges.at(1), 0u);
-  ASSERT_FALSE(dsg->graph->hasNode(1));
+  config.exhaustive_functors = {"surface_places"};
+  return config;
+}
+
+struct SurfaceUpdate {
+  SharedDsgInfo::Ptr output = std::make_shared<SharedDsgInfo>(SharedDsgInfo::Config{});
+  spark_dsg::SceneGraph::Ptr source = output->graph->empty_like();
+  DsgUpdater updater{updaterConfig(), source, output};
+  uint64_t timestamp = 0;
+
+  void add(NodeId id, double x, bool active = false) {
+    auto attrs = patch(x, 0, 0);
+    attrs->is_active = active;
+    source->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, id, std::move(attrs));
+  }
+
+  void step(bool full_update = false) {
+    auto info = std::make_shared<UpdateInfo>();
+    info->full_update = full_update;
+    ++timestamp;
+    updater.callUpdateFunctions(timestamp, info);
+  }
+};
+
+}  // namespace
+
+TEST(Update2dPlacesFunctor, MergesFinalizedRevisit) {
+  SurfaceUpdate update;
+  update.add(0, 0, true);
+  update.step();
+  update.add(1, 0.25, true);
+  update.source->getNode(0).attributes().is_active = false;
+  update.step();
+  ASSERT_TRUE(update.output->graph->hasEdge(0, 1));
+  const auto original = update.output->graph->getNode(0).attributes().clone();
+  update.step(true);
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
+  ASSERT_TRUE(update.output->graph->hasEdge(0, 1));
+
+  update.source->getNode(1).attributes().is_active = false;
+  update.step();
+  ASSERT_EQ(update.output->graph->numNodes(), 1u);
+  ASSERT_EQ(update.output->merges.at(1), 0u);
+  EXPECT_EQ(update.output->graph->getNode(0).attributes(), *original);
+}
+
+TEST(Update2dPlacesFunctor, ExcludesNewlyArchivedTargets) {
+  SurfaceUpdate update;
+  update.add(0, 0, true);
+  update.add(1, 0.25, true);
+  update.step();
+  update.source->getNode(0).attributes().is_active = false;
+  update.source->getNode(1).attributes().is_active = false;
+  update.step(true);
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
+  update.step();
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
+}
+
+TEST(Update2dPlacesFunctor, ChoosesOneArchivedTarget) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.add(1, 1);
+  update.step();
+  update.add(2, 0.4);
+  update.step();
+  ASSERT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->graph->hasNode(0));
+  EXPECT_TRUE(update.output->graph->hasNode(1));
+  ASSERT_EQ(update.output->merges.size(), 1u);
+  EXPECT_EQ(update.output->merges.at(2), 0u);
+}
+
+TEST(Update2dPlacesFunctor, UpdatesTemporaryOverlapEdges) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.step();
+  update.add(1, 0.25, true);
+  update.step();
+  ASSERT_TRUE(update.output->graph->hasEdge(0, 1));
 
   auto moved = patch(5, 0, 0);
   moved->is_active = true;
-  moved->last_update_time_ns = 20;
-  source->setNodeAttributes(1, std::move(moved));
-  updater.callUpdateFunctions(20, info);
-  EXPECT_TRUE(dsg->merges.empty());
-  ASSERT_TRUE(dsg->graph->hasNode(1));
-  const auto& restored = dsg->graph->getNode(1).attributes<PlaceAttrs>();
-  EXPECT_NEAR(restored.position.x(), 5.0, 1e-6);
-  EXPECT_NEAR(surfacePlaceSize(restored.boundary), 1.5, 1e-6);
+  update.source->setNodeAttributes(1, std::move(moved));
+  update.step();
+  EXPECT_FALSE(update.output->graph->hasEdge(0, 1));
+  EXPECT_TRUE(update.output->merges.empty());
+}
+
+TEST(Update2dPlacesFunctor, IgnoresMergedAwayGeometry) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.step();
+  update.add(1, 0.25);
+  update.step();
+  ASSERT_EQ(update.output->merges.at(1), 0u);
+
+  update.add(2, 1.6);
+  update.step();
+  EXPECT_TRUE(update.output->graph->hasNode(2));
+  EXPECT_FALSE(update.output->merges.count(2));
+}
+
+TEST(Update2dPlacesFunctor, PreservesFrontendNeighbors) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.step();
+  update.add(1, 0.25, true);
+  update.source->insertEdge(0, 1);
+  update.step();
+  update.source->getNode(1).attributes().is_active = false;
+  update.step();
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
+  EXPECT_TRUE(update.output->graph->hasEdge(0, 1));
+}
+
+TEST(Update2dPlacesFunctor, SeparatesDifferentLabels) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.step();
+  update.add(1, 0.25);
+  update.source->getNode(1).attributes<PlaceAttrs>().semantic_label = 2;
+  update.step();
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
+}
+
+TEST(Update2dPlacesFunctor, SeparatesDifferentHeights) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.step();
+  update.source->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, patch(0.25, 0, 2));
+  update.step();
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
+}
+
+TEST(Update2dPlacesFunctor, KeepsDisjointFootprints) {
+  SurfaceUpdate update;
+  update.add(0, 0);
+  update.step();
+  update.add(1, 1.6);
+  update.step();
+  EXPECT_EQ(update.output->graph->numNodes(), 2u);
+  EXPECT_TRUE(update.output->merges.empty());
 }
 
 TEST(Update2dPlacesFunctor, ReconcilesCorrectedArchivedEdges) {
@@ -190,57 +234,6 @@ TEST(Update2dPlacesFunctor, PreservesTransformedContacts) {
   functor.cleanup(nullptr, dsg);
   ASSERT_TRUE(dsg.graph->hasEdge(0, 1));
   EXPECT_DOUBLE_EQ(dsg.graph->getEdge(0, 1).info->weight, 0.1);
-}
-
-TEST(Update2dPlacesFunctor, PreservesTranslatedCellBounds) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto attrs = std::make_unique<PlaceAttrs>();
-  attrs->points = {{100.33f, 200.73f, 0}, {100.35f, 200.75f, 0}, {100.37f, 200.77f, 0}};
-  attrs->position = Eigen::Vector3d(100.35, 200.75, 0);
-  attrs->semantic_label = 1;
-  attrs->is_active = false;
-  const auto support = rasterizeSurfaceSupport(attrs->points, 0.1);
-  ASSERT_TRUE(fitSurfaceSupport(support, 0.1, 1, *attrs));
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, attrs->clone());
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, std::move(attrs));
-  Update2dPlacesFunctor::Config config;
-  config.pure_final_place_size = 0.1;
-  Update2dPlacesFunctor functor(config);
-  const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
-  ASSERT_NE(merged, nullptr);
-  const auto& result = dynamic_cast<const PlaceAttrs&>(*merged);
-  EXPECT_LE(surfacePlaceSize(result.boundary), static_cast<float>(0.1));
-  EXPECT_EQ(result.points.size(), 6u);
-}
-
-TEST(Update2dPlacesFunctor, MergesRotatedDuplicates) {
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto attrs = std::make_unique<PlaceAttrs>();
-  for (int x = 0; x < 3; ++x) {
-    for (int y = 0; y < 3; ++y) {
-      attrs->points.emplace_back(0.1f * x + 0.05f, 0.1f * y + 0.05f, 0);
-    }
-  }
-
-  attrs->position = Eigen::Vector3d(0.15, 0.15, 0);
-  attrs->semantic_label = 1;
-  attrs->is_active = false;
-  const auto support = rasterizeSurfaceSupport(attrs->points, 0.1);
-  ASSERT_TRUE(fitSurfaceSupport(support, 0.1, 1, *attrs));
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 0, attrs->clone());
-  dsg.graph->emplaceNode(spark_dsg::DsgLayers::MESH_PLACES, 1, attrs->clone());
-  Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
-  ASSERT_TRUE(functor.canMerge(*dsg.graph, {0, 1}));
-  Eigen::Isometry3d correction = Eigen::Isometry3d::Identity();
-  correction.linear() =
-      Eigen::AngleAxisd(0.4, Eigen::Vector3d::UnitZ()).toRotationMatrix();
-  attrs->transform(correction);
-  dsg.graph->setNodeAttributes(0, attrs->clone());
-  dsg.graph->setNodeAttributes(1, std::move(attrs));
-  EXPECT_TRUE(functor.canMerge(*dsg.graph, {0, 1}));
-  const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
-  ASSERT_NE(merged, nullptr);
-  EXPECT_EQ(dynamic_cast<const PlaceAttrs&>(*merged).points.size(), 18u);
 }
 
 }  // namespace hydra

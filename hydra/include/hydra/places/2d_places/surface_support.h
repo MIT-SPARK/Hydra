@@ -34,10 +34,6 @@ struct SurfaceSupportCell {
 
 using SurfaceSupport = std::map<SurfaceCellIndex, SurfaceHeightRange>;
 
-//! Rasterize observed points without filling the footprint's unsupported interior.
-SurfaceSupport rasterizeSurfaceSupport(const std::vector<Eigen::Vector3f>& points,
-                                       double cell_size);
-
 struct SurfaceSupportGeometry {
   SurfacePlaceGeometry footprint;
   //! Longest footprint side measured in the boundary frame.
@@ -48,12 +44,6 @@ struct SurfaceSupportGeometry {
 //! Measure sorted, unique cells without constructing ellipse attributes.
 std::optional<SurfaceSupportGeometry> measureSurfaceSupport(
     std::span<const SurfaceSupportCell> support, double cell_size);
-
-//! Fit occupied cell footprints while preserving the observed centroid.
-bool fitSurfaceSupport(const SurfaceSupport& support,
-                       double cell_size,
-                       double ellipse_scale,
-                       spark_dsg::Place2dNodeAttributes& attrs);
 
 //! Check shared or edge-adjacent support with compatible observed heights.
 bool adjacentSurfaceSupport(const SurfaceSupport& lhs,

@@ -58,14 +58,9 @@ void findAndApplyMerges(const VerbosityConfig& config,
     return functor.mergeAttributes(graph, nodes);
   };
 
-  const auto can_merge = [&functor](const auto& graph, const auto& nodes) {
-    return functor.canMerge(graph, nodes);
-  };
-
   // TODO(nathan) handle given merges
   auto merges = functor.findMerges(source, info);
-  auto applied =
-      tracker.applyMerges(source, merges, target, merge_attributes, can_merge);
+  auto applied = tracker.applyMerges(source, merges, target, merge_attributes);
   MLOG(1, "pass 0: {} merges (applied {})", merges.size(), applied);
   if (!exhaustive) {
     return;
@@ -75,7 +70,7 @@ void findAndApplyMerges(const VerbosityConfig& config,
   size_t iter = 0;
   do {
     merges = functor.findMerges(*target.graph, info);
-    applied = tracker.applyMerges(source, merges, target, merge_attributes, can_merge);
+    applied = tracker.applyMerges(source, merges, target, merge_attributes);
     MLOG(1, "pass {}: {} merges (applied {})", iter, merges.size(), applied);
     ++iter;
   } while (applied > 0);
@@ -150,10 +145,6 @@ void Reconciler::update(const Graph& corrected,
     functor->call(corrected, output, info);
     if (config.enable_node_merging) {
       auto& tracker = merge_tracker_.getMergeGroup(name);
-      tracker.validateMerges(
-          corrected, output, [&functor](const auto& graph, const auto& nodes) {
-            return functor->canMerge(graph, nodes);
-          });
       findAndApplyMerges(config.functor_logging.with_name(name),
                          *functor,
                          info,

@@ -46,22 +46,6 @@ std::optional<SurfaceCellIndex> SurfaceCellIndex::offset(int row_delta,
   return SurfaceCellIndex{row + row_delta, column + column_delta};
 }
 
-SurfaceSupport rasterizeSurfaceSupport(const std::vector<Eigen::Vector3f>& points,
-                                       double cell_size) {
-  SurfaceSupport support;
-  for (const auto& point : points) {
-    const auto index = SurfaceCellIndex::fromPoint(point, cell_size);
-    auto [cell, inserted] =
-        support.try_emplace(index, SurfaceHeightRange{point.z(), point.z()});
-    if (!inserted) {
-      cell->second.min = std::min(cell->second.min, double(point.z()));
-      cell->second.max = std::max(cell->second.max, double(point.z()));
-    }
-  }
-
-  return support;
-}
-
 std::optional<SurfaceSupportGeometry> measureSurfaceSupport(
     std::span<const SurfaceSupportCell> support, double cell_size) {
   if (support.empty() || !std::isfinite(cell_size) || cell_size <= 0) {
@@ -107,20 +91,6 @@ std::optional<SurfaceSupportGeometry> measureSurfaceSupport(
   const auto extent = surfacePlaceSize(geometry->boundary);
   return SurfaceSupportGeometry{
       std::move(*geometry), extent, std::min(1.0, support.size() / area)};
-}
-
-bool fitSurfaceSupport(const SurfaceSupport& support,
-                       double cell_size,
-                       double ellipse_scale,
-                       spark_dsg::Place2dNodeAttributes& attrs) {
-  std::vector<SurfaceSupportCell> cells;
-  cells.reserve(support.size());
-  for (const auto& [index, height] : support) {
-    cells.push_back({index, height});
-  }
-
-  const auto geometry = measureSurfaceSupport(cells, cell_size);
-  return geometry && geometry->footprint.fillAttributes(ellipse_scale, attrs);
 }
 
 bool adjacentSurfaceSupport(const SurfaceSupport& lhs,

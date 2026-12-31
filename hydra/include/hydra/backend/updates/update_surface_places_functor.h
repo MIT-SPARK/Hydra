@@ -34,20 +34,20 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 
-#include <config_utilities/virtual_config.h>
+#include <spark_dsg/node_attributes.h>
 
-#include "hydra/backend/association_strategies.h"
+#include <map>
+#include <vector>
+
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
 
+//! Consolidate finalized revisits while preserving older archived geometry.
 struct Update2dPlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
-    using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
-    using SemanticAssociation = association::SemanticNearestNode::Config;
-
     Config() : VerbosityConfig("update_places_2d") {}
 
     //! Layer to update
@@ -58,12 +58,6 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
     double connection_overlap_threshold = 0;
     //! Maximum difference in z between neighboring places
     double connection_max_delta_z = 0.5;
-    //! How much to inflate place ellipsoid relative to bounding box
-    double connection_ellipse_scale_factor = 1.0;
-    //! Longest side allowed for the complete merged footprint in meters.
-    double pure_final_place_size = 3.0;
-    //! Association strategy for finding matches to active nodes
-    MergeProposer::Config merge_proposer = {AssociationConfig{SemanticAssociation{}}};
   } const config;
 
   explicit Update2dPlacesFunctor(const Config& config);
@@ -72,8 +66,7 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
             SharedDsgInfo& merged,
             const InfoPtr& info) const override;
 
-  AttrPtr mergeAttributes(const Graph& unmerged,
-                          const std::vector<spark_dsg::NodeId>& nodes) const override;
+  AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
                        const InfoPtr& info) const override;
@@ -83,9 +76,9 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
 
   void cleanup(const InfoPtr& info, SharedDsgInfo& dsg) const override;
 
-  mutable ActiveWindowTracker active_tracker;
-  const MergeProposer merge_proposer;
-  bool canMerge(const Graph& unmerged, const MergeIds& nodes) const override;
+ protected:
+  mutable ActiveWindowTracker active_tracker_;
+  mutable std::map<spark_dsg::NodeId, MergeIds> merge_candidates_;
 };
 
 void declare_config(Update2dPlacesFunctor::Config& conf);
