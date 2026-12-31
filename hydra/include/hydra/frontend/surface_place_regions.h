@@ -20,7 +20,7 @@ struct SurfaceRegionCell {
   std::vector<Eigen::Vector3f> points;
   bool active;
   std::optional<spark_dsg::NodeId> owner;
-  //! Full-resolution coordinate sum, independent of cell occupancy.
+  //! Sum of points; update whenever points change.
   Eigen::Vector3d point_sum = Eigen::Vector3d::Zero();
 };
 

@@ -10,42 +10,8 @@
 namespace hydra_multi {
 
 using spark_dsg::AgentNodeAttributes;
-using spark_dsg::DsgLayers;
 using spark_dsg::NodeSymbol;
-using spark_dsg::ObjectNodeAttributes;
 using spark_dsg::SceneGraph;
-using spark_dsg::SceneGraphLayer;
-
-namespace {
-
-inline void updateIndices(ObjectNodeAttributes& attrs,
-                          const kimera_pgmo::MeshOffsetInfo& offsets) {
-  offsets.remapVertexIndices(attrs.mesh_connections);
-}
-
-template <typename Attrs>
-void remapLayerConnections(const SceneGraphLayer& layer,
-                           const NodeIdRobotMap& node_to_robot,
-                           const RobotIndexMap& mesh_offsets) {
-  for (const auto& node : layer.nodes()) {
-    auto attrs = node.template tryAttributes<Attrs>();
-    if (!attrs) {
-      continue;
-    }
-
-    // all robots need a current offset
-    const auto robot_id = node_to_robot.at(node.id);
-    auto iter = mesh_offsets.find(robot_id);
-    if (iter == mesh_offsets.end()) {
-      HYDRA_LOG(ERROR, "Robot {} has no mesh offsets!", robot_id);
-      continue;
-    }
-
-    updateIndices(*attrs, iter->second);
-  }
-}
-
-}  // namespace
 
 bool updateToGlobalFrame(const kimera_pgmo::DeformationGraph& dgraph,
                          const gtsam::Values& global_values,
@@ -76,9 +42,11 @@ size_t findClosestStampIdx(const Timestamps& stamps, const Timestamp query_stamp
   if (it == stamps.end()) {
     return stamps.size() - 1;
   }
+
   if (query_stamp - *(it - 1) < *it - query_stamp) {
     it--;
   }
+
   return it - stamps.begin();
 }
 
@@ -88,16 +56,8 @@ std::optional<Timestamp> getTimeNs(const SceneGraph& graph, gtsam::Symbol key) {
     HYDRA_LOG(ERROR, "Missing node << {}when getting time.", node);
     return std::nullopt;
   }
-  return graph.getNode(node).attributes<AgentNodeAttributes>().timestamp.count();
-}
 
-void reindexMeshConnections(SceneGraph& graph,
-                            const NodeIdRobotMap& node_to_robot,
-                            const RobotIndexMap& mesh_offsets) {
-  const auto objects = graph.findLayer(DsgLayers::OBJECTS);
-  if (objects) {
-    remapLayerConnections<ObjectNodeAttributes>(*objects, node_to_robot, mesh_offsets);
-  }
+  return graph.getNode(node).attributes<AgentNodeAttributes>().timestamp.count();
 }
 
 }  // namespace hydra_multi

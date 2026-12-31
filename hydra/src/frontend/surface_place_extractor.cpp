@@ -51,8 +51,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "hydra/frontend/surface_place_regions.h"
 #include "hydra/utils/mesh_utilities.h"
-#include "surface_place_regions.h"
 
 namespace hydra {
 namespace {
