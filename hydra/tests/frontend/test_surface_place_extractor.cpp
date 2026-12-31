@@ -176,6 +176,7 @@ TEST(SurfacePlaceExtractor, ArchivesWithoutRefitting) {
   const auto archived = detector.places();
   ASSERT_EQ(archived.size(), 1u);
   EXPECT_FALSE(archived.at(id).is_active);
+  EXPECT_EQ(archived.at(id).last_update_time_ns, detector.timestamp);
   EXPECT_TRUE(archived.at(id).semantic_feature.isApprox(Eigen::Vector2f(1, 2)));
   EXPECT_EQ(archived.at(id).boundary, initial.at(id).boundary);
   EXPECT_EQ(archived.at(id).points, initial.at(id).points);

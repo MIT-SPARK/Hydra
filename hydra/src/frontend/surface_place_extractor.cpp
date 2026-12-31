@@ -51,8 +51,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "hydra/frontend/surface_place_regions.h"
 #include "hydra/utils/mesh_utilities.h"
+#include "hydra/utils/timing_utilities.h"
+#include "surface_place_regions.h"
 
 namespace hydra {
 namespace {
@@ -100,13 +101,14 @@ struct SurfacePlaceExtractor::Impl {
     auto operator<=>(const PatchMatch&) const = default;
   };
 
-  struct PlaceUpdate {
-    Place2dNodeAttributes::Ptr attrs;
-    bool geometry_changed = true;
+  struct ActivityUpdate {
+    bool is_active;
+    uint64_t timestamp_ns;
   };
 
   struct PlaceChanges {
-    std::map<NodeId, PlaceUpdate> node_updates;
+    std::map<NodeId, Place2dNodeAttributes::Ptr> node_updates;
+    std::map<NodeId, ActivityUpdate> activity_updates;
     std::set<NodeId> node_removals;
     std::set<PlaceEdge> edge_removals;
     std::map<PlaceEdge, spark_dsg::EdgeAttributes::Ptr> edge_updates;
@@ -378,7 +380,7 @@ struct SurfacePlaceExtractor::Impl {
         id,
         Region{
             std::move(patch.cells), std::move(patch.support), std::move(patch.attrs)});
-    changes.node_updates.emplace(id, PlaceUpdate{std::move(published)});
+    changes.node_updates.emplace(id, std::move(published));
     changes.node_removals.erase(id);
   }
 
@@ -507,11 +509,9 @@ struct SurfacePlaceExtractor::Impl {
       region.attrs.last_update_time_ns = stamp;
       const auto update = changes.node_updates.find(id);
       if (update != changes.node_updates.end()) {
-        update->second.attrs->is_active = active;
+        update->second->is_active = active;
       } else {
-        changes.node_updates.emplace(
-            id,
-            PlaceUpdate{std::make_unique<Place2dNodeAttributes>(region.attrs), false});
+        changes.activity_updates.emplace(id, ActivityUpdate{active, stamp});
       }
 
       if (active) {
@@ -610,23 +610,15 @@ struct SurfacePlaceExtractor::Impl {
       queueEdgeRemovals(id, changes);
     }
 
-    for (const auto& [id, update] : changes.node_updates) {
-      if (update.geometry_changed) {
-        queueEdgeRemovals(id, changes);
-      }
+    for (const auto& [id, attrs] : changes.node_updates) {
+      queueEdgeRemovals(id, changes);
     }
 
-    for (const auto& [id, update] : changes.node_updates) {
-      if (!update.geometry_changed) {
-        continue;
-      }
-
+    for (const auto& [id, attrs] : changes.node_updates) {
       const auto& region = regions.at(id);
       const auto candidates = connectionCandidates(id);
       for (const auto other_id : candidates.nearby) {
-        const auto other_update = changes.node_updates.find(other_id);
-        if (other_id < id && other_update != changes.node_updates.end() &&
-            other_update->second.geometry_changed) {
+        if (other_id < id && changes.node_updates.count(other_id)) {
           continue;
         }
 
@@ -698,7 +690,8 @@ struct SurfacePlaceExtractor::Impl {
     PlaceChanges changes;
     rebuildRegions(msg.timestamp_ns, changes);
     updateActivity(msg.timestamp_ns, changes);
-    if (changes.node_updates.empty() && changes.node_removals.empty()) {
+    if (changes.node_updates.empty() && changes.node_removals.empty() &&
+        changes.activity_updates.empty()) {
       return changes;
     }
 
@@ -709,7 +702,8 @@ struct SurfacePlaceExtractor::Impl {
 
   //! Graph access is confined to applying the already computed mutation batch.
   void applyChanges(PlaceChanges& changes, SharedDsgInfo& dsg) const {
-    if (changes.node_updates.empty() && changes.node_removals.empty()) {
+    if (changes.node_updates.empty() && changes.node_removals.empty() &&
+        changes.activity_updates.empty()) {
       return;
     }
 
@@ -722,14 +716,14 @@ struct SurfacePlaceExtractor::Impl {
       dsg.graph->removeNode(id);
     }
 
-    for (auto& [id, update] : changes.node_updates) {
-      if (update.geometry_changed) {
-        dsg.graph->addOrUpdateNode(config.layer, id, std::move(update.attrs));
-      } else {
-        auto& attrs = dsg.graph->getNode(id).attributes();
-        attrs.is_active = update.attrs->is_active;
-        attrs.last_update_time_ns = update.attrs->last_update_time_ns;
-      }
+    for (auto& [id, attrs] : changes.node_updates) {
+      dsg.graph->addOrUpdateNode(config.layer, id, std::move(attrs));
+    }
+
+    for (const auto& [id, update] : changes.activity_updates) {
+      auto& attrs = dsg.graph->getNode(id).attributes();
+      attrs.is_active = update.is_active;
+      attrs.last_update_time_ns = update.timestamp_ns;
     }
 
     for (auto& [edge, attrs] : changes.edge_updates) {
@@ -789,6 +783,7 @@ void SurfacePlaceExtractor::call(const ActiveWindowOutput& msg,
                                  SharedDsgInfo& dsg,
                                  FrontendOutput&,
                                  const VolumetricWindow*) {
+  timing::ScopedTimer timer("frontend/places_2d", msg.timestamp_ns, true, 1, false);
   auto changes = impl_->computeChanges(msg);
   impl_->applyChanges(changes, dsg);
 }
