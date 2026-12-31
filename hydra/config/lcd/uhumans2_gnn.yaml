@@ -39,14 +39,8 @@ lcd:
       registration_output_path: ''
       recreate_subgraph: true
       subgraph_extraction: {fixed_radius: true, max_radius_m: 15.0}
-      solver:
-        estimate_scaling: false
-        cbar2: 1.0
-        rotation_gnc_factor: 1.4
-        rotation_max_iterations: 100
-        kcore_heuristic_threshold: 0.5
-        inlier_selection_mode: PMC_EXACT
-        max_clique_time_limit: 3600
+      solver: {type: teaser, cbar2: 1.0}
+      use_gnn_descriptors: true
   places:
     search:
       min_time_separation_s: 25.0
