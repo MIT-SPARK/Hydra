@@ -33,6 +33,11 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,
                      spark_dsg::Place2dNodeAttributes& attrs);
 
+//! Refit stored double-precision boundaries while preserving the observed centroid.
+bool fitSurfacePlaceBoundary(const std::vector<Eigen::Vector3d>& boundary,
+                             double ellipse_scale,
+                             spark_dsg::Place2dNodeAttributes& attrs);
+
 //! Longest XY rectangle side at float precision; zero for an empty boundary.
 double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary);
 

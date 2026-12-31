@@ -36,16 +36,13 @@
 
 #include <spark_dsg/node_attributes.h>
 
-#include <map>
-#include <vector>
-
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
 
-//! Consolidate finalized revisits while preserving older archived geometry.
+//! Consolidate finalized revisits and refit their combined surface geometry.
 struct Update2dPlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
     Config() : VerbosityConfig("update_places_2d") {}
@@ -58,6 +55,8 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
     double connection_overlap_threshold = 0;
     //! Maximum difference in z between neighboring places
     double connection_max_delta_z = 0.5;
+    //! Inflation of the connection ellipse fitted to merged footprints.
+    double connection_ellipse_scale_factor = 1.0;
   } const config;
 
   explicit Update2dPlacesFunctor(const Config& config);
@@ -78,7 +77,7 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
 
  protected:
   mutable ActiveWindowTracker active_tracker_;
-  mutable std::map<spark_dsg::NodeId, MergeIds> merge_candidates_;
+  mutable MergeList merge_candidates_;
 };
 
 void declare_config(Update2dPlacesFunctor::Config& conf);

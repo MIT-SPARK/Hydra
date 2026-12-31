@@ -198,7 +198,8 @@ These are specified in this block:
 
 Surface places remain separate while active and can have temporary overlap edges to archived places.
 When a place is archived, the surface update functor compares it with older archived places to consolidate redundant revisits.
-A merge preserves the older place's geometry; places finalized in the same update are not merge targets for one another.
+A merge combines the support samples and refits the footprint from both stored boundaries.
+Places finalized in the same update are not merge targets for one another.
 The `pure_final_place_size` setting controls frontend extraction only.
 
 Loop-closure presets in `hydra/config/lcd` describe a `LoopClosureModule` and must be loaded under `lcd` (for example, `--config-utilities-file /path/to/default.yaml@lcd`). The GNN presets additionally require a build with `HYDRA_GNN=ON` and the model paths supplied through `--config-utilities-var object_model_path=/path/to/objects.pt` and `--config-utilities-var places_model_path=/path/to/places.pt`. When using `hydra.launch.yaml`, supply these paths with the `object_model_path` and `places_model_path` launch arguments.

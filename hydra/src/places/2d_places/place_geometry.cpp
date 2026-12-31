@@ -41,6 +41,46 @@ cv::RotatedRect rectangle(const std::vector<Eigen::Vector3d>& boundary) {
   return cv::minAreaRect(points);
 }
 
+template <typename Point>
+std::optional<SurfacePlaceGeometry> measureGeometry(
+    const std::vector<Point>& points, const Eigen::Vector2d& frame_origin) {
+  if (points.size() < 3) {
+    return std::nullopt;
+  }
+
+  SurfacePlaceGeometry geometry;
+  geometry.origin = Eigen::Vector2d(points.front().x(), points.front().y());
+  std::vector<cv::Point2f> projected;
+  projected.reserve(points.size());
+  for (const auto& point : points) {
+    if (!point.allFinite()) {
+      return std::nullopt;
+    }
+
+    projected.emplace_back(point.x() - geometry.origin.x(),
+                           point.y() - geometry.origin.y());
+  }
+
+  geometry.rectangle = cv::minAreaRect(projected);
+  if (geometry.rectangle.size.width <= 0 || geometry.rectangle.size.height <= 0) {
+    return std::nullopt;
+  }
+
+  std::vector<int> hull;
+  cv::convexHull(projected, hull);
+  geometry.boundary.reserve(hull.size());
+  geometry.hull_indices.reserve(hull.size());
+  for (const auto index : hull) {
+    Eigen::Vector3d point = points[index].template cast<double>();
+    point.head<2>() += frame_origin;
+    geometry.boundary.push_back(point);
+    geometry.hull_indices.push_back(index);
+  }
+
+  geometry.origin += frame_origin;
+  return geometry;
+}
+
 }  // namespace
 
 Eigen::Matrix2d SurfacePlaceGeometry::ellipseAxes(double ellipse_scale) const {
@@ -86,41 +126,7 @@ bool SurfacePlaceGeometry::fillAttributes(double ellipse_scale,
 
 std::optional<SurfacePlaceGeometry> measureSurfacePlace(
     const std::vector<Eigen::Vector3f>& points, const Eigen::Vector2d& frame_origin) {
-  if (points.size() < 3) {
-    return std::nullopt;
-  }
-
-  SurfacePlaceGeometry geometry;
-  geometry.origin = Eigen::Vector2d(points.front().x(), points.front().y());
-  std::vector<cv::Point2f> projected;
-  projected.reserve(points.size());
-  for (const auto& point : points) {
-    if (!point.allFinite()) {
-      return std::nullopt;
-    }
-
-    projected.emplace_back(point.x() - geometry.origin.x(),
-                           point.y() - geometry.origin.y());
-  }
-
-  geometry.rectangle = cv::minAreaRect(projected);
-  if (geometry.rectangle.size.width <= 0 || geometry.rectangle.size.height <= 0) {
-    return std::nullopt;
-  }
-
-  std::vector<int> hull;
-  cv::convexHull(projected, hull);
-  geometry.boundary.reserve(hull.size());
-  geometry.hull_indices.reserve(hull.size());
-  for (const auto index : hull) {
-    Eigen::Vector3d point = points[index].cast<double>();
-    point.head<2>() += frame_origin;
-    geometry.boundary.push_back(point);
-    geometry.hull_indices.push_back(index);
-  }
-
-  geometry.origin += frame_origin;
-  return geometry;
+  return measureGeometry(points, frame_origin);
 }
 
 bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
@@ -149,6 +155,13 @@ bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
   attrs.ellipse_matrix_compress = fitted.ellipse_matrix_compress;
   attrs.ellipse_matrix_expand = fitted.ellipse_matrix_expand;
   return true;
+}
+
+bool fitSurfacePlaceBoundary(const std::vector<Eigen::Vector3d>& boundary,
+                             double ellipse_scale,
+                             PlaceAttrs& attrs) {
+  const auto geometry = measureGeometry(boundary, Eigen::Vector2d::Zero());
+  return geometry && geometry->fillAttributes(ellipse_scale, attrs);
 }
 
 double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary) {

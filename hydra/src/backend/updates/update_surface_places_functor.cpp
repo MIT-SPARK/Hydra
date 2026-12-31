@@ -39,6 +39,8 @@
 #include <config_utilities/validation.h>
 #include <spark_dsg/scene_graph.h>
 
+#include <algorithm>
+#include <cmath>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -68,6 +70,13 @@ void declare_config(Update2dPlacesFunctor::Config& config) {
   field(config.merge_max_delta_z, "merge_max_delta_z");
   field(config.connection_overlap_threshold, "connection_overlap_threshold");
   field(config.connection_max_delta_z, "connection_max_delta_z");
+  field(config.connection_ellipse_scale_factor, "connection_ellipse_scale_factor");
+  check(config.connection_ellipse_scale_factor,
+        GT,
+        0.0,
+        "connection_ellipse_scale_factor");
+  checkCondition(std::isfinite(config.connection_ellipse_scale_factor),
+                 "finite ellipse scale");
 }
 
 Update2dPlacesFunctor::Update2dPlacesFunctor(const Config& config)
@@ -92,7 +101,7 @@ void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
   }
 
   const spark_dsg::LayerView archived(
-      *output_layer, [&](const auto& node) { return !node.attributes().is_active; });
+      *output_layer, [](const auto& node) { return !node.attributes().is_active; });
   auto& graph = *merged.graph;
   for (const auto id : window_nodes) {
     const auto node = graph.findNode(id);
@@ -101,6 +110,8 @@ void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
       continue;
     }
 
+    std::optional<NodeId> best_target;
+    double best_distance = 0;
     for (const auto& target : archived) {
       const auto to = target.tryAttributes<PlaceAttrs>();
       if (id == target.id || !to) {
@@ -109,7 +120,11 @@ void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
 
       if (!from->is_active && !window_nodes.count(target.id) &&
           !unmerged.hasEdge(id, target.id) && shouldMerge(*from, *to)) {
-        merge_candidates_[id].push_back(target.id);
+        const auto distance = (from->position - to->position).squaredNorm();
+        if (!best_target || distance < best_distance) {
+          best_target = target.id;
+          best_distance = distance;
+        }
       }
 
       spark_dsg::EdgeAttributes edge;
@@ -121,6 +136,10 @@ void Update2dPlacesFunctor::call(const SceneGraph& unmerged,
         graph.addOrUpdateEdge(
             id, target.id, std::make_unique<spark_dsg::EdgeAttributes>(edge));
       }
+    }
+
+    if (best_target) {
+      merge_candidates_.emplace_back(id, *best_target);
     }
   }
 }
@@ -167,31 +186,11 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
 MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
                                             const InfoPtr&) const {
   MergeList result;
-  for (const auto& [id, candidates] : merge_candidates_) {
-    const auto source = graph.findNode(id);
-    const auto from = source ? source->tryAttributes<PlaceAttrs>() : nullptr;
-    if (!from || from->is_active) {
-      continue;
-    }
-
-    std::optional<NodeId> target;
-    double distance = 0;
-    for (const auto other : candidates) {
-      const auto node = graph.findNode(other);
-      const auto to = node ? node->tryAttributes<PlaceAttrs>() : nullptr;
-      if (!to || !shouldMerge(*from, *to)) {
-        continue;
-      }
-
-      const auto candidate_distance = (from->position - to->position).squaredNorm();
-      if (!target || candidate_distance < distance) {
-        target = other;
-        distance = candidate_distance;
-      }
-    }
-
-    if (target) {
-      result.emplace_back(id, *target);
+  for (const auto& merge : merge_candidates_) {
+    const auto from = graph.findNode(merge.from);
+    const auto to = graph.findNode(merge.to);
+    if (from && to && !from->attributes().is_active && !to->attributes().is_active) {
+      result.push_back(merge);
     }
   }
 
@@ -215,7 +214,35 @@ auto Update2dPlacesFunctor::mergeAttributes(const Graph& graph,
     return nullptr;
   }
 
-  return graph.getNode(nodes.front()).attributes().clone();
+  const auto first = graph.getNode(nodes.front()).tryAttributes<PlaceAttrs>();
+  if (!first || first->points.empty()) {
+    return nullptr;
+  }
+
+  auto result = first->clone();
+  auto& attrs = dynamic_cast<PlaceAttrs&>(*result);
+  auto boundary = std::move(attrs.boundary);
+  attrs.position *= attrs.points.size();
+  for (size_t i = 1; i < nodes.size(); ++i) {
+    const auto from = graph.getNode(nodes[i]).tryAttributes<PlaceAttrs>();
+    if (!from || from->points.empty()) {
+      return nullptr;
+    }
+
+    attrs.position += static_cast<double>(from->points.size()) * from->position;
+    attrs.points.insert(attrs.points.end(), from->points.begin(), from->points.end());
+    boundary.insert(boundary.end(), from->boundary.begin(), from->boundary.end());
+    attrs.last_update_time_ns =
+        std::max(attrs.last_update_time_ns, from->last_update_time_ns);
+  }
+
+  attrs.position /= attrs.points.size();
+  if (!fitSurfacePlaceBoundary(
+          boundary, config.connection_ellipse_scale_factor, attrs)) {
+    return nullptr;
+  }
+
+  return result;
 }
 
 }  // namespace hydra

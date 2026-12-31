@@ -142,6 +142,15 @@ void Reconciler::update(const Graph& corrected,
       continue;
     }
 
+    // Update overlap candidates against the corrected, complete merge geometry.
+    if (config.enable_node_merging) {
+      auto& tracker = merge_tracker_.getMergeGroup(name);
+      tracker.updateAllMergeAttributes(
+          corrected, *output.graph, [&functor](const auto& graph, const auto& nodes) {
+            return functor->mergeAttributes(graph, nodes);
+          });
+    }
+
     functor->call(corrected, output, info);
     if (config.enable_node_merging) {
       auto& tracker = merge_tracker_.getMergeGroup(name);
@@ -152,10 +161,6 @@ void Reconciler::update(const Graph& corrected,
                          output,
                          tracker,
                          exhaustive_names_.count(name));
-      tracker.updateAllMergeAttributes(
-          corrected, *output.graph, [&functor](const auto& graph, const auto& nodes) {
-            return functor->mergeAttributes(graph, nodes);
-          });
     }
 
     functor->cleanup(info, output);
