@@ -185,9 +185,8 @@ active_window:
 
 #### Other useful configuration points
 
-The backend of Hydra uses correctors to update geometry and reconciliation functors to process the corrected graph.
-Layers without a corrector override use the generic deformation corrector, including surface places.
-Overrides and reconciliation functors are specified in this block:
+The backend of Hydra uses correctors to update geometry and update functors to process the corrected graph.
+These are specified in this block:
 
 ```yaml
   correctors:
