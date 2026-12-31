@@ -101,7 +101,7 @@ struct LcdRegistrationTests : public ::testing::Test {
 };
 
 TEST_F(LcdRegistrationTests, DefaultObjectRegistrationUsesAvailableSolver) {
-  LcdDetector detector(config);
+  LcdDetector detector(config, 10);
   detector.updateDescriptorCache(graph, {"p0"_id});
   const auto results = detector.detect(graph, "a1"_id);
 
@@ -119,7 +119,7 @@ TEST_F(LcdRegistrationTests, DefaultObjectRegistrationUsesAvailableSolver) {
 }
 
 TEST_F(LcdRegistrationTests, InjectedSolverProducesObjectConstraint) {
-  LcdDetector detector(config);
+  LcdDetector detector(config, 10);
   detector.setRegistrationSolver(detector.getLayerRemapping().at(DsgLayers::OBJECTS),
                                  std::make_unique<TestRegistrationSolver>());
   detector.updateDescriptorCache(graph, {"p0"_id});

@@ -58,6 +58,26 @@
 using namespace spark_dsg;
 
 namespace hydra::lcd {
+namespace {
+
+std::string printMatches(const std::map<size_t, LayerSearchResults>& matches) {
+  std::stringstream ss;
+  for (const auto& [id, match] : matches) {
+    const auto& scores = match.score;
+    const auto best_score = std::max_element(scores.begin(), scores.end());
+    ss << "- index " << id << ": " << match.valid_matches.size() << " valid matches, "
+       << match.match_root.size() << " registration matches (best score {})"
+       << (best_score != scores.end() ? std::to_string(*best_score) : "n/a");
+
+    for (size_t i = 0; i < match.match_root.size(); ++i) {
+      ss << "   - #" << i << ": query=" << NodeSymbol(match.query_root).str()
+         << ", match=" << NodeSymbol(match.match_root[i]).str() << " -> "
+         << match.score[i];
+    }
+  }
+
+  return ss.str();
+}
 
 template <typename Scalar>
 std::string showVector(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& vector,
@@ -79,6 +99,8 @@ std::string showVector(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& vector,
      << vector.tail(num_to_show).format(format) << "]";
   return ss.str();
 }
+
+}  // namespace
 
 #if defined(HYDRA_USE_GNN) && HYDRA_USE_GNN
 void configureDescriptorFactories(lcd::LcdDetector& detector,
@@ -159,43 +181,23 @@ void declare_config(LcdDetector::Config::Variances& config) {
   check(config.visual, GT, 0.0, "visual");
 }
 
-void declare_config(LcdDetector::Config& conf) {
+void declare_config(LcdDetector::Config& config) {
   config::base<VerbosityConfig>(config);
   using namespace config;
   name("LcdDetectorConfig");
 
-  field(conf.objects, "objects");
-  YAML::Node legacy_teaser(YAML::NodeType::Undefined);
-  field(legacy_teaser, "teaser");
-  if (legacy_teaser.IsMap() && legacy_teaser.size()) {
-#if HYDRA_USE_TEASER
-    LOG(WARNING) << "Move legacy LCD TEASER settings to 'objects.registration.solver'. "
-                    "Per-layer settings take precedence.";
-    YAML::Node solver(YAML::NodeType::Undefined);
-    {
-      const NameSpace registration("objects/registration");
-      field(solver, "solver");
-    }
-
-    applyLegacyTeaserSettings(conf.objects.registration, legacy_teaser, solver);
-#else
-    LOG(WARNING)
-        << "Ignoring legacy LCD TEASER settings because Hydra was built without TEASER";
-#endif
-  }
-
-  field(conf.places, "places");
-  field(conf.enable_agent_registration, "enable_agent_registration");
-  field(conf.object_extraction, "object_extraction");
-  field(conf.places_extraction, "places_extraction");
-  field(conf.num_semantic_classes, "num_semantic_classes");
-  field(conf.place_histogram_config, "place_histogram_config");
-  field(conf.agent_search_config, "agent");
-  field(conf.variances, "variances");
+  field(config.objects, "objects");
+  field(config.places, "places");
+  field(config.enable_agent_registration, "enable_agent_registration");
+  field(config.object_extraction, "object_extraction");
+  field(config.places_extraction, "places_extraction");
+  field(config.place_histogram_config, "place_histogram_config");
+  field(config.agent_search_config, "agent");
+  field(config.variances, "variances");
   // TODO(nathan) pin agent registration to agent min
-  field(conf.use_gnn_descriptors, "use_gnn_descriptors");
-  if (conf.use_gnn_descriptors) {
-    field(conf.gnn_lcd, "gnn_lcd");
+  field(config.use_gnn_descriptors, "use_gnn_descriptors");
+  if (config.use_gnn_descriptors) {
+    field(config.gnn_lcd, "gnn_lcd");
   }
 }
 
@@ -501,7 +503,6 @@ std::vector<RegistrationSolution> LcdDetector::detect(const SceneGraph& dsg,
   }
 
   const auto& latest_node = dsg.getNode(agent_id);
-  MLOG(3, "************************************************************");
   MLOG(3, "LCD Matching: {}", NodeSymbol(latest_node.id).str());
 
   matches_.clear();
@@ -534,43 +535,19 @@ std::vector<RegistrationSolution> LcdDetector::detect(const SceneGraph& dsg,
                                         agent_id);
   }
 
+  const auto agent_str = NodeSymbol(agent_id).str();
+  const auto candidates = numDescriptors() / 2;
   if (matches_.empty()) {
-    MLOG(1,
-         "No LCD matches for node {} against {} descriptors",
-         NodeSymbol(agent_id).str(),
-         numDescriptors());
+    MLOG(1, "No matches for {} against {} roots", agent_str, candidates);
     return {};
   }
 
-  MLOG(3, "-----------------------------------------------------------");
   MLOG(3,
-       "LCD results for node {} against {} roots",
-       NodeSymbol(agent_id).str(),
-       numDescriptors() / 2);
-  for (const auto& id_match_pair : matches_) {
-    const auto& scores = id_match_pair.second.score;
-    const auto best_score = std::max_element(scores.begin(), scores.end());
-    MLOG(3,
-         " - index {}: {} valid matches, {} registration matches (best score {})",
-         id_match_pair.first,
-         id_match_pair.second.valid_matches.size(),
-         id_match_pair.second.match_root.size(),
-         (best_score != scores.end() ? std::to_string(*best_score) : "n/a"));
-
-    for (size_t i = 0; i < id_match_pair.second.match_root.size(); ++i) {
-      MLOG(3,
-           "   - #{}: query={}, match={} -> {}",
-           i,
-           NodeSymbol(id_match_pair.second.query_root).str(),
-           NodeSymbol(id_match_pair.second.match_root[i]).str(),
-           id_match_pair.second.score[i]);
-    }
-  }
-
-  MLOG(3, "-----------------------------------------------------------");
+       "Results for {} against {} roots:\n{}",
+       agent_str,
+       candidates,
+       printMatches(matches_));
   const auto results = registerAndVerify(dsg, matches_, agent_id, timestamp);
-  MLOG(3, "************************************************************");
-
   return results;
 }
 
