@@ -25,8 +25,8 @@ add_executable(
   backend/updates/test_update_gt_rooms_functor.cpp
   backend/updates/test_update_mesh_objects_functor.cpp
   backend/updates/test_update_objects_functor.cpp
+  backend/updates/test_update_surface_places_functor.cpp
   backend/updates/test_update_places_functor.cpp
-  backend/updates/test_update_surface_places_update_functor.cpp
   common/test_config_utilities.cpp
   common/test_graph_update.cpp
   common/test_node_matchers.cpp
@@ -36,6 +36,8 @@ add_executable(
   frontend/test_graph_connector.cpp
   frontend/test_mesh_compression.cpp
   frontend/test_mesh_object_detector.cpp
+  frontend/test_surface_place_extractor.cpp
+  places/test_surface_place_geometry.cpp
   frontend/test_feature_selector.cpp
   frontend/test_keyframe_selector.cpp
   input/test_camera.cpp

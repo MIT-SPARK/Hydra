@@ -42,8 +42,6 @@ class MultiDsgInfo : public hydra::SharedDsgInfo {
   hydra::SharedDsgInfo::Config config;
   RobotIdIdMap robot_node_map;
   NodeIdRobotMap node_robot_map;
-  RobotIndexMap robot_vertex_offset;
-  RobotIndexMap robot_num_vertices;
   std::map<spark_dsg::LayerKey, size_t> layer_partition_next_node_idx;
 };
 

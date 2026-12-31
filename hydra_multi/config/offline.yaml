@@ -5,7 +5,6 @@ backend:
   enable_node_merging: true
   correctors:
     AGENTS: {type: UpdateAgentsCorrector}
-    MESH_PLACES: {type: Update2dPlacesCorrector}
   update_functors:
     objects:
       type: UpdateMeshObjectsFunctor

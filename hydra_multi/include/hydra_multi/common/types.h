@@ -25,7 +25,6 @@ using RobotPrefixConfig = hydra::RobotPrefixConfig;
 
 using IdIdMap = std::unordered_map<spark_dsg::NodeId, spark_dsg::NodeId>;
 using NodeIdRobotMap = std::unordered_map<spark_dsg::NodeId, RobotId>;
-using RobotIndexMap = std::map<RobotId, kimera_pgmo::MeshOffsetInfo>;
 using RobotIdIdMap = std::unordered_map<RobotId, IdIdMap>;
 
 using Timestamps = std::vector<Timestamp>;

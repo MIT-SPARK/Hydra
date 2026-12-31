@@ -34,37 +34,17 @@
  * -------------------------------------------------------------------------- */
 #pragma once
 
-#include <config_utilities/virtual_config.h>
+#include <spark_dsg/node_attributes.h>
 
-#include "hydra/backend/association_strategies.h"
 #include "hydra/backend/update_functions.h"
 #include "hydra/utils/active_window_tracker.h"
 #include "hydra/utils/verbosity_config.h"
 
 namespace hydra {
 
-struct Update2dPlacesCorrector : public CorrectionFunctor {
-  struct Config : VerbosityConfig {
-    double connection_ellipse_scale_factor = 1.0;
-  } const config;
-
-  explicit Update2dPlacesCorrector(const Config& config);
-
-  NodeUpdates call(const spark_dsg::SceneGraph& odometric,
-                   spark_dsg::SceneGraph& optimized,
-                   spark_dsg::LayerKey layer,
-                   const UpdateInfo::ConstPtr& info) const override;
-
-  mutable ActiveWindowTracker active_tracker;
-};
-
-void declare_config(Update2dPlacesCorrector::Config& config);
-
+//! Consolidate finalized revisits and refit their combined surface geometry.
 struct Update2dPlacesFunctor : public UpdateFunctor {
   struct Config : VerbosityConfig {
-    using AssociationConfig = config::VirtualConfig<AssociationStrategy>;
-    using SemanticAssociation = association::SemanticNearestNode::Config;
-
     Config() : VerbosityConfig("update_places_2d") {}
 
     //! Layer to update
@@ -75,10 +55,8 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
     double connection_overlap_threshold = 0;
     //! Maximum difference in z between neighboring places
     double connection_max_delta_z = 0.5;
-    //! How much to inflate place ellipsoid relative to bounding box
+    //! Inflation of the connection ellipse fitted to merged footprints.
     double connection_ellipse_scale_factor = 1.0;
-    //! Association strategy for finding matches to active nodes
-    MergeProposer::Config merge_proposer = {AssociationConfig{SemanticAssociation{}}};
   } const config;
 
   explicit Update2dPlacesFunctor(const Config& config);
@@ -87,8 +65,7 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
             SharedDsgInfo& merged,
             const InfoPtr& info) const override;
 
-  AttrPtr mergeAttributes(const Graph& unmerged,
-                          const std::vector<spark_dsg::NodeId>& nodes) const override;
+  AttrPtr mergeAttributes(const Graph& unmerged, const MergeIds& nodes) const override;
 
   MergeList findMerges(const spark_dsg::SceneGraph& graph,
                        const InfoPtr& info) const override;
@@ -98,12 +75,9 @@ struct Update2dPlacesFunctor : public UpdateFunctor {
 
   void cleanup(const InfoPtr& info, SharedDsgInfo& dsg) const override;
 
-  void handleMeshUpdate(const spark_dsg::SceneGraph& graph,
-                        const kimera_pgmo::MeshOffsetInfo& offsets) const override;
-
-  mutable ActiveWindowTracker active_tracker;
-  const MergeProposer merge_proposer;
-  mutable std::set<spark_dsg::NodeId> cleanup_nodes;
+ protected:
+  mutable ActiveWindowTracker active_tracker_;
+  mutable MergeList merge_candidates_;
 };
 
 void declare_config(Update2dPlacesFunctor::Config& conf);

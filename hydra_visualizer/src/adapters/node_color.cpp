@@ -64,9 +64,6 @@ REGISTER_COLOR_ADAPTER(LabelDistributionAdapter);
 static const auto is_active_reg =
     config::Registration<StatusFunctor, IsActiveFunctor>("is_active");
 
-static const auto has_active_mesh_reg =
-    config::Registration<StatusFunctor, HasActiveMeshFunctor>("has_active_mesh");
-
 static const auto has_feature_reg =
     config::Registration<StatusFunctor, HasFeatureFunctor>("has_feature");
 
@@ -170,11 +167,6 @@ void declare_config(ParentColorAdapter::Config& config) {
 
 bool IsActiveFunctor::eval(const SceneGraph&, const SceneGraphNode& node) const {
   return node.attributes().is_active;
-}
-
-bool HasActiveMeshFunctor::eval(const SceneGraph&, const SceneGraphNode& node) const {
-  const auto attrs = node.tryAttributes<Place2dNodeAttributes>();
-  return attrs ? attrs->has_active_mesh_indices : false;
 }
 
 bool HasFeatureFunctor::eval(const SceneGraph&, const SceneGraphNode& node) const {

@@ -797,21 +797,13 @@ void MultiBackendModule::combineAndDeformMesh(Timestamp timestamp_ns,
     MLOG(3, "Copying mesh to combined mesh for robot {}", id);
     if (!combined_mesh) {
       combined_mesh = mesh_data->mesh->clone();
-      unmerged_dsg_->robot_vertex_offset[id] = 0;
     } else {
-      unmerged_dsg_->robot_vertex_offset[id] = combined_mesh->numVertices();
       *combined_mesh += *mesh_data->mesh;
     }
-
-    unmerged_dsg_->robot_num_vertices[id] = mesh_data->mesh->numVertices();
   }
 
   merged_dsg_->graph->setMesh(combined_mesh);
-  if (combined_mesh) {
-    reindexMeshConnections(*unmerged_dsg_->graph,
-                           unmerged_dsg_->node_robot_map,
-                           unmerged_dsg_->robot_vertex_offset);
-  } else {
+  if (!combined_mesh) {
     MLOG(2, "No mesh for any robot!");
   }
 

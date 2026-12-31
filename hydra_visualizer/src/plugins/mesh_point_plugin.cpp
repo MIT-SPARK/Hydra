@@ -26,11 +26,9 @@ static const auto registration =
 void fillMarker(const MeshPointPlugin::Config& config,
                 const visualizer::DrawingContext& info,
                 const Place2dNodeAttributes& attrs,
-                const spark_dsg::Mesh& mesh,
                 const spark_dsg::Color& node_color,
                 Marker& marker) {
-  for (const auto idx : attrs.mesh_connections) {
-    const auto& pos = mesh.pos(idx);
+  for (const auto& pos : attrs.points) {
     auto& point = marker.points.emplace_back();
     point.x = pos.x();
     point.y = pos.y();
@@ -38,11 +36,7 @@ void fillMarker(const MeshPointPlugin::Config& config,
 
     auto& color = marker.colors.emplace_back();
     color.a = config.alpha;
-    if (!config.use_node_color && mesh.has_colors) {
-      visualizer::fillColorMsg(mesh.color(idx), color);
-    } else {
-      visualizer::fillColorMsg(node_color, color);
-    }
+    visualizer::fillColorMsg(node_color, color);
   }
 }
 
@@ -112,7 +106,7 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
                            const spark_dsg::Mesh* mesh,
                            MarkerArray& msg,
                            MarkerTracker& tracker) {
-  if (!mesh || !config_) {
+  if (!config_) {
     return;
   }
 
@@ -140,14 +134,14 @@ void MeshPointPlugin::draw(const std_msgs::msg::Header& header,
 
     const auto color = info.node_color(node);
     auto obj_attrs = node.tryAttributes<ObjectNodeAttributes>();
-    if (obj_attrs) {
+    if (obj_attrs && mesh) {
       fillMarker(config, info, *obj_attrs, *mesh, color, marker);
       continue;
     }
 
     auto place_attrs = node.tryAttributes<Place2dNodeAttributes>();
     if (place_attrs) {
-      fillMarker(config, info, *place_attrs, *mesh, color, marker);
+      fillMarker(config, info, *place_attrs, color, marker);
       continue;
     }
   }

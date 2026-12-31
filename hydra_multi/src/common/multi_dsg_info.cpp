@@ -24,8 +24,6 @@ MultiDsgInfo::Ptr MultiDsgInfo::clone() const {
   other->graph = graph->clone();
   other->robot_node_map = robot_node_map;
   other->node_robot_map = node_robot_map;
-  other->robot_vertex_offset = robot_vertex_offset;
-  other->robot_num_vertices = robot_num_vertices;
   other->merges = merges;
   return other;
 }
@@ -44,16 +42,12 @@ void MultiDsgInfo::update(const MultiDsgInfo& dsg) {
   merges = dsg.merges;
   robot_node_map = dsg.robot_node_map;
   node_robot_map = dsg.node_robot_map;
-  robot_vertex_offset = dsg.robot_vertex_offset;
-  robot_num_vertices = dsg.robot_num_vertices;
 }
 
 void MultiDsgInfo::clear() {
   graph->clear();
   robot_node_map.clear();
   node_robot_map.clear();
-  robot_vertex_offset.clear();
-  robot_num_vertices.clear();
   merges.clear();
   layer_partition_next_node_idx.clear();
   updated = false;
