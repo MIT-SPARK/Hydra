@@ -35,6 +35,7 @@
 #pragma once
 #include <spark_dsg/node_symbol.h>
 
+#include <cstddef>
 #include <memory>
 #include <set>
 #include <vector>
@@ -80,6 +81,15 @@ class SurfacePlaceExtractor : public GraphBuilderFunctor {
   void callPostUpdate(SharedDsgInfo& dsg, FrontendOutput& output) override;
 
  protected:
+  Sink::List sinks_;
+
+  size_t regionsRebuilt() const;
+  size_t cachedPlaces() const;
+  size_t activeColumns() const;
+  size_t retainedVertices() const;
+  bool stateEmpty() const;
+
+ private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

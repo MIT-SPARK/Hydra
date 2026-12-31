@@ -4,11 +4,10 @@
 
 #include <future>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
-
-#include "frontend/surface_place_extractor_impl.h"
 
 namespace hydra {
 namespace {
@@ -44,30 +43,12 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
  public:
   using SurfacePlaceExtractor::SurfacePlaceExtractor;
 
-  void addSink(const Sink::Ptr& sink) { impl_->sinks.push_back(sink); }
+  using SurfacePlaceExtractor::cachedPlaces;
+  using SurfacePlaceExtractor::regionsRebuilt;
+  using SurfacePlaceExtractor::retainedVertices;
+  using SurfacePlaceExtractor::stateEmpty;
 
-  size_t regionsRebuilt() const { return impl_->regions_rebuilt; }
-
-  size_t cachedPlaces() const { return impl_->regions.size(); }
-
-  bool stateEmpty() const {
-    return impl_->columns.empty() && impl_->block_columns.empty() &&
-           impl_->cells.empty() && impl_->regions.empty() &&
-           impl_->support_index.empty() && impl_->footprint_bins.empty() &&
-           impl_->place_neighbors.empty();
-  }
-
-  size_t retainedVertices() const {
-    size_t result = 0;
-    for (const auto& [key, column] : impl_->columns) {
-      result += column.archived_samples.size();
-      for (const auto& [index, samples] : column.active_blocks) {
-        result += samples.size();
-      }
-    }
-
-    return result;
-  }
+  void addSink(const Sink::Ptr& sink) { sinks_.push_back(sink); }
 };
 
 struct Detector {
