@@ -45,6 +45,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <unordered_map>
@@ -111,12 +112,16 @@ struct SurfacePlaceExtractor::Impl {
     std::map<PlaceEdge, spark_dsg::EdgeAttributes::Ptr> edge_updates;
   };
 
-  Impl(const Config& config, const std::set<uint32_t>& labels)
-      : config(config), labels(labels), next_id(config.prefix, 0) {}
+  Impl(const Config& config, const std::set<uint32_t>& labels, const RobotConfig& robot)
+      : config(config),
+        labels(labels),
+        next_id(config.prefix, 0),
+        sinks(Sink::instantiate(config.sinks, robot)) {}
 
   const Config& config;
   std::set<uint32_t> labels;
   spark_dsg::NodeSymbol next_id;
+  Sink::List sinks;
   size_t next_cell = 0;
   size_t regions_rebuilt = 0;
   std::map<SurfaceCellIndex, Column> columns;
@@ -776,8 +781,7 @@ SurfacePlaceExtractor::SurfacePlaceExtractor(const Config& config,
                                              const std::set<uint32_t>& labels,
                                              const RobotConfig& robot)
     : config(config::checkValid(config)),
-      sinks_(Sink::instantiate(config.sinks, robot)),
-      impl_(std::make_unique<Impl>(this->config, labels)) {}
+      impl_(std::make_unique<Impl>(this->config, labels, robot)) {}
 
 SurfacePlaceExtractor::~SurfacePlaceExtractor() = default;
 
@@ -790,7 +794,7 @@ void SurfacePlaceExtractor::call(const ActiveWindowOutput& msg,
 }
 
 void SurfacePlaceExtractor::callPostUpdate(SharedDsgInfo& dsg, FrontendOutput& output) {
-  Sink::callAll(sinks_, output.timestamp_ns, *dsg.graph);
+  Sink::callAll(impl_->sinks, output.timestamp_ns, *dsg.graph);
 }
 
 size_t SurfacePlaceExtractor::regionsRebuilt() const { return impl_->regions_rebuilt; }

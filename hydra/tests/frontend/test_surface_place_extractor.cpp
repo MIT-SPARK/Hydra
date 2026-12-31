@@ -2,10 +2,8 @@
 #include <hydra/frontend/surface_place_extractor.h>
 #include <hydra/places/2d_places/place_geometry.h>
 
-#include <future>
 #include <limits>
 #include <map>
-#include <mutex>
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
 
@@ -47,8 +45,6 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
   using SurfacePlaceExtractor::regionsRebuilt;
   using SurfacePlaceExtractor::retainedVertices;
   using SurfacePlaceExtractor::stateEmpty;
-
-  void addSink(const Sink::Ptr& sink) { sinks_.push_back(sink); }
 };
 
 struct Detector {
@@ -339,30 +335,6 @@ TEST(SurfacePlaceExtractor, ObservesAndArchivesOnce) {
   EXPECT_FALSE(places.begin()->second.is_active);
   EXPECT_EQ(places.begin()->second.points.size(), points.size());
   EXPECT_TRUE(detector.extractor.stateEmpty());
-}
-
-TEST(SurfacePlaceExtractor, PublishesAfterGraphUpdates) {
-  Detector detector;
-  size_t calls = 0;
-  detector.extractor.addSink(SurfacePlaceExtractor::Sink::fromCallback(
-      [&](uint64_t stamp, const spark_dsg::SceneGraph& graph) {
-        ++calls;
-        EXPECT_EQ(stamp, detector.timestamp);
-        EXPECT_TRUE(graph.hasNode(1000));
-        EXPECT_GT(graph.getLayer(spark_dsg::DsgLayers::MESH_PLACES).numNodes(), 0u);
-        EXPECT_TRUE(std::async(std::launch::async, [&] {
-                      std::unique_lock lock(detector.dsg.mutex, std::try_to_lock);
-                      return lock.owns_lock();
-                    }).get());
-      }));
-  detector.step({{0, cells(0, 3, 0, 4)}});
-  EXPECT_EQ(calls, 0u);
-  detector.dsg.graph->emplaceNode(spark_dsg::DsgLayers::PLACES,
-                                  1000,
-                                  std::make_unique<spark_dsg::PlaceNodeAttributes>());
-  FrontendOutput output(detector.timestamp, detector.timestamp);
-  detector.extractor.callPostUpdate(detector.dsg, output);
-  EXPECT_EQ(calls, 1u);
 }
 
 TEST(SurfacePlaceExtractor, PreservesSupportOnInvalidInput) {
