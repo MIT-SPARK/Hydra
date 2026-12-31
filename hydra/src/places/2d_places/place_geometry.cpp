@@ -13,6 +13,8 @@
 namespace hydra {
 namespace {
 
+using PlaceAttrs = spark_dsg::Place2dNodeAttributes;
+
 using FootprintPolygon =
     boost::geometry::model::polygon<boost::geometry::model::d2::point_xy<double>>;
 
@@ -83,14 +85,14 @@ std::optional<SurfacePlaceGeometry> measureGeometry(
 template <typename Point>
 bool fitSurfaceGeometry(const std::vector<Point>& points,
                         double ellipse_scale,
-                        spark_dsg::Place2dNodeAttributes& attrs,
+                        PlaceAttrs& attrs,
                         bool compute_centroid) {
   const auto geometry = measureGeometry(points);
   if (!geometry) {
     return false;
   }
 
-  spark_dsg::Place2dNodeAttributes fitted;
+  PlaceAttrs fitted;
   fitted.position = attrs.position;
   if (compute_centroid) {
     fitted.position.setZero();
@@ -126,8 +128,8 @@ Eigen::Matrix2d SurfacePlaceGeometry::ellipseAxes(double ellipse_scale) const {
   return axes;
 }
 
-bool SurfacePlaceGeometry::fillAttributes(
-    double ellipse_scale, spark_dsg::Place2dNodeAttributes& attrs) const {
+bool SurfacePlaceGeometry::fillAttributes(double ellipse_scale,
+                                          PlaceAttrs& attrs) const {
   if (!std::isfinite(ellipse_scale) || ellipse_scale <= 0 ||
       !attrs.position.allFinite()) {
     return false;
@@ -163,14 +165,14 @@ std::optional<SurfacePlaceGeometry> measureSurfacePlace(
 
 bool fitSurfacePlace(const std::vector<Eigen::Vector3f>& points,
                      double ellipse_scale,
-                     spark_dsg::Place2dNodeAttributes& attrs,
+                     PlaceAttrs& attrs,
                      bool compute_centroid) {
   return fitSurfaceGeometry(points, ellipse_scale, attrs, compute_centroid);
 }
 
 bool fitSurfacePlaceBoundary(const std::vector<Eigen::Vector3d>& boundary,
                              double ellipse_scale,
-                             spark_dsg::Place2dNodeAttributes& attrs) {
+                             PlaceAttrs& attrs) {
   return fitSurfaceGeometry(boundary, ellipse_scale, attrs, false);
 }
 
@@ -183,8 +185,8 @@ double surfacePlaceSize(const std::vector<Eigen::Vector3d>& boundary) {
   return std::max(rect.size.width, rect.size.height);
 }
 
-bool surfacePlaceBoundariesIntersect(const spark_dsg::Place2dNodeAttributes& lhs,
-                                     const spark_dsg::Place2dNodeAttributes& rhs,
+bool surfacePlaceBoundariesIntersect(const PlaceAttrs& lhs,
+                                     const PlaceAttrs& rhs,
                                      double max_height_difference) {
   if (lhs.boundary.size() < 3 || rhs.boundary.size() < 3 ||
       std::abs(lhs.position.z() - rhs.position.z()) >= max_height_difference) {
@@ -196,8 +198,8 @@ bool surfacePlaceBoundariesIntersect(const spark_dsg::Place2dNodeAttributes& lhs
                                      footprintPolygon(rhs.boundary, origin));
 }
 
-bool shouldAddPlaceConnection(const spark_dsg::Place2dNodeAttributes& lhs,
-                              const spark_dsg::Place2dNodeAttributes& rhs,
+bool shouldAddPlaceConnection(const PlaceAttrs& lhs,
+                              const PlaceAttrs& rhs,
                               double overlap_threshold,
                               double max_height_difference,
                               spark_dsg::EdgeAttributes& edge) {

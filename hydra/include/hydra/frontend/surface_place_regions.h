@@ -10,26 +10,22 @@
 
 namespace hydra {
 
-struct SurfaceRegionCell {
-  SurfaceCellIndex index;
-  uint32_t label;
-  SurfaceHeightRange height;
-  std::vector<Eigen::Vector3f> points;
-  bool active;
-  std::optional<spark_dsg::NodeId> owner;
-  //! Sum of points; update whenever points change.
-  Eigen::Vector3d point_sum = Eigen::Vector3d::Zero();
-};
-
-struct SurfaceRegionPatch {
-  std::set<size_t> cells;
-  SurfaceSupport support;
-  spark_dsg::Place2dNodeAttributes attrs;
-};
-
 //! Grow connected regions under size/height limits, then split unsupported hulls.
 class SurfaceRegionGrowing {
+ public:
   using Config = SurfacePlaceExtractor::Config;
+  using CellMap = std::unordered_map<size_t, SurfaceRegionCell>;
+  using Patches = std::vector<SurfaceRegionPatch>;
+
+  //! Config must outlive this object; candidate IDs must exist in cells.
+  SurfaceRegionGrowing(const Config& config,
+                       const CellMap& cells,
+                       const std::set<size_t>& candidates);
+
+  Patches extract();
+
+ private:
+  using Flags = std::vector<bool>;
   using CellList = std::vector<size_t>;
 
   struct WorkingCell {
@@ -57,7 +53,6 @@ class SurfaceRegionGrowing {
   struct Candidate {
     CellList cells;
     std::vector<SurfaceSupportCell> support;
-    SurfaceHeightRange height;
     Eigen::Vector3d point_sum = Eigen::Vector3d::Zero();
     size_t point_count = 0;
     uint32_t label;
@@ -65,16 +60,8 @@ class SurfaceRegionGrowing {
     std::optional<SurfaceSupportGeometry> geometry;
   };
 
- public:
-  SurfaceRegionGrowing(const Config& config,
-                       const std::unordered_map<size_t, SurfaceRegionCell>& cells,
-                       const std::set<size_t>& candidates);
-
-  std::vector<SurfaceRegionPatch> extract();
-
- private:
   void connectCells();
-  CellList grow(size_t seed, std::vector<bool>& available, bool bounded);
+  CellList grow(size_t seed, Flags& pending, bool bounded);
   Candidate fit(CellList ids) const;
   bool valid(const Candidate& candidate) const;
   void partition(CellList ids);
@@ -88,9 +75,9 @@ class SurfaceRegionGrowing {
   const Config& config_;
   std::vector<WorkingCell> cells_;
   CellList neighbors_;
-  std::vector<bool> remaining_;
-  std::vector<bool> component_remaining_;
-  std::vector<bool> queued_;
+  Flags remaining_;
+  Flags component_remaining_;
+  Flags queued_;
   CellList frontier_;
   std::vector<Candidate> patches_;
 };

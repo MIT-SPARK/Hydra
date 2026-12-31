@@ -47,25 +47,25 @@
 namespace hydra {
 namespace {
 
+using PlaceAttrs = spark_dsg::Place2dNodeAttributes;
+
 const auto registration = config::RegistrationWithConfig<UpdateFunctor,
                                                          Update2dPlacesFunctor,
                                                          Update2dPlacesFunctor::Config>(
     "Update2dPlacesFunctor");
 
 using spark_dsg::NodeId;
-using spark_dsg::Place2dNodeAttributes;
 using spark_dsg::SceneGraph;
 
 bool fitMergedGeometry(const SceneGraph& graph,
                        const std::vector<NodeId>& nodes,
                        const Update2dPlacesFunctor::Config& config,
-                       Place2dNodeAttributes& attrs) {
+                       PlaceAttrs& attrs) {
   if (nodes.empty()) {
     return false;
   }
 
-  const auto& target = graph.getNode(nodes.front());
-  const auto first = target.tryAttributes<Place2dNodeAttributes>();
+  const auto first = graph.getNode(nodes.front()).tryAttributes<PlaceAttrs>();
   if (!first) {
     return false;
   }
@@ -74,7 +74,7 @@ bool fitMergedGeometry(const SceneGraph& graph,
   size_t count = 0;
   std::vector<Eigen::Vector3d> boundary;
   for (const auto id : nodes) {
-    const auto source = graph.getNode(id).tryAttributes<Place2dNodeAttributes>();
+    const auto source = graph.getNode(id).tryAttributes<PlaceAttrs>();
     if (!source || source->semantic_label != first->semantic_label) {
       return false;
     }
@@ -147,8 +147,8 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
 
   std::vector<spark_dsg::EdgeKey> removed;
   for (const auto& edge : layer->edges()) {
-    const auto from = graph.getNode(edge.source).tryAttributes<Place2dNodeAttributes>();
-    const auto to = graph.getNode(edge.target).tryAttributes<Place2dNodeAttributes>();
+    const auto from = graph.getNode(edge.source).tryAttributes<PlaceAttrs>();
+    const auto to = graph.getNode(edge.target).tryAttributes<PlaceAttrs>();
     if (!from || !to) {
       continue;
     }
@@ -178,7 +178,7 @@ void Update2dPlacesFunctor::cleanup(const InfoPtr&, SharedDsgInfo& merged) const
 
 bool Update2dPlacesFunctor::canMerge(const Graph& unmerged,
                                      const MergeIds& nodes) const {
-  Place2dNodeAttributes attrs;
+  PlaceAttrs attrs;
   return fitMergedGeometry(unmerged, nodes, config, attrs);
 }
 
@@ -196,16 +196,16 @@ MergeList Update2dPlacesFunctor::findMerges(const SceneGraph& graph,
       *layer,
       view,
       [this](const auto& lhs, const auto& rhs) {
-        const auto from = lhs.template tryAttributes<Place2dNodeAttributes>();
-        const auto to = rhs.template tryAttributes<Place2dNodeAttributes>();
+        const auto from = lhs.template tryAttributes<PlaceAttrs>();
+        const auto to = rhs.template tryAttributes<PlaceAttrs>();
         return from && to && shouldMerge(*from, *to);
       },
       result);
   return result;
 }
 
-bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from,
-                                        const Place2dNodeAttributes& to) const {
+bool Update2dPlacesFunctor::shouldMerge(const PlaceAttrs& from,
+                                        const PlaceAttrs& to) const {
   if (to.is_active || from.semantic_label != to.semantic_label ||
       std::abs(from.position.z() - to.position.z()) > config.merge_max_delta_z) {
     return false;
@@ -225,22 +225,21 @@ bool Update2dPlacesFunctor::shouldMerge(const Place2dNodeAttributes& from,
   return surfacePlaceSize(boundary) <= static_cast<float>(config.pure_final_place_size);
 }
 
-spark_dsg::NodeAttributes::Ptr Update2dPlacesFunctor::mergeAttributes(
-    const SceneGraph& graph, const std::vector<NodeId>& nodes) const {
+auto Update2dPlacesFunctor::mergeAttributes(const Graph& graph,
+                                            const MergeIds& nodes) const -> AttrPtr {
   if (nodes.empty()) {
     return nullptr;
   }
 
   // Preserve the target activity state when merging active sources.
   auto result = graph.getNode(nodes.front()).attributes().clone();
-  auto& attrs = dynamic_cast<Place2dNodeAttributes&>(*result);
+  auto& attrs = dynamic_cast<PlaceAttrs&>(*result);
   if (!fitMergedGeometry(graph, nodes, config, attrs)) {
     return nullptr;
   }
 
   for (size_t i = 1; i < nodes.size(); ++i) {
-    const auto& points =
-        graph.getNode(nodes[i]).attributes<Place2dNodeAttributes>().points;
+    const auto& points = graph.getNode(nodes[i]).attributes<PlaceAttrs>().points;
     attrs.points.insert(attrs.points.end(), points.begin(), points.end());
   }
 

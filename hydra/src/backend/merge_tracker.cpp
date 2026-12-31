@@ -148,14 +148,7 @@ size_t MergeTracker::applyMerges(const SceneGraph& unmerged,
       continue;
     }
 
-    auto child_iter = iter->second.begin();
-    while (child_iter != iter->second.end()) {
-      if (!unmerged.hasNode(*child_iter)) {
-        child_iter = iter->second.erase(child_iter);
-      } else {
-        ++child_iter;
-      }
-    }
+    std::erase_if(iter->second, [&](auto id) { return !unmerged.hasNode(id); });
 
     std::vector<NodeId> nodes{node};
     nodes.insert(nodes.end(), iter->second.begin(), iter->second.end());
@@ -179,19 +172,18 @@ void MergeTracker::validateMerges(const SceneGraph& unmerged,
   auto iter = merge_sets_.begin();
   while (iter != merge_sets_.end()) {
     const auto parent = iter->first;
-    std::vector<NodeId> sources;
+    if (!unmerged.hasNode(parent)) {
+      ++iter;
+      continue;
+    }
+
+    std::vector<NodeId> sources{parent};
     for (const auto id : iter->second) {
       if (unmerged.hasNode(id)) {
         sources.push_back(id);
       }
     }
 
-    if (!unmerged.hasNode(parent)) {
-      ++iter;
-      continue;
-    }
-
-    sources.insert(sources.begin(), parent);
     if (can_merge(unmerged, sources)) {
       ++iter;
       continue;
@@ -241,14 +233,7 @@ void MergeTracker::updateAllMergeAttributes(const SceneGraph& unmerged,
     }
 
     auto& children = iter->second;
-    auto child_iter = children.begin();
-    while (child_iter != children.end()) {
-      if (!unmerged.hasNode(*child_iter)) {
-        child_iter = children.erase(child_iter);
-      } else {
-        ++child_iter;
-      }
-    }
+    std::erase_if(children, [&](auto id) { return !unmerged.hasNode(id); });
 
     std::vector<NodeId> nodes{parent};
     nodes.insert(nodes.end(), children.begin(), children.end());

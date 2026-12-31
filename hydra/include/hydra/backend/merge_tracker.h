@@ -41,35 +41,36 @@
 namespace hydra {
 
 struct MergeTracker {
-  using MergeFunc = std::function<UpdateFunctor::AttrPtr(
-      const spark_dsg::SceneGraph&, const std::vector<spark_dsg::NodeId>&)>;
-  using CanMergeFunc = std::function<bool(const spark_dsg::SceneGraph&,
-                                          const std::vector<spark_dsg::NodeId>&)>;
+  using Graph = spark_dsg::SceneGraph;
+  using NodeId = spark_dsg::NodeId;
+  using MergeIds = UpdateFunctor::MergeIds;
+  using MergeFunc =
+      std::function<UpdateFunctor::AttrPtr(const Graph&, const MergeIds&)>;
+  using CanMergeFunc = std::function<bool(const Graph&, const MergeIds&)>;
 
-  size_t applyMerges(const spark_dsg::SceneGraph& unmerged,
+  size_t applyMerges(const Graph& unmerged,
                      const MergeList& proposals,
                      SharedDsgInfo& dsg,
                      const MergeFunc& merge_attrs = MergeFunc(),
                      const CanMergeFunc& can_merge = CanMergeFunc());
 
-  void validateMerges(const spark_dsg::SceneGraph& unmerged,
+  void validateMerges(const Graph& unmerged,
                       SharedDsgInfo& dsg,
                       const CanMergeFunc& can_merge);
 
-  void updateAllMergeAttributes(const spark_dsg::SceneGraph& unmerged,
-                                spark_dsg::SceneGraph& merged,
+  void updateAllMergeAttributes(const Graph& unmerged,
+                                Graph& merged,
                                 const MergeFunc& merge_attrs);
 
   void clear();
 
-  void erase_nodes(std::vector<spark_dsg::NodeId> nodes_to_erase);
+  void erase_nodes(MergeIds nodes_to_erase);
   std::string print() const;
 
  private:
-  void updateParents(std::map<spark_dsg::NodeId, spark_dsg::NodeId>& prior_merges,
-                     const Merge& merge);
+  void updateParents(std::map<NodeId, NodeId>& prior_merges, const Merge& merge);
 
-  std::map<spark_dsg::NodeId, std::set<spark_dsg::NodeId>> merge_sets_;
+  std::map<NodeId, std::set<NodeId>> merge_sets_;
 };
 
 struct GroupedMergeTracker {

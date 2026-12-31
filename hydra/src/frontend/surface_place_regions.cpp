@@ -1,8 +1,9 @@
-#include "surface_place_regions.h"
+#include "hydra/frontend/surface_place_regions.h"
 
 #include <algorithm>
 #include <iterator>
 #include <numeric>
+#include <tuple>
 
 namespace hydra {
 
@@ -28,10 +29,9 @@ bool SurfaceRegionGrowing::GrowthBounds::include(const WorkingCell& cell,
   return true;
 }
 
-SurfaceRegionGrowing::SurfaceRegionGrowing(
-    const Config& config,
-    const std::unordered_map<size_t, SurfaceRegionCell>& cells,
-    const std::set<size_t>& candidates)
+SurfaceRegionGrowing::SurfaceRegionGrowing(const Config& config,
+                                           const CellMap& cells,
+                                           const std::set<size_t>& candidates)
     : config_(config),
       remaining_(candidates.size(), true),
       component_remaining_(candidates.size(), false),
@@ -51,7 +51,7 @@ SurfaceRegionGrowing::SurfaceRegionGrowing(
   connectCells();
 }
 
-std::vector<SurfaceRegionPatch> SurfaceRegionGrowing::extract() {
+auto SurfaceRegionGrowing::extract() -> Patches {
   for (size_t seed = 0; seed < cells_.size(); ++seed) {
     if (remaining_[seed]) {
       partition(grow(seed, remaining_, true));
@@ -59,7 +59,7 @@ std::vector<SurfaceRegionPatch> SurfaceRegionGrowing::extract() {
   }
 
   repairSmallPatches();
-  std::vector<SurfaceRegionPatch> result;
+  Patches result;
   for (const auto& candidate : patches_) {
     if (candidate.cells.empty() ||
         candidate.point_count < config_.min_final_place_points) {
@@ -78,12 +78,8 @@ std::vector<SurfaceRegionPatch> SurfaceRegionGrowing::extract() {
 void SurfaceRegionGrowing::connectCells() {
   CellList by_column(cells_.size());
   std::iota(by_column.begin(), by_column.end(), size_t{0});
-  std::sort(by_column.begin(), by_column.end(), [&](auto lhs, auto rhs) {
-    if (cells_[lhs].index != cells_[rhs].index) {
-      return cells_[lhs].index < cells_[rhs].index;
-    }
-
-    return lhs < rhs;
+  std::ranges::sort(by_column, [&](auto lhs, auto rhs) {
+    return std::tie(cells_[lhs].index, lhs) < std::tie(cells_[rhs].index, rhs);
   });
   const auto before = [&](size_t id, const SurfaceCellIndex& key) {
     return cells_[id].index < key;
@@ -112,9 +108,7 @@ void SurfaceRegionGrowing::connectCells() {
   }
 }
 
-SurfaceRegionGrowing::CellList SurfaceRegionGrowing::grow(size_t seed,
-                                                          std::vector<bool>& available,
-                                                          bool bounded) {
+auto SurfaceRegionGrowing::grow(size_t seed, Flags& pending, bool bounded) -> CellList {
   GrowthBounds bounds(cells_[seed]);
   CellList region;
   frontier_.clear();
@@ -127,12 +121,12 @@ SurfaceRegionGrowing::CellList SurfaceRegionGrowing::grow(size_t seed,
       continue;
     }
 
-    available[id] = false;
+    pending[id] = false;
     region.push_back(id);
     // Rejected cells stay available to later seeds, but need no retries here.
     for (size_t i = cell.neighbors_begin; i < cell.neighbors_end; ++i) {
       const auto other = neighbors_[i];
-      if (available[other] && !queued_[other]) {
+      if (pending[other] && !queued_[other]) {
         queued_[other] = true;
         frontier_.push_back(other);
       }
@@ -148,40 +142,34 @@ SurfaceRegionGrowing::CellList SurfaceRegionGrowing::grow(size_t seed,
   return region;
 }
 
-SurfaceRegionGrowing::Candidate SurfaceRegionGrowing::fit(CellList ids) const {
+auto SurfaceRegionGrowing::fit(CellList ids) const -> Candidate {
   Candidate candidate;
   candidate.cells = std::move(ids);
-  candidate.height = cells_[candidate.cells.front()].height;
+  auto height = cells_[candidate.cells.front()].height;
   candidate.label = cells_[candidate.cells.front()].label;
   candidate.support.reserve(candidate.cells.size());
   for (const auto id : candidate.cells) {
     const auto& cell = cells_[id];
     candidate.support.push_back({cell.index, cell.height});
-    candidate.height.min = std::min(candidate.height.min, cell.height.min);
-    candidate.height.max = std::max(candidate.height.max, cell.height.max);
+    height.min = std::min(height.min, cell.height.min);
+    height.max = std::max(height.max, cell.height.max);
     candidate.point_sum += cell.point_sum;
     candidate.point_count += cell.point_count;
     candidate.active = candidate.active || cell.active;
   }
 
-  if (candidate.height.max - candidate.height.min > config_.place_max_neighbor_z_diff) {
+  if (height.max - height.min > config_.place_max_neighbor_z_diff) {
     return candidate;
   }
 
-  std::sort(candidate.support.begin(),
-            candidate.support.end(),
-            [](const auto& lhs, const auto& rhs) { return lhs.index < rhs.index; });
+  std::ranges::sort(candidate.support, {}, &SurfaceSupportCell::index);
   candidate.geometry = measureSurfaceSupport(candidate.support, config_.cell_size);
   return candidate;
 }
 
 bool SurfaceRegionGrowing::valid(const Candidate& candidate) const {
-  if (!candidate.geometry) {
-    return false;
-  }
-
-  return candidate.geometry->extent <=
-             static_cast<float>(config_.pure_final_place_size) &&
+  const auto max_size = static_cast<float>(config_.pure_final_place_size);
+  return candidate.geometry && candidate.geometry->extent <= max_size &&
          candidate.geometry->coverage >= config_.min_shape_coverage;
 }
 
@@ -241,11 +229,8 @@ void SurfaceRegionGrowing::repairSmallPatches() {
 
         CellList joined;
         joined.reserve(patch.cells.size() + patches_[other].cells.size());
-        std::set_union(patch.cells.begin(),
-                       patch.cells.end(),
-                       patches_[other].cells.begin(),
-                       patches_[other].cells.end(),
-                       std::back_inserter(joined));
+        std::ranges::set_union(
+            patch.cells, patches_[other].cells, std::back_inserter(joined));
         auto candidate = fit(std::move(joined));
         if (!valid(candidate)) {
           continue;
@@ -269,8 +254,8 @@ void SurfaceRegionGrowing::split(const Candidate& candidate) {
   if (candidate.geometry) {
     const auto expand = candidate.geometry->footprint.ellipseAxes(
         config_.connection_ellipse_scale_factor);
-    direction =
-        expand.col(expand.col(0).squaredNorm() > expand.col(1).squaredNorm() ? 0 : 1);
+    const auto axis = expand.col(0).squaredNorm() > expand.col(1).squaredNorm() ? 0 : 1;
+    direction = expand.col(axis);
   }
 
   auto ordered = candidate.cells;

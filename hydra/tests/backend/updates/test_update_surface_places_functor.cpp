@@ -10,13 +10,10 @@ namespace hydra {
 namespace {
 
 using spark_dsg::NodeId;
-using spark_dsg::Place2dNodeAttributes;
+using PlaceAttrs = spark_dsg::Place2dNodeAttributes;
 
-std::unique_ptr<Place2dNodeAttributes> patch(double x,
-                                             double y,
-                                             double z,
-                                             double width = 1.5) {
-  auto attrs = std::make_unique<Place2dNodeAttributes>();
+PlaceAttrs::Ptr patch(double x, double y, double z, double width = 1.5) {
+  auto attrs = std::make_unique<PlaceAttrs>();
   const float dx = width / 2;
   const float center_x = x;
   const float center_y = y;
@@ -47,7 +44,7 @@ TEST(Update2dPlacesFunctor, WeightsCentroidBySupport) {
   Update2dPlacesFunctor functor(Update2dPlacesFunctor::Config{});
   const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
   ASSERT_NE(merged, nullptr);
-  const auto& attrs = dynamic_cast<const Place2dNodeAttributes&>(*merged);
+  const auto& attrs = dynamic_cast<const PlaceAttrs&>(*merged);
   EXPECT_TRUE(attrs.position.isApprox(Eigen::Vector3d(1, 0, 0)));
   ASSERT_EQ(attrs.points.size(), 16u);
   EXPECT_TRUE(attrs.points.front().isApprox(Eigen::Vector3f(0, -0.5, 0)));
@@ -69,7 +66,7 @@ TEST(Update2dPlacesFunctor, HonorsConfiguredSizeBound) {
   EXPECT_TRUE(functor.canMerge(*dsg.graph, {0, 1}));
   const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
   ASSERT_NE(merged, nullptr);
-  const auto& attrs = dynamic_cast<const Place2dNodeAttributes&>(*merged);
+  const auto& attrs = dynamic_cast<const PlaceAttrs&>(*merged);
   EXPECT_NEAR(surfacePlaceSize(attrs.boundary), 4, 1e-6);
 }
 
@@ -107,7 +104,7 @@ TEST(Update2dPlacesFunctor, RejectsOversizedMergeGroup) {
   EXPECT_TRUE(dsg.graph->hasNode(2));
   EXPECT_EQ(dsg.merges.at(1), 0u);
   EXPECT_FALSE(dsg.merges.count(2));
-  const auto& result = dsg.graph->getNode(0).attributes<Place2dNodeAttributes>();
+  const auto& result = dsg.graph->getNode(0).attributes<PlaceAttrs>();
   EXPECT_FALSE(result.is_active);
   EXPECT_NEAR(surfacePlaceSize(result.boundary), 2.5, 1e-6);
 }
@@ -137,7 +134,7 @@ TEST(Update2dPlacesFunctor, RestoresOversizedGroupDuringUpdates) {
   updater.callUpdateFunctions(20, info);
   EXPECT_TRUE(dsg->merges.empty());
   ASSERT_TRUE(dsg->graph->hasNode(1));
-  const auto& restored = dsg->graph->getNode(1).attributes<Place2dNodeAttributes>();
+  const auto& restored = dsg->graph->getNode(1).attributes<PlaceAttrs>();
   EXPECT_NEAR(restored.position.x(), 5.0, 1e-6);
   EXPECT_NEAR(surfacePlaceSize(restored.boundary), 1.5, 1e-6);
 }
@@ -197,7 +194,7 @@ TEST(Update2dPlacesFunctor, PreservesTransformedContacts) {
 
 TEST(Update2dPlacesFunctor, PreservesTranslatedCellBounds) {
   SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto attrs = std::make_unique<Place2dNodeAttributes>();
+  auto attrs = std::make_unique<PlaceAttrs>();
   attrs->points = {{100.33f, 200.73f, 0}, {100.35f, 200.75f, 0}, {100.37f, 200.77f, 0}};
   attrs->position = Eigen::Vector3d(100.35, 200.75, 0);
   attrs->semantic_label = 1;
@@ -211,14 +208,14 @@ TEST(Update2dPlacesFunctor, PreservesTranslatedCellBounds) {
   Update2dPlacesFunctor functor(config);
   const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
   ASSERT_NE(merged, nullptr);
-  const auto& result = dynamic_cast<const Place2dNodeAttributes&>(*merged);
+  const auto& result = dynamic_cast<const PlaceAttrs&>(*merged);
   EXPECT_LE(surfacePlaceSize(result.boundary), static_cast<float>(0.1));
   EXPECT_EQ(result.points.size(), 6u);
 }
 
 TEST(Update2dPlacesFunctor, MergesRotatedDuplicates) {
   SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto attrs = std::make_unique<Place2dNodeAttributes>();
+  auto attrs = std::make_unique<PlaceAttrs>();
   for (int x = 0; x < 3; ++x) {
     for (int y = 0; y < 3; ++y) {
       attrs->points.emplace_back(0.1f * x + 0.05f, 0.1f * y + 0.05f, 0);
@@ -243,7 +240,7 @@ TEST(Update2dPlacesFunctor, MergesRotatedDuplicates) {
   EXPECT_TRUE(functor.canMerge(*dsg.graph, {0, 1}));
   const auto merged = functor.mergeAttributes(*dsg.graph, {0, 1});
   ASSERT_NE(merged, nullptr);
-  EXPECT_EQ(dynamic_cast<const Place2dNodeAttributes&>(*merged).points.size(), 18u);
+  EXPECT_EQ(dynamic_cast<const PlaceAttrs&>(*merged).points.size(), 18u);
 }
 
 }  // namespace hydra

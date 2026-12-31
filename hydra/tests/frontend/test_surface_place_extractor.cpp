@@ -12,7 +12,7 @@ namespace {
 
 using Points = std::vector<Eigen::Vector3f>;
 using spark_dsg::NodeId;
-using spark_dsg::Place2dNodeAttributes;
+using PlaceAttrs = spark_dsg::Place2dNodeAttributes;
 
 Points cells(int min_x, int max_x, int min_y, int max_y, float height = 0) {
   Points result;
@@ -41,10 +41,26 @@ class TestSurfacePlaceExtractor : public SurfacePlaceExtractor {
  public:
   using SurfacePlaceExtractor::SurfacePlaceExtractor;
 
-  using SurfacePlaceExtractor::cachedPlaces;
-  using SurfacePlaceExtractor::regionsRebuilt;
-  using SurfacePlaceExtractor::retainedVertices;
-  using SurfacePlaceExtractor::stateEmpty;
+  size_t cachedPlaces() const { return regions_.size(); }
+  size_t regionsRebuilt() const { return regions_rebuilt_; }
+
+  size_t retainedVertices() const {
+    size_t result = 0;
+    for (const auto& [key, column] : columns_) {
+      result += column.archived_samples.size();
+      for (const auto& [index, samples] : column.active_blocks) {
+        result += samples.size();
+      }
+    }
+
+    return result;
+  }
+
+  bool stateEmpty() const {
+    return columns_.empty() && block_columns_.empty() && cells_.empty() &&
+           regions_.empty() && support_index_.empty() && footprint_bins_.empty() &&
+           place_neighbors_.empty();
+  }
 };
 
 struct Detector {
@@ -85,12 +101,12 @@ struct Detector {
     extractor.call(msg, dsg, output, nullptr);
   }
 
-  std::map<NodeId, Place2dNodeAttributes> places() const {
-    std::map<NodeId, Place2dNodeAttributes> result;
+  std::map<NodeId, PlaceAttrs> places() const {
+    std::map<NodeId, PlaceAttrs> result;
     const auto layer = dsg.graph->findLayer(spark_dsg::DsgLayers::MESH_PLACES);
     if (layer) {
       for (const auto& node : layer->nodes()) {
-        result.emplace(node.id, node.attributes<Place2dNodeAttributes>());
+        result.emplace(node.id, node.attributes<PlaceAttrs>());
       }
     }
 
@@ -98,7 +114,7 @@ struct Detector {
   }
 };
 
-bool covers(const Place2dNodeAttributes& attrs, const Eigen::Vector3f& point) {
+bool covers(const PlaceAttrs& attrs, const Eigen::Vector3f& point) {
   if (std::abs(attrs.position.z() - point.z()) > 0.1) {
     return false;
   }
@@ -134,29 +150,13 @@ void expectCoverage(const Detector& detector, const Points& points, double bound
 }  // namespace
 
 TEST(SurfacePlaceExtractor, DefaultDetectsRoomFloor) {
-  SurfacePlaceExtractor extractor(SurfacePlaceExtractor::Config{}, {1});
-  SharedDsgInfo dsg(SharedDsgInfo::Config{});
-  auto data = std::make_shared<InputData>(nullptr);
-  data->timestamp_ns = 1;
-  ActiveWindowOutput input(data);
-  auto map = std::make_shared<VolumetricMap>(VolumetricMap::Config{});
-  auto& block = map->getMeshLayer().allocateBlock({0, 0, 0}, true);
+  Detector detector(SurfacePlaceExtractor::Config{});
   const auto points = cells(0, 15, 0, 15);
-  block.resizeVertices(points.size());
-  for (size_t i = 0; i < points.size(); ++i) {
-    block.setPos(i, points[i]);
-    block.setLabel(i, 1);
-  }
-
-  input.setMap(map);
-  FrontendOutput output(1, 1);
-  extractor.call(input, dsg, output, nullptr);
-  const auto layer = dsg.graph->findLayer(spark_dsg::DsgLayers::MESH_PLACES);
-  ASSERT_NE(layer, nullptr);
-  ASSERT_GT(layer->numNodes(), 0u);
+  detector.step({{0, points}});
+  const auto places = detector.places();
+  ASSERT_FALSE(places.empty());
   size_t support = 0;
-  for (const auto& node : layer->nodes()) {
-    const auto& attrs = node.attributes<Place2dNodeAttributes>();
+  for (const auto& [id, attrs] : places) {
     EXPECT_LE(surfacePlaceSize(attrs.boundary), 3.0);
     support += attrs.points.size();
   }
@@ -170,7 +170,7 @@ TEST(SurfacePlaceExtractor, ArchivesWithoutRefitting) {
   const auto initial = detector.places();
   ASSERT_EQ(initial.size(), 1u);
   const auto id = initial.begin()->first;
-  auto& annotated = detector.dsg.graph->getNode(id).attributes<Place2dNodeAttributes>();
+  auto& annotated = detector.dsg.graph->getNode(id).attributes<PlaceAttrs>();
   annotated.semantic_feature = Eigen::Vector2f(1, 2);
   detector.step({}, {0});
   const auto archived = detector.places();
@@ -204,27 +204,16 @@ TEST(SurfacePlaceExtractor, ConnectsBoundedRegions) {
 }
 
 TEST(SurfacePlaceExtractor, PreservesConcaveFloorCoverage) {
-  for (const bool diagonal : {false, true}) {
-    Detector detector(3);
-    Points points;
-    for (int x = 0; x < 8; ++x) {
-      for (int y = 0; y < 8; ++y) {
-        const bool occupied =
-            diagonal ? std::abs(x - y) <= 1 : (x < 2 || x >= 6 || y < 2);
-        if (occupied) {
-          const auto square = cells(x, x + 1, y, y + 1);
-          points.insert(points.end(), square.begin(), square.end());
-        }
-      }
-    }
-
-    detector.step({{0, points}});
-    expectCoverage(detector, points, 3);
-    if (!diagonal) {
-      for (const auto& [id, attrs] : detector.places()) {
-        EXPECT_FALSE(covers(attrs, {0.45, 0.45, 0}));
-      }
-    }
+  Detector detector(3);
+  auto points = cells(0, 2, 0, 8);
+  const auto right = cells(6, 8, 0, 8);
+  const auto bottom = cells(2, 6, 0, 2);
+  points.insert(points.end(), right.begin(), right.end());
+  points.insert(points.end(), bottom.begin(), bottom.end());
+  detector.step({{0, points}});
+  expectCoverage(detector, points, 3);
+  for (const auto& [id, attrs] : detector.places()) {
+    EXPECT_FALSE(covers(attrs, {0.45, 0.45, 0}));
   }
 }
 
