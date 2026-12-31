@@ -2,6 +2,7 @@
 lcd_agent_horizon_s: 3.5
 descriptor_creation_horizon_m: 8.0
 lcd:
+  use_gnn_descriptors: true
   enable_agent_registration: true
   place_histogram_config: {min: 0.5, max: 2.5, bins: 30}
   object_extraction: {fixed_radius: false, max_radius_m: 5.0, min_radius_m: 3.0, min_nodes: 10}
@@ -40,7 +41,6 @@ lcd:
       recreate_subgraph: true
       subgraph_extraction: {fixed_radius: true, max_radius_m: 15.0}
       solver: {type: teaser, cbar2: 1.0}
-      use_gnn_descriptors: true
   places:
     search:
       min_time_separation_s: 25.0
