@@ -8,6 +8,10 @@ target_sources(
           ${CMAKE_CURRENT_SOURCE_DIR}/subgraph_extraction.cpp
 )
 
+if(HYDRA_USE_TEASER)
+  target_sources(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/teaser_registration.cpp)
+endif()
+
 if(HYDRA_ENABLE_GNN)
   target_sources(
     ${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/gnn_descriptors.cpp

@@ -1,3 +1,5 @@
 ---
 name: hydra
+# Reconfigure CMake when colcon may have selected a different TEASER mode.
+cmake-force-configure: true
 hooks: [share/hydra/local_setup.bash, share/hydra/local_setup.dsv, share/hydra/local_setup.sh, share/hydra/local_setup.zsh]

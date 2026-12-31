@@ -33,38 +33,21 @@
  * purposes notwithstanding any copyright notation herein.
  * -------------------------------------------------------------------------- */
 #pragma once
-#include <gtsam/geometry/Pose3.h>
-#include <spark_dsg/scene_graph_layer.h>
-#include <teaser/registration.h>
-
-#include <functional>
 #include <memory>
-#include <mutex>
 #include <set>
-#include <string>
-#include <utility>
-#include <vector>
 
 #include "hydra/loop_closure/registration_solution.h"
-#include "hydra/loop_closure/subgraph_extraction.h"
-#include "hydra/utils/verbosity_config.h"
+
+namespace config {
+template <typename BaseT, bool OptionalByDefault>
+class VirtualConfig;
+}
+
+namespace spark_dsg {
+class SceneGraph;
+}
 
 namespace hydra::lcd {
-
-struct LayerRegistrationConfig : VerbosityConfig {
-  LayerRegistrationConfig() : VerbosityConfig("lcd_registration") {}
-
-  size_t min_correspondences = 5;
-  size_t min_inliers = 5;
-  size_t max_same_nodes = 2;
-  bool log_registration_problem = false;
-  bool use_pairwise_registration = false;
-  std::string registration_output_path = "";
-  bool recreate_subgraph = false;
-  SubgraphConfig subgraph_extraction;
-};
-
-void declare_config(LayerRegistrationConfig& config);
 
 struct DsgRegistrationInput {
   std::set<spark_dsg::NodeId> query_nodes;
@@ -76,71 +59,15 @@ struct DsgRegistrationInput {
 struct DsgRegistrationSolver {
   using Ptr = std::unique_ptr<DsgRegistrationSolver>;
 
-  virtual ~DsgRegistrationSolver() = default;
+  virtual ~DsgRegistrationSolver();
 
+  //! Estimate a loop closure from the query agent to an agent at the matched root.
   virtual RegistrationSolution solve(const spark_dsg::SceneGraph& dsg,
                                      const DsgRegistrationInput& match,
                                      spark_dsg::NodeId query_agent_id) const = 0;
 };
 
-using TeaserParams = teaser::RobustRegistrationSolver::Params;
-
-struct DsgTeaserSolver : DsgRegistrationSolver {
-  DsgTeaserSolver(const std::string& layer,
-                  const LayerRegistrationConfig& config,
-                  const TeaserParams& params);
-
-  virtual ~DsgTeaserSolver() = default;
-
-  RegistrationSolution solve(const spark_dsg::SceneGraph& dsg,
-                             const DsgRegistrationInput& match,
-                             spark_dsg::NodeId query_agent_id) const override;
-
-  const std::string layer_id;
-  LayerRegistrationConfig config;
-  std::string timer_prefix;
-  std::string log_prefix;
-  // registration call mutates the solver
-  mutable teaser::RobustRegistrationSolver solver;
-};
-
-using CorrespondenceFunc = std::function<bool(const spark_dsg::SceneGraphNode&,
-                                              const spark_dsg::SceneGraphNode&)>;
-
-//! Candidate IDs are unique and ordered; registration prunes missing nodes.
-struct LayerRegistrationProblem {
-  mutable std::set<spark_dsg::NodeId> src_nodes;
-  mutable std::set<spark_dsg::NodeId> dest_nodes;
-  spark_dsg::SceneGraphLayer* dest_layer = nullptr;
-  std::mutex* src_mutex = nullptr;
-  std::mutex* dest_mutex = nullptr;
-  size_t min_correspondences;
-  size_t min_inliers;
-};
-
-struct LayerRegistrationSolution {
-  bool valid = false;
-  gtsam::Pose3 dest_T_src;
-  std::vector<std::pair<spark_dsg::NodeId, spark_dsg::NodeId>> inliers;
-};
-
-LayerRegistrationSolution registerDsgLayer(
-    const LayerRegistrationConfig& config,
-    teaser::RobustRegistrationSolver& solver,
-    const LayerRegistrationProblem& problem,
-    const spark_dsg::SceneGraphLayer& src,
-    const CorrespondenceFunc& correspondence_func);
-
-LayerRegistrationSolution registerDsgLayerPairwise(
-    const LayerRegistrationConfig& config,
-    teaser::RobustRegistrationSolver& solver,
-    const LayerRegistrationProblem& problem,
-    const spark_dsg::SceneGraphLayer& src);
-
-LayerRegistrationSolution registerDsgLayerSemantic(
-    const LayerRegistrationConfig& config,
-    teaser::RobustRegistrationSolver& solver,
-    const LayerRegistrationProblem& problem,
-    const spark_dsg::SceneGraphLayer& src);
+template <bool Optional>
+void declare_config(config::VirtualConfig<DsgRegistrationSolver, Optional>& config);
 
 }  // namespace hydra::lcd
