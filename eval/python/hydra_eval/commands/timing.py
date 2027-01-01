@@ -6,8 +6,9 @@ import pathlib
 import sys
 
 import click
-import hydra_eval.timing as timing
 import numpy as np
+
+import hydra_eval.timing as timing
 
 
 def _normalize_path(path_str):
