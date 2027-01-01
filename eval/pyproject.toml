@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-hydra-eval = "hydra_eval:__main__.cli"
+hydra-eval = "hydra_eval.__main__:cli"
 
 [tool.setuptools.packages.find]
 where = ["python"]
